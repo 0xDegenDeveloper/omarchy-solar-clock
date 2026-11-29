@@ -5,6 +5,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 import "Model.js" as Model
+import "Sun.js" as Sun
 
 Panel {
   id: root
@@ -144,7 +145,7 @@ Panel {
 
   // Day and night under the forecast. The curve crosses the horizon at the
   // sunrise and sunset labels.
-  readonly property var daylight: Model.daylightCurve(dailyForecastReport, sunNowMs)
+  readonly property var daylight: Sun.daylightCurve(dailyForecastReport, sunNowMs)
 
   // wttr's current conditions when available; open-meteo's (bundled with the
   // much faster daily forecast fetch) fill the hero while wttr is in flight.
@@ -1086,7 +1087,7 @@ Panel {
             var amp = Math.max(1, mid - pad)
             var steps = 96
             function xAt(fraction) { return fraction * width }
-            function heightAt(fraction) { return Model.solarHeight(curve, fraction) }
+            function heightAt(fraction) { return Sun.solarHeight(curve, fraction) }
             function yAt(fraction) { return mid - heightAt(fraction) * amp }
 
             var pts = []

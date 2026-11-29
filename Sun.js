@@ -1,0 +1,270 @@
+// Sunrise and sunset for the popup's daylight wave, from the Open-Meteo daily
+// forecast. Kept out of Model.js so that file stays identical to Omarchy's.
+
+// Open-Meteo sunrise/sunset values are naive local times ("2026-11-10T06:47")
+// in the forecast location's zone. utc_offset_seconds turns that clock time
+// into an instant. Without an offset, fall back to the machine's local zone.
+function parseLocationInstant(iso, utcOffsetSeconds) {
+  var match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso || ""))
+  if (!match) return NaN
+  var offset = Number(utcOffsetSeconds)
+  if (!isFinite(offset)) {
+    var parsed = Date.parse(String(iso))
+    return isNaN(parsed) ? NaN : parsed
+  }
+  return Date.UTC(+match[1], +match[2] - 1, +match[3], +match[4], +match[5]) - offset * 1000
+}
+
+// 12-hour clock with AM/PM. Midnight is 12:00 AM and noon is 12:00 PM.
+// The hour has no leading zero, matching the bar clock's "h:mm AP".
+function clockFromIso(iso) {
+  var match = /T(\d{2}):(\d{2})/.exec(String(iso || ""))
+  if (!match) return ""
+  var hour = +match[1]
+  var suffix = hour < 12 ? "AM" : "PM"
+  var hour12 = hour % 12
+  if (hour12 === 0) hour12 = 12
+  return hour12 + ":" + match[2] + " " + suffix
+}
+
+// The next sunrise or sunset still ahead of nowMs. A missing time (polar day
+// or night) is skipped. After today's sunset this returns tomorrow's sunrise
+// when the daily forecast includes it.
+function upcomingSunEvent(dailyForecastReport, nowMs) {
+  var daily = dailyForecastReport && dailyForecastReport.daily
+  if (!daily) return null
+  var rises = daily.sunrise || []
+  var sets = daily.sunset || []
+  var count = Math.max(rises.length, sets.length)
+  if (!count) return null
+
+  var offset = dailyForecastReport.utc_offset_seconds
+  var now = typeof nowMs === "number" && isFinite(nowMs) ? nowMs : Date.now()
+  for (var i = 0; i < count; i++) {
+    var riseAt = parseLocationInstant(rises[i], offset)
+    var setAt = parseLocationInstant(sets[i], offset)
+    if (!isNaN(riseAt) && now < riseAt)
+      return { kind: "sunrise", clock: clockFromIso(rises[i]), at: riseAt }
+    if (!isNaN(setAt) && now < setAt)
+      return { kind: "sunset", clock: clockFromIso(sets[i]), at: setAt }
+  }
+  return null
+}
+
+function sunBarLabel(dailyForecastReport, nowMs) {
+  var event = upcomingSunEvent(dailyForecastReport, nowMs)
+  if (!event || !event.clock) return ""
+  return (event.kind === "sunrise" ? "\u2191 " : "\u2193 ") + event.clock
+}
+
+function formatSpan(ms) {
+  var minutes = Math.max(0, Math.round(Math.abs(Number(ms) || 0) / 60000))
+  if (minutes <= 0) return "0m"
+  var hours = Math.floor(minutes / 60)
+  var mins = minutes % 60
+  if (hours <= 0) return mins + "m"
+  if (mins === 0) return hours + "h"
+  return hours + "h " + mins + "m"
+}
+
+// "in 7h 56m" while the event is ahead, "5h 44m ago" once it has passed.
+function relativeWhen(ms, future) {
+  if (formatSpan(ms) === "0m") return "now"
+  return future ? "in " + formatSpan(ms) : formatSpan(ms) + " ago"
+}
+
+// Every sunrise and sunset in the forecast, oldest first. Missing polar
+// times are skipped. Instants use the location's utc offset. `day` is the
+// location's calendar date, taken from the naive ISO rather than the machine.
+function sunTimeline(dailyForecastReport) {
+  var daily = dailyForecastReport && dailyForecastReport.daily
+  if (!daily) return []
+  var offset = dailyForecastReport.utc_offset_seconds
+  var rises = daily.sunrise || []
+  var sets = daily.sunset || []
+  var count = Math.max(rises.length, sets.length)
+  var events = []
+  for (var i = 0; i < count; i++) {
+    var riseAt = parseLocationInstant(rises[i], offset)
+    var setAt = parseLocationInstant(sets[i], offset)
+    if (!isNaN(riseAt)) events.push({ kind: "sunrise", at: riseAt, clock: clockFromIso(rises[i]), day: dayFromIso(rises[i]) })
+    if (!isNaN(setAt)) events.push({ kind: "sunset", at: setAt, clock: clockFromIso(sets[i]), day: dayFromIso(sets[i]) })
+  }
+  events.sort(function(a, b) { return a.at - b.at })
+  return events
+}
+
+function dayFromIso(iso) {
+  var match = /^(\d{4}-\d{2}-\d{2})/.exec(String(iso || ""))
+  return match ? match[1] : ""
+}
+
+// Calendar date at the forecast location. Open-Meteo gives one offset for
+// the response; the spring-forward night is an hour off for that one day.
+function locationDay(ms, utcOffsetSeconds) {
+  var offset = Number(utcOffsetSeconds)
+  if (!isFinite(offset)) offset = 0
+  return new Date(ms + offset * 1000).toISOString().slice(0, 10)
+}
+
+function dayRelation(eventDay, today) {
+  if (!eventDay || !today || eventDay === today) return ""
+  var eventUtc = Date.parse(eventDay + "T00:00:00Z")
+  var todayUtc = Date.parse(today + "T00:00:00Z")
+  if (!isFinite(eventUtc) || !isFinite(todayUtc)) return ""
+  var days = Math.round((eventUtc - todayUtc) / 86400000)
+  if (days === 1) return "tomorrow"
+  if (days === -1) return "yesterday"
+  return ""
+}
+
+function eventOnDay(events, day, kind) {
+  for (var i = 0; i < events.length; i++) {
+    if (events[i].day === day && events[i].kind === kind) return events[i]
+  }
+  return null
+}
+
+// Hours of curve kept outside the first and last labeled crossing, so the
+// wave meets the horizon inside the card instead of at the corner.
+var SUN_CHART_PAD_MS = 3 * 60 * 60 * 1000
+
+// Signed height of the sun's path. +1 is the middle of the day, -1 is the
+// middle of the night, 0 is the horizon. Day and night each get their own
+// half-period, because a single 24h sine only crosses zero every 12 hours
+// and would miss sunrise and sunset except at the equinox. The peak is the
+// midpoint of sunrise and sunset (solar noon), not 12:00 on the clock.
+function solarHeight(curve, fraction) {
+  if (!curve || !curve.events) return 0
+  var span = curve.windowEnd - curve.windowStart
+  if (!(span > 0)) return 0
+  var t = curve.windowStart + Number(fraction) * span
+  var events = curve.events
+  var prev = null
+  var next = null
+  for (var i = 0; i < events.length; i++) {
+    if (events[i].at <= t) prev = events[i]
+    else if (!next) next = events[i]
+  }
+  if (!prev || !next || prev.kind === next.kind) return 0
+  var gap = next.at - prev.at
+  if (!(gap > 0)) return 0
+  var wave = Math.sin(Math.PI * ((t - prev.at) / gap))
+  if (Math.abs(wave) < 1e-9) return 0
+  return prev.kind === "sunrise" ? wave : -wave
+}
+
+// Where `now` sits between the surrounding sunrise and sunset.
+function solarPhase(prev, next, now) {
+  if (!prev || !next || !(next.at > prev.at)) return ""
+  var progress = (now - prev.at) / (next.at - prev.at)
+  var day = prev.kind === "sunrise"
+  if (progress < 0.12) return day ? "Just after sunrise" : "Just after sunset"
+  // Night's "evening" runs a little further than the day's "morning":
+  // solar midnight is the trough, and 10pm is still on the way down to it.
+  if (day) {
+    if (progress < 0.35) return "Morning"
+    if (progress < 0.62) return "Midday"
+    if (progress < 0.85) return "Afternoon"
+    return "Just before sunset"
+  }
+  if (progress < 0.42) return "Evening"
+  if (progress < 0.65) return "Middle of the night"
+  if (progress < 0.85) return "Late night"
+  return "Almost sunrise"
+}
+
+// About 30 hours of a skewed sine: three hours of approach, one solar day,
+// three hours of departure. Before sunrise the slice is yesterday's sunset
+// through today's sunset. From sunrise on it is today's sunrise through
+// tomorrow's sunrise. The slice changes at sunrise.
+function daylightCurve(dailyForecastReport, nowMs) {
+  var now = typeof nowMs === "number" && isFinite(nowMs) ? nowMs : Date.now()
+  var events = sunTimeline(dailyForecastReport)
+  if (!events.length || !dailyForecastReport) return null
+
+  var today = locationDay(now, dailyForecastReport.utc_offset_seconds)
+  var todayRise = eventOnDay(events, today, "sunrise")
+  var todaySet = eventOnDay(events, today, "sunset")
+  if (!todayRise || !todaySet) return null
+
+  var yesterdaySet = null
+  var tomorrowRise = null
+  for (var i = 0; i < events.length; i++) {
+    if (events[i].kind === "sunset" && events[i].at < todayRise.at) yesterdaySet = events[i]
+    if (!tomorrowRise && events[i].kind === "sunrise" && events[i].at > todaySet.at) tomorrowRise = events[i]
+  }
+
+  var anchorStart = null
+  var anchorEnd = null
+  if (now < todayRise.at) {
+    if (!yesterdaySet) return null
+    anchorStart = yesterdaySet
+    anchorEnd = todaySet
+  } else {
+    if (!tomorrowRise) return null
+    anchorStart = todayRise
+    anchorEnd = tomorrowRise
+  }
+
+  var windowStart = anchorStart.at - SUN_CHART_PAD_MS
+  var windowEnd = anchorEnd.at + SUN_CHART_PAD_MS
+  var span = windowEnd - windowStart
+  if (!(span > 0) || now < windowStart || now > windowEnd) return null
+
+  var prev = null
+  var next = null
+  for (var n = 0; n < events.length; n++) {
+    if (events[n].at <= now) prev = events[n]
+    else if (!next) next = events[n]
+  }
+  if (!prev || !next || prev.kind === next.kind) return null
+
+  var markers = []
+  for (var m = 0; m < events.length; m++) {
+    var event = events[m]
+    if (event.at < windowStart || event.at > windowEnd) continue
+    var role = "context"
+    if (event.at === prev.at && event.kind === prev.kind) role = "prev"
+    else if (event.at === next.at && event.kind === next.kind) role = "next"
+    // The previous and next crossings keep "6h ago" / "in 7h". A third
+    // crossing that already happened is just context, so it says when in
+    // the day it was instead of a long elapsed time.
+    var when = relativeWhen(event.at - now, event.at > now)
+    if (role === "context" && event.at <= now)
+      when = event.kind === "sunrise" ? "this morning" : "earlier"
+    markers.push({
+      kind: event.kind,
+      clock: event.clock,
+      when: when,
+      relation: dayRelation(event.day, today),
+      role: role,
+      fraction: (event.at - windowStart) / span
+    })
+  }
+  if (markers.length < 2) return null
+
+  return {
+    windowStart: windowStart,
+    windowEnd: windowEnd,
+    nowFraction: (now - windowStart) / span,
+    phase: solarPhase(prev, next, now),
+    events: events.map(function(event) { return { kind: event.kind, at: event.at } }),
+    markers: markers
+  }
+}
+
+if (typeof module !== "undefined") {
+  module.exports = {
+    parseLocationInstant: parseLocationInstant,
+    clockFromIso: clockFromIso,
+    upcomingSunEvent: upcomingSunEvent,
+    sunBarLabel: sunBarLabel,
+    formatSpan: formatSpan,
+    relativeWhen: relativeWhen,
+    sunTimeline: sunTimeline,
+    solarHeight: solarHeight,
+    solarPhase: solarPhase,
+    daylightCurve: daylightCurve
+  }
+}
