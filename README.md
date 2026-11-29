@@ -8,6 +8,14 @@ Times come from the Open-Meteo daily forecast, in the weather location's own zon
 
 The clone lives at `~/.config/omarchy/plugins/matt.weather` and replaces the stock weather pill. Edits in this directory reload in the shell on save.
 
+## Layout
+
+- `Sun.js` holds the sunrise/sunset math: parsing Open-Meteo's local times, the labels, and the daylight curve.
+- `SunChart.qml` is the popup's divider, labels, and wave. It imports `Sun.js` and ticks its own 30-second clock.
+- `BarWidget.qml`, `Model.js`, and `Panel.qml` are Omarchy's stock files. `Panel.qml` differs only by the `sunrise,sunset` and `past_days=1` Open-Meteo params and one `SunChart { ... }` after the forecast row. Keep custom code out of them so upstream merges stay clean.
+
+`./sync-upstream.sh` snapshots the installed stock widget onto the `upstream` branch and merges it here. `--check` only reports whether it changed, and `--no-merge` snapshots without merging. See what this clone changes with `git diff upstream`.
+
 ```bash
 node test/sun.js
 ```
