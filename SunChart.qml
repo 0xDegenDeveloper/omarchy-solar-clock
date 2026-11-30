@@ -43,14 +43,19 @@ Column {
     anchors.rightMargin: Style.space(6)
     height: Style.space(104)
 
-    // Text boxes for every crossing, in plot coordinates. Labels that would
-    // leave the card stop at its edge; two that would overlap stack upward.
+    // Text boxes for every crossing, in plot coordinates. A label sits in the
+    // empty corner above the horizon beside its crossing (left of a sunrise,
+    // right of a sunset). When it would run off the card there, as a long
+    // "15h 5m ago" does near the edge, it takes the other empty corner below
+    // the horizon instead, rather than sliding over the wave. Two that still
+    // overlap stack away from the horizon.
     readonly property var labels: {
       var curve = chart.daylight
       if (!curve || !curve.markers || width <= 0) return []
       var mid = height / 2
       var gapX = Style.space(5)
       var gapY = Style.space(3)
+      var h = clockMetrics.height
       var out = []
       function clampX(x, w) { return Math.max(0, Math.min(x, width - w)) }
 
@@ -58,14 +63,16 @@ Column {
         var m = curve.markers[i]
         var x = m.fraction * width
         var rise = m.kind === "sunrise"
-        var dim = m.role === "context"
-
         var label = chart.relative ? m.when : m.clock
-        var cw = clockMetrics.advanceWidth(label)
+        var w = clockMetrics.advanceWidth(label)
+
+        var aboveX = rise ? x - gapX - w : x + gapX
+        var fitsAbove = aboveX >= 0 && aboveX + w <= width
+        var belowX = rise ? x + gapX : x - gapX - w
         out.push({
-          text: label, dim: dim,
-          x: clampX(rise ? x - gapX - cw : x + gapX, cw), w: cw,
-          y: mid - gapY - clockMetrics.height, h: clockMetrics.height
+          text: label, dim: m.role === "context", above: fitsAbove, w: w, h: h,
+          x: clampX(fitsAbove ? aboveX : belowX, w),
+          y: fitsAbove ? mid - gapY - h : mid + gapY
         })
       }
 
@@ -73,9 +80,10 @@ Column {
       for (var j = 0; j < out.length; j++) {
         for (var k = 0; k < j; k++) {
           var a = out[k], b = out[j]
+          if (a.above !== b.above) continue
           var overlapX = b.x < a.x + a.w + gapX && a.x < b.x + b.w + gapX
           var overlapY = b.y < a.y + a.h && a.y < b.y + b.h
-          if (overlapX && overlapY) b.y = a.y - b.h - 1
+          if (overlapX && overlapY) b.y = b.above ? a.y - b.h - 1 : a.y + a.h + 1
         }
       }
       return out

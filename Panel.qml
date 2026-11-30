@@ -81,7 +81,7 @@ Panel {
   // Weather Icons sunrise / sunset glyphs; a plain sun until there is a place.
   readonly property string label: nextEvent ? (nextEvent.kind === "sunrise" ? "\ue34c" : "\ue34d") : "\uf185"
   readonly property string tooltip: nextEvent
-    ? (nextEvent.kind === "sunrise" ? "Sunrise " : "Sunset ") + nextEvent.clock + ", " + Sun.relativeWhen(nextEvent.at - nowMs, true)
+    ? Sun.tooltip(nextEvent, nowMs)
     : ""
 
   onLocationChanged: {

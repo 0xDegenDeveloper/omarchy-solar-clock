@@ -218,6 +218,13 @@ function daylightCurve(dailyForecastReport, nowMs) {
   }
 }
 
+// The bar icon's hover text: "Sun sets in 2h 5m, 4:48 PM".
+function tooltip(event, nowMs) {
+  if (!event || !event.clock) return ""
+  var verb = event.kind === "sunrise" ? "rises" : "sets"
+  return "Sun " + verb + " " + relativeWhen(event.at - nowMs, true) + ", " + event.clock
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     parseLocationInstant: parseLocationInstant,
@@ -228,6 +235,7 @@ if (typeof module !== "undefined") {
     relativeWhen: relativeWhen,
     sunTimeline: sunTimeline,
     solarHeight: solarHeight,
-    daylightCurve: daylightCurve
+    daylightCurve: daylightCurve,
+    tooltip: tooltip
   }
 }

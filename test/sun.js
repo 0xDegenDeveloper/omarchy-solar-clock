@@ -218,4 +218,9 @@ const tokyoDay = Astro.localReport(tokyo.latitude, tokyo.longitude, Date.parse("
 assert.ok(/T06:[45]\d$/.test(tokyoDay.daily.sunrise[1]), tokyoDay.daily.sunrise[1])
 assert.ok(/T16:[23]\d$/.test(tokyoDay.daily.sunset[1]), tokyoDay.daily.sunset[1])
 
+// The bar icon's hover text.
+assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, rise - 3 * 3600000 - 5 * 60000), rise - 3 * 3600000 - 5 * 60000), "Sun rises in 3h 5m, 6:47 AM")
+assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, set - 42 * 60000), set - 42 * 60000), "Sun sets in 42m, 5:02 PM")
+assert.strictEqual(Sun.tooltip(null, rise), "")
+
 console.log("sun tests ok")
