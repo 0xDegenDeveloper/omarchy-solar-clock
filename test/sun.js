@@ -219,8 +219,9 @@ assert.ok(/T06:[45]\d$/.test(tokyoDay.daily.sunrise[1]), tokyoDay.daily.sunrise[
 assert.ok(/T16:[23]\d$/.test(tokyoDay.daily.sunset[1]), tokyoDay.daily.sunset[1])
 
 // The bar icon's hover text.
-assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, rise - 3 * 3600000 - 5 * 60000), rise - 3 * 3600000 - 5 * 60000), "Sun rises in 3h 5m, 6:47 AM")
-assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, set - 42 * 60000), set - 42 * 60000), "Sun sets in 42m, 5:02 PM")
+assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, rise - 3 * 3600000 - 5 * 60000), rise - 3 * 3600000 - 5 * 60000), "Sunrise @ 6:47 AM, 03 h 05 m")
+assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, set - 42 * 60000), set - 42 * 60000), "Sunset @ 5:02 PM, 00 h 42 m")
 assert.strictEqual(Sun.tooltip(null, rise), "")
+assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, set - 14 * 3600000), set - 14 * 3600000), "Sunrise @ 6:47 AM, 03 h 45 m")
 
 console.log("sun tests ok")

@@ -218,11 +218,14 @@ function daylightCurve(dailyForecastReport, nowMs) {
   }
 }
 
-// The bar icon's hover text: "Sun sets in 2h 5m, 4:48 PM".
+// The bar icon's hover text: "Sunset @ 4:48 PM, 01 h 02 m", the span until
+// it always as two-digit hours and minutes.
 function tooltip(event, nowMs) {
   if (!event || !event.clock) return ""
-  var verb = event.kind === "sunrise" ? "rises" : "sets"
-  return "Sun " + verb + " " + relativeWhen(event.at - nowMs, true) + ", " + event.clock
+  var minutes = Math.max(0, Math.round((event.at - nowMs) / 60000))
+  function two(n) { return (n < 10 ? "0" : "") + n }
+  return (event.kind === "sunrise" ? "Sunrise" : "Sunset") + " @ " + event.clock
+    + ", " + two(Math.floor(minutes / 60)) + " h " + two(minutes % 60) + " m"
 }
 
 if (typeof module !== "undefined") {
