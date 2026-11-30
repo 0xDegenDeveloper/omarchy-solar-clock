@@ -1,9 +1,9 @@
-// Sunrise and sunset for the Sun widget, from the Open-Meteo daily forecast:
-// instants in the forecast location's zone, the bar's next-event label, and
+// Sunrise and sunset for the Sun widget, from a daily report (Astro.js
+// localReport, in the Open-Meteo daily shape): instants in the location's zone, the bar's next-event label, and
 // the day/night wave the popup draws.
 
-// Open-Meteo sunrise/sunset values are naive local times ("2026-11-10T06:47")
-// in the forecast location's zone. utc_offset_seconds turns that clock time
+// Report sunrise/sunset values are naive local times ("2026-11-10T06:47")
+// in the location's zone. utc_offset_seconds turns that clock time
 // into an instant. Without an offset, fall back to the machine's local zone.
 function parseLocationInstant(iso, utcOffsetSeconds) {
   var match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(String(iso || ""))
@@ -30,7 +30,7 @@ function clockFromIso(iso) {
 
 // The next sunrise or sunset still ahead of nowMs. A missing time (polar day
 // or night) is skipped. After today's sunset this returns tomorrow's sunrise
-// when the daily forecast includes it.
+// when the report includes it.
 function upcomingSunEvent(dailyForecastReport, nowMs) {
   var daily = dailyForecastReport && dailyForecastReport.daily
   if (!daily) return null
@@ -74,7 +74,7 @@ function relativeWhen(ms, future) {
   return future ? "in " + formatSpan(ms) : formatSpan(ms) + " ago"
 }
 
-// Every sunrise and sunset in the forecast, oldest first. Missing polar
+// Every sunrise and sunset in the report, oldest first. Missing polar
 // times are skipped. Instants use the location's utc offset. `day` is the
 // location's calendar date, taken from the naive ISO rather than the machine.
 function sunTimeline(dailyForecastReport) {
@@ -100,8 +100,8 @@ function dayFromIso(iso) {
   return match ? match[1] : ""
 }
 
-// Calendar date at the forecast location. Open-Meteo gives one offset for
-// the response; the spring-forward night is an hour off for that one day.
+// Calendar date at the location. The report has one offset for all its
+// days; the spring-forward night is an hour off for that one day.
 function locationDay(ms, utcOffsetSeconds) {
   var offset = Number(utcOffsetSeconds)
   if (!isFinite(offset)) offset = 0
@@ -216,21 +216,6 @@ function daylightCurve(dailyForecastReport, nowMs) {
   }
 }
 
-// Open-Meteo request for yesterday through the day after tomorrow, so the
-// wave always has the crossings on both sides of now.
-function forecastUrl(latitude, longitude) {
-  var lat = parseFloat(String(latitude))
-  var lon = parseFloat(String(longitude))
-  if (isNaN(lat) || isNaN(lon)) return ""
-  return "https://api.open-meteo.com/v1/forecast"
-    + "?latitude=" + encodeURIComponent(String(lat))
-    + "&longitude=" + encodeURIComponent(String(lon))
-    + "&daily=sunrise,sunset"
-    + "&past_days=1"
-    + "&forecast_days=3"
-    + "&timezone=auto"
-}
-
 if (typeof module !== "undefined") {
   module.exports = {
     parseLocationInstant: parseLocationInstant,
@@ -241,7 +226,6 @@ if (typeof module !== "undefined") {
     relativeWhen: relativeWhen,
     sunTimeline: sunTimeline,
     solarHeight: solarHeight,
-    daylightCurve: daylightCurve,
-    forecastUrl: forecastUrl
+    daylightCurve: daylightCurve
   }
 }

@@ -8,7 +8,7 @@ import "Sun.js" as Sun
 Column {
   id: chart
 
-  // Open-Meteo daily response with sunrise/sunset and past_days=1.
+  // Daily sunrise/sunset report from Astro.localReport (yesterday onward).
   property var report: null
   property double nowMs: Date.now()
   // The bar, for its foreground color and font.

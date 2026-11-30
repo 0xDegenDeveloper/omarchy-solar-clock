@@ -137,10 +137,33 @@ assert.strictEqual(Sun.daylightCurve({
 for (const curve of [afternoonCurve, eveningCurve, dawnCurve, summerCurve])
   for (const m of curve.markers) assert.ok(m.fraction > 0.1 && m.fraction < 0.9, m.fraction)
 
-assert.strictEqual(Sun.forecastUrl(36.85, -75.98),
-  "https://api.open-meteo.com/v1/forecast?latitude=36.85&longitude=-75.98&daily=sunrise,sunset&past_days=1&forecast_days=3&timezone=auto")
-assert.strictEqual(Sun.forecastUrl(null, 1), "")
-assert.strictEqual(Sun.forecastUrl("x", "y"), "")
+// Offline sunrise and sunset. Virginia Beach on 2026-11-29 (UTC-5): published
+// tables and Open-Meteo give 06:56 and 16:48.
+const Astro = require("../Astro.js")
+const vbNow = Date.parse("2026-11-29T20:00:00Z")
+const vb = Astro.localReport(36.85293, -75.97799, vbNow, -18000)
+assert.strictEqual(vb.utc_offset_seconds, -18000)
+assert.deepStrictEqual(vb.daily.time, ["2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01"])
+function minutes(iso) { const [h, m] = iso.slice(11).split(":"); return +h * 60 + +m }
+const tables = { sunrise: ["06:55", "06:56", "06:57", "06:58"], sunset: ["16:48", "16:48", "16:47", "16:47"] }
+for (const kind of ["sunrise", "sunset"])
+  vb.daily[kind].forEach(function(iso, i) {
+    assert.ok(Math.abs(minutes(iso) - minutes("xxxxxxxxxxx" + tables[kind][i])) <= 2, kind + " " + iso)
+  })
+// The local report drives the wave exactly as the forecast did.
+const vbEvening = Date.parse("2026-11-29T23:30:00Z")  // 6:30 PM local
+const vbCurve = Sun.daylightCurve(vb, vbEvening)
+assert.strictEqual(marker(vbCurve, "sunset", "prev").clock, "4:48 PM")
+assert.ok(marker(vbCurve, "sunrise", "next").clock.startsWith("6:5"))
+// A June day in Tromsø has no sunset; a December day there has no sunrise.
+const tromsoSummer = Astro.localReport(69.65, 18.96, Date.parse("2026-06-21T12:00:00Z"), 7200)
+assert.ok(tromsoSummer.daily.sunrise.every(function(v) { return v === null }))
+const tromsoWinter = Astro.localReport(69.65, 18.96, Date.parse("2026-12-21T12:00:00Z"), 3600)
+assert.ok(tromsoWinter.daily.sunset.every(function(v) { return v === null }))
+assert.strictEqual(Sun.daylightCurve(tromsoWinter, Date.parse("2026-12-21T12:00:00Z")), null)
+// No place, no report.
+assert.strictEqual(Astro.localReport(null, null, vbNow), null)
+assert.strictEqual(Astro.localReport(95, 0, vbNow), null)
 
 const Location = require("../Location.js")
 const stored = Location.parseLocationFile('{"name":" Virginia Beach ","latitude":"36.85","longitude":-75.98}')

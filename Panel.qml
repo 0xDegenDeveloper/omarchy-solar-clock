@@ -4,9 +4,13 @@ import Quickshell.Io
 import qs.Commons
 import qs.Ui
 import "Sun.js" as Sun
+import "Astro.js" as Astro
 import "Location.js" as Location
 
 // The Sun popup: today's sunrise and sunset as a wave crossing the horizon.
+// Sunrise and sunset are computed on this machine (Astro.js), so the widget
+// works offline. The network is only ever used to find where you are, and
+// the last place found is kept for when there is none.
 // Data and timers live on this root, outside the lazily built popup content,
 // so the bar icon stays current while the popup is closed.
 Panel {
@@ -20,39 +24,55 @@ Panel {
   property var hostWidget: null
   readonly property var barIdentity: hostWidget || root
 
-  // Open-Meteo daily response with sunrise/sunset. Kept on failure.
-  property var report: null
   property double nowMs: Date.now()
 
+  // Where: weather.json if it names a place (shared with Omarchy's Weather),
+  // else the place geo.omarchy.org found this session, else the last one it
+  // found, kept in the state file below.
   property var configuredLocation: Location.parseLocationFile("")
   property var detectedLocation: Location.parseLocationFile("")
+  property var cachedLocation: Location.parseLocationFile("")
   property var geocodedLocation: Location.parseLocationFile("")
   readonly property var location: {
-    var place = Location.effectiveLocation(configuredLocation, detectedLocation)
+    var place = Location.isAutoLocation(configuredLocation)
+      ? (Location.hasCoordinates(detectedLocation) ? detectedLocation : cachedLocation)
+      : configuredLocation
     if (!Location.hasCoordinates(place) && place.name !== "" && geocodedLocation.name === place.name)
       return geocodedLocation
     return place
   }
-  readonly property string forecastUrl: Sun.forecastUrl(location.latitude, location.longitude)
   readonly property int refreshMinutes: Math.max(10, parseInt(setting("refreshMinutes", 60), 10) || 60)
+  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/matt.sun"
+
+  // Yesterday through the day after tomorrow, in the location's clock time
+  // (this machine's zone). Recomputed with nowMs; it is a few dozen trig calls.
+  readonly property var report: Location.hasCoordinates(location)
+    ? Astro.localReport(location.latitude, location.longitude, nowMs)
+    : null
 
   readonly property var nextEvent: Sun.upcomingSunEvent(report, nowMs)
-  // Weather Icons sunrise / sunset glyphs; a plain sun until data arrives.
-  readonly property string label: nextEvent ? (nextEvent.kind === "sunrise" ? "" : "") : ""
+  // Weather Icons sunrise / sunset glyphs; a plain sun until there is a place.
+  readonly property string label: nextEvent ? (nextEvent.kind === "sunrise" ? "\ue34c" : "\ue34d") : "\uf185"
   readonly property string tooltip: nextEvent
     ? (nextEvent.kind === "sunrise" ? "Sunrise " : "Sunset ") + nextEvent.clock + ", " + Sun.relativeWhen(nextEvent.at - nowMs, true)
     : ""
 
-  onForecastUrlChanged: Qt.callLater(refresh)
   onLocationChanged: {
     if (!Location.hasCoordinates(location) && location.name !== "" && geocodedLocation.name !== location.name)
       geocode(location.name)
   }
 
+  onDetectedLocationChanged: {
+    if (!Location.hasCoordinates(detectedLocation)) return
+    if (JSON.stringify(detectedLocation) === JSON.stringify(cachedLocation)) return
+    cachedLocation = detectedLocation
+    cacheMkdir.running = true
+  }
+
   function open() {
     root.controller.show()
     locationFile.reload()
-    if (!report) refresh()
+    root.nowMs = Date.now()
   }
   function openFromHotkey() { open() }
   function close() { root.controller.hide() }
@@ -64,10 +84,11 @@ Panel {
     return false
   }
 
+  // Middle-click: look up where this machine is again.
   function refresh() {
-    if (forecastUrl === "" || forecastProc.running) return
-    forecastProc.command = ["curl", "-fsS", "--max-time", "5", "--max-filesize", "65536", forecastUrl]
-    forecastProc.running = true
+    locationFile.reload()
+    if (Location.isAutoLocation(configuredLocation)) detectLocation()
+    root.nowMs = Date.now()
   }
 
   function geocode(name) {
@@ -91,20 +112,20 @@ Panel {
     onLoadFailed: root.configuredLocation = Location.parseLocationFile("")
   }
 
+  // The last place geo.omarchy.org found, for starting up offline.
+  property FileView cacheFile: FileView {
+    path: root.stateDir + "/location.json"
+    watchChanges: false
+    atomicWrites: true
+    printErrors: false
+    onLoaded: root.cachedLocation = Location.parseLocationFile(text())
+  }
+
   Process {
-    id: forecastProc
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        var raw = String(text || "")
-        if (raw === "" || raw.length > 65536) { retryTimer.restart(); return }
-        try {
-          var parsed = JSON.parse(raw)
-          if (parsed && parsed.daily) root.report = parsed
-        } catch (e) {
-          retryTimer.restart()
-        }
-      }
+    id: cacheMkdir
+    command: ["mkdir", "-p", root.stateDir]
+    onExited: function(exitCode) {
+      if (exitCode === 0) cacheFile.setText(JSON.stringify(root.cachedLocation) + "\n")
     }
   }
 
@@ -121,7 +142,8 @@ Panel {
     }
   }
 
-  // Omarchy's own lookup, used while weather.json names no place.
+  // Omarchy's own lookup, used while weather.json names no place. Offline it
+  // fails quietly and the cached place stands.
   Process {
     id: locationProc
     command: ["curl", "-fsS", "--max-time", "4", "--max-filesize", "16384", "https://geo.omarchy.org/"]
@@ -132,12 +154,6 @@ Panel {
         if (Location.hasCoordinates(detected)) root.detectedLocation = detected
       }
     }
-  }
-
-  Timer {
-    id: retryTimer
-    interval: 30000
-    onTriggered: root.refresh()
   }
 
   // The first read can race shell startup; one delayed reload settles it.
@@ -154,7 +170,6 @@ Panel {
     triggeredOnStart: true
     onTriggered: {
       if (Location.isAutoLocation(root.configuredLocation)) root.detectLocation()
-      root.refresh()
     }
   }
 
@@ -226,7 +241,10 @@ Panel {
           anchors.horizontalCenter: parent.horizontalCenter
           textFormat: Text.PlainText
           visible: !root.report
-          text: root.forecastUrl === "" ? "Finding your location…" : "Loading sunrise and sunset…"
+          text: "No location yet: set one in the Weather popup, or connect once so it can be found"
+          wrapMode: Text.Wrap
+          width: parent.width - Style.space(32)
+          horizontalAlignment: Text.AlignHCenter
           color: Qt.darker(root.bar.foreground, 1.35)
           font.family: root.bar.fontFamily
           font.pixelSize: Style.font.bodySmall
