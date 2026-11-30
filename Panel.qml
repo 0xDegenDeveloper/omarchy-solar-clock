@@ -46,33 +46,36 @@ Panel {
   readonly property int refreshMinutes: Math.max(10, parseInt(setting("refreshMinutes", 60), 10) || 60)
   readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/matt.sun"
 
-  // Yesterday through the day after tomorrow, in the location's clock time
-  // (this machine's zone). Recomputed with nowMs; it is a few dozen trig calls.
+  // The zone of a place picked here, { latitude, longitude, zone }, kept in
+  // the state dir. weather.json has no zone, so a home set from Omarchy's
+  // Weather picker, or found by geo.omarchy.org, uses this machine's zone.
+  property var homeZone: null
+  property var homeOffsetSeconds: null
+  readonly property bool zoneMatches: !!homeZone && Location.hasCoordinates(location)
+    && Math.abs(homeZone.latitude - location.latitude) < 0.0001
+    && Math.abs(homeZone.longitude - location.longitude) < 0.0001
+  onZoneMatchesChanged: probeOffset()
+  onHomeZoneChanged: probeOffset()
+
+  // Yesterday through the day after tomorrow, in the place's clock time.
+  // Recomputed with nowMs; it is a few dozen trig calls.
   readonly property var report: Location.hasCoordinates(location)
-    ? Astro.localReport(location.latitude, location.longitude, nowMs)
+    ? Astro.localReport(location.latitude, location.longitude, nowMs,
+                        zoneMatches && homeOffsetSeconds !== null ? homeOffsetSeconds : undefined)
     : null
 
-  // Looking at somewhere else: { name, description, latitude, longitude,
-  // zone, offsetSeconds }. null shows home. Closing the popup comes home.
-  property var browsing: null
-  readonly property var viewReport: browsing
-    ? (browsing.offsetSeconds === null ? null
-       : Astro.localReport(browsing.latitude, browsing.longitude, nowMs, browsing.offsetSeconds))
-    : report
-  readonly property string viewName: browsing ? browsing.name : location.name
-  readonly property string viewCaption: browsing
-    ? [browsing.description, Places.offsetLabel(browsing.offsetSeconds)].filter(function(s) { return s }).join(" \u00b7 ")
-    : ""
-
-  // City search.
-  property bool searching: false
+  // The location editor, as in Omarchy's Weather: click the place, search,
+  // pick. Picking sets the place for both widgets; an empty search or the
+  // clear button goes back to finding it automatically.
+  property bool editingLocation: false
   property var cities: []
   property var onlineResults: []
   property string onlineQuery: ""
-  property int resultIndex: 0
+  property int suggestionIndex: 0
   property string query: ""
-  readonly property var results: Places.merge(Places.searchCities(cities, query),
-                                              onlineQuery === query ? onlineResults : [])
+  readonly property var locationSuggestions: Places.merge(Places.searchCities(cities, query),
+                                                          onlineQuery === query ? onlineResults : [])
+  readonly property bool savingLocation: homeSaveProc.running
 
   readonly property var nextEvent: Sun.upcomingSunEvent(report, nowMs)
   // Weather Icons sunrise / sunset glyphs; a plain sun until there is a place.
@@ -100,59 +103,66 @@ Panel {
   }
   function openFromHotkey() { open() }
   function close() {
-    cancelSearch()
-    browsing = null
+    cancelEditingLocation()
     root.controller.hide()
   }
 
-  function searchInput() {
-    return panel.loadedContent ? panel.loadedContent.searchField : null
+  function locationInput() {
+    return panel.loadedContent ? panel.loadedContent.locationField : null
   }
 
-  function startSearch() {
+  function startEditingLocation() {
     query = ""
-    resultIndex = 0
-    searching = true
+    suggestionIndex = 0
+    editingLocation = true
     Qt.callLater(function() {
-      var field = root.searchInput()
+      var field = root.locationInput()
       if (!field) return
-      field.text = ""
+      field.text = root.configuredLocation.name
+      field.selectAll()
       field.forceActiveFocus()
     })
   }
 
-  function cancelSearch() {
-    if (!searching) return
-    searching = false
+  function cancelEditingLocation() {
+    if (!editingLocation) return
+    editingLocation = false
     searchDebounce.stop()
     Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
   }
 
-  function pick(result) {
-    if (!result) return
-    cancelSearch()
-    browsing = {
-      name: result.name, description: result.description,
-      latitude: result.latitude, longitude: result.longitude,
-      zone: result.zone, offsetSeconds: null
-    }
-    var command = Places.offsetCommand(result.zone)
-    if (command.length === 0) {
-      browsing = null
-      return
-    }
-    offsetProc.command = command
-    offsetProc.running = true
+  // Return in the field: an empty search clears, else the highlighted
+  // suggestion is picked.
+  function commitLocation() {
+    var field = root.locationInput()
+    var text = field ? field.text.replace(/^\s+|\s+$/g, "") : ""
+    if (text === "") clearLocation()
+    else pickSuggestion(locationSuggestions[suggestionIndex])
   }
 
-  function goHome() { browsing = null }
-
-  // The place being looked at becomes home for Sun and Omarchy's Weather.
-  function makeHome() {
-    if (!browsing) return
-    homeSaveProc.command = ["omarchy-weather-location", "--set", browsing.name,
-                            browsing.latitude + "," + browsing.longitude]
+  function pickSuggestion(suggestion) {
+    if (!suggestion || savingLocation) return
+    if (suggestion.zone) {
+      homeZone = { latitude: suggestion.latitude, longitude: suggestion.longitude, zone: suggestion.zone }
+      zoneFile.setText(JSON.stringify(homeZone) + "\n")
+    }
+    homeSaveProc.command = ["omarchy-weather-location", "--set", suggestion.name,
+                            suggestion.latitude + "," + suggestion.longitude]
     homeSaveProc.running = true
+  }
+
+  function clearLocation() {
+    if (savingLocation) return
+    homeSaveProc.command = ["omarchy-weather-location", "--clear"]
+    homeSaveProc.running = true
+  }
+
+  function probeOffset() {
+    if (!zoneMatches) { homeOffsetSeconds = null; return }
+    var command = Places.offsetCommand(homeZone.zone)
+    if (command.length === 0 || offsetProc.running) return
+    offsetProc.command = command
+    offsetProc.running = true
   }
 
   function searchOnline() {
@@ -162,6 +172,7 @@ Panel {
     searchProc.command = ["curl", "-fsS", "--max-time", "5", "--max-filesize", "65536", url]
     searchProc.running = true
   }
+
   function toggle() { root.opened ? close() : open() }
 
   function switchPanel(direction) {
@@ -266,7 +277,7 @@ Panel {
         if (raw.length > 65536) return
         root.onlineResults = Places.parseGeocode(raw)
         root.onlineQuery = searchProc.pendingQuery
-        if (root.searching && root.query !== searchProc.pendingQuery) Qt.callLater(root.searchOnline)
+        if (root.editingLocation && root.query !== searchProc.pendingQuery) Qt.callLater(root.searchOnline)
       }
     }
   }
@@ -275,23 +286,38 @@ Panel {
     id: offsetProc
     stdout: StdioCollector {
       waitForEnd: true
-      onStreamFinished: {
-        var offset = Places.parseOffset(text)
-        if (!root.browsing) return
-        if (offset === null) { root.browsing = null; return }
-        var b = root.browsing
-        root.browsing = { name: b.name, description: b.description, latitude: b.latitude,
-                          longitude: b.longitude, zone: b.zone, offsetSeconds: offset }
+      onStreamFinished: root.homeOffsetSeconds = Places.parseOffset(text)
+    }
+  }
+
+  property FileView zoneFile: FileView {
+    path: root.stateDir + "/zone.json"
+    watchChanges: false
+    atomicWrites: true
+    printErrors: false
+    onLoaded: {
+      try {
+        var z = JSON.parse(text())
+        var lat = parseFloat(z.latitude), lon = parseFloat(z.longitude)
+        root.homeZone = isFinite(lat) && isFinite(lon) && Places.offsetCommand(z.zone).length
+          ? { latitude: lat, longitude: lon, zone: String(z.zone) } : null
+      } catch (e) {
+        root.homeZone = null
       }
     }
+  }
+
+  // Before anything is written there.
+  Process {
+    running: true
+    command: ["mkdir", "-p", root.stateDir]
   }
 
   Process {
     id: homeSaveProc
     onExited: function(exitCode) {
-      if (exitCode !== 0) return
       locationFile.reload()
-      root.browsing = null
+      if (exitCode === 0) root.cancelEditingLocation()
     }
   }
 
@@ -309,6 +335,7 @@ Panel {
     triggeredOnStart: true
     onTriggered: {
       if (Location.isAutoLocation(root.configuredLocation)) root.detectLocation()
+      root.probeOffset()
     }
   }
 
@@ -343,13 +370,12 @@ Panel {
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
-      property alias searchField: searchField
+      property alias locationField: locationField
       implicitHeight: sunColumn.implicitHeight
       anchors.fill: parent
-      blocked: root.searching
-      onReturnRequested: root.startSearch()
-      // Esc comes home first when looking elsewhere, then closes.
-      onCloseRequested: root.browsing ? root.goHome() : root.close()
+      blocked: root.editingLocation
+      onReturnRequested: root.startEditingLocation()
+      onCloseRequested: root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       // Nothing to move between inside the popup, so ←/→ (h/l) step to the
       // neighbouring bar popup too.
@@ -362,129 +388,132 @@ Panel {
         bottomPadding: Style.space(14)
         spacing: Style.space(10)
 
-        // The place: click (or Return) to search for another. While looking
-        // elsewhere, Home comes back and Make home keeps it.
-        Item {
+        // The place, as Omarchy's Weather shows it: pin and name; click (or
+        // Return) to search for another.
+        Row {
           anchors.left: parent.left
-          anchors.right: parent.right
           anchors.leftMargin: Style.space(16)
-          anchors.rightMargin: Style.space(16)
-          height: Math.max(placeColumn.implicitHeight, actions.implicitHeight, searchField.implicitHeight)
+          visible: !root.editingLocation
+          spacing: Style.space(6)
 
-          Column {
-            id: placeColumn
-            visible: !root.searching
-            anchors.left: parent.left
-            anchors.right: actions.left
-            anchors.rightMargin: Style.space(8)
-            anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(2)
-
-            Text {
-              width: parent.width
-              textFormat: Text.PlainText
-              elide: Text.ElideRight
-              text: (root.viewName || "Choose a place") + "  \uf002"
-              color: placeArea.containsMouse ? root.bar.foreground : Qt.darker(root.bar.foreground, 1.35)
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.bodySmall
-
-              MouseArea {
-                id: placeArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.startSearch()
-              }
-            }
-            Text {
-              visible: text !== ""
-              width: parent.width
-              textFormat: Text.PlainText
-              elide: Text.ElideRight
-              text: root.viewCaption
-              color: Qt.darker(root.bar.foreground, 1.6)
-              font.family: root.bar.fontFamily
-              font.pixelSize: Style.font.caption
-            }
+          TapHandler {
+            onTapped: root.startEditingLocation()
+          }
+          HoverHandler {
+            cursorShape: Qt.PointingHandCursor
           }
 
-          Row {
-            id: actions
-            visible: !root.searching && !!root.browsing
-            anchors.right: parent.right
+          Text {
+            text: "\uf041"  // nf-fa-map_marker
+            color: Qt.darker(root.bar.foreground, 1.4)
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.body
             anchors.verticalCenter: parent.verticalCenter
-            spacing: Style.space(4)
-
-            Button {
-              text: "Home"
-              iconText: "\uf015"
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
-              fontSize: Style.font.bodySmall
-              onClicked: root.goHome()
-            }
-            Button {
-              text: "Make home"
-              foreground: root.bar.foreground
-              fontFamily: root.bar.fontFamily
-              fontSize: Style.font.bodySmall
-              onClicked: root.makeHome()
-            }
           }
+          Text {
+            textFormat: Text.PlainText
+            text: (root.location.name || "Set location").toUpperCase()
+            color: Qt.darker(root.bar.foreground, 1.4)
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.body
+            font.letterSpacing: 1
+            anchors.verticalCenter: parent.verticalCenter
+          }
+        }
+
+        Row {
+          anchors.left: parent.left
+          anchors.leftMargin: Style.space(16)
+          visible: root.editingLocation
+          spacing: Style.space(6)
 
           TextField {
-            id: searchField
-            visible: root.searching
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            placeholderText: "Search a city"
+            id: locationField
+            width: Style.space(190)
+            enabled: !root.savingLocation
+            placeholderText: Commons.I18n.t("weather.searchCity")
             foreground: root.bar.foreground
             font.family: root.bar.fontFamily
 
             onTextChanged: {
-              if (!root.searching) return
+              if (!root.editingLocation || root.savingLocation) return
               root.query = text
-              root.resultIndex = 0
+              root.suggestionIndex = 0
               searchDebounce.restart()
             }
 
             Keys.onPressed: function(event) {
               if (event.key === Qt.Key_Escape) {
-                root.cancelSearch()
+                root.cancelEditingLocation()
                 event.accepted = true
               } else if (event.key === Qt.Key_Down) {
-                if (root.resultIndex < root.results.length - 1) root.resultIndex++
+                if (root.suggestionIndex < root.locationSuggestions.length - 1) root.suggestionIndex++
                 event.accepted = true
               } else if (event.key === Qt.Key_Up) {
-                if (root.resultIndex > 0) root.resultIndex--
+                if (root.suggestionIndex > 0) root.suggestionIndex--
                 event.accepted = true
               } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                root.pick(root.results[root.resultIndex])
+                root.commitLocation()
                 event.accepted = true
               }
             }
           }
+
+          // Clear back to finding the place automatically; a spinner while
+          // a pick is being saved.
+          Rectangle {
+            width: Style.space(18)
+            height: Style.space(18)
+            anchors.verticalCenter: parent.verticalCenter
+            radius: Math.min(4, Style.cornerRadius)
+            color: !root.savingLocation && clearLocationArea.containsMouse ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
+
+            Text {
+              textFormat: Text.PlainText
+              anchors.centerIn: parent
+              text: root.savingLocation ? "󰦖" : "\u2715"
+              font.family: root.bar.fontFamily
+              color: Qt.darker(root.bar.foreground, 1.4)
+              font.pixelSize: Style.font.bodySmall
+
+              RotationAnimator on rotation {
+                running: root.savingLocation && !Style.reduceMotion
+                from: 0; to: 360
+                duration: Style.duration(800)
+                loops: Animation.Infinite
+              }
+            }
+
+            MouseArea {
+              id: clearLocationArea
+              anchors.fill: parent
+              enabled: !root.savingLocation
+              hoverEnabled: true
+              cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+              onClicked: root.clearLocation()
+            }
+          }
         }
 
+        // Suggestions while the place is being edited.
         Column {
-          visible: root.searching && root.results.length > 0
+          visible: root.editingLocation && !root.savingLocation && root.locationSuggestions.length > 0
           width: parent.width
+          spacing: 0
 
           Repeater {
-            model: root.searching ? root.results : []
+            model: root.editingLocation ? root.locationSuggestions : []
 
             Rectangle {
               required property var modelData
               required property int index
               width: parent.width
-              height: resultRow.implicitHeight + Style.space(10)
+              height: suggestionRow.implicitHeight + Style.space(12)
               radius: Style.cornerRadius
-              color: index === root.resultIndex ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
+              color: index === root.suggestionIndex ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
 
               Row {
-                id: resultRow
+                id: suggestionRow
                 anchors.left: parent.left
                 anchors.leftMargin: Style.space(16)
                 anchors.verticalCenter: parent.verticalCenter
@@ -493,18 +522,18 @@ Panel {
                 Text {
                   textFormat: Text.PlainText
                   text: modelData.name
-                  color: root.bar.foreground
+                  color: index === root.suggestionIndex ? Style.hoverStateColor(root.bar.foreground, Commons.Color.accent) : root.bar.foreground
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.body
                 }
                 Text {
-                  anchors.verticalCenter: parent.verticalCenter
-                  visible: text !== ""
                   textFormat: Text.PlainText
+                  visible: text !== ""
                   text: modelData.description || modelData.zone
                   color: Qt.darker(root.bar.foreground, 1.5)
                   font.family: root.bar.fontFamily
                   font.pixelSize: Style.font.bodySmall
+                  anchors.verticalCenter: parent.verticalCenter
                 }
               }
 
@@ -512,8 +541,8 @@ Panel {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
-                onPositionChanged: root.resultIndex = index
-                onClicked: root.pick(modelData)
+                onPositionChanged: root.suggestionIndex = index
+                onClicked: root.pickSuggestion(modelData)
               }
             }
           }
@@ -521,7 +550,7 @@ Panel {
 
         SunChart {
           width: parent.width
-          report: root.viewReport
+          report: root.report
           nowMs: root.nowMs
           bar: root.bar
         }
@@ -529,7 +558,7 @@ Panel {
         Text {
           anchors.horizontalCenter: parent.horizontalCenter
           textFormat: Text.PlainText
-          visible: !root.viewReport && !root.searching && !root.browsing
+          visible: !root.report && !root.editingLocation
           text: "No location yet: set one in the Weather popup, or connect once so it can be found"
           wrapMode: Text.Wrap
           width: parent.width - Style.space(32)

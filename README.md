@@ -10,13 +10,13 @@ From sunrise onward the view is this morning through tomorrow morning. Before su
 
 ## Offline
 
-Sunrise and sunset are computed on this machine (`Astro.js`, the solar maths from Omarchy's Elsewhen widget), to within a minute of published tables. Home's clock times are in this machine's time zone; another place's are in its own. Nothing is fetched to draw the wave.
+Sunrise and sunset are computed on this machine (`Astro.js`, the solar maths from Omarchy's Elsewhen widget), to within a minute of published tables. Clock times follow the place's own time zone when it was picked here, else this machine's. Nothing is fetched to draw the wave.
 
-## Other places
+## Changing the place
 
-Click the place name at the top of the popup (or press Return) and type a city. The offline list (Omarchy Elsewhen's `cities.json`, about 75 cities) answers at once; online, Open-Meteo's geocoder adds every other town. Pick one with ↑/↓ and Return, or click it, to see its sun in its own clock time, with its UTC offset under the name. The offset comes from `date` and this machine's tzdata, so that works offline too.
+It works like Omarchy's Weather: click the pinned place name (or press Return) and type a city. The offline list (Omarchy Elsewhen's `cities.json`, about 75 cities) answers at once; online, Open-Meteo's geocoder adds every other town. Pick one with ↑/↓ and Return, or click it. That runs `omarchy-weather-location --set`, the same command Weather's picker runs, so Weather and Sun always show the same place. ✕, or Return on an empty search, goes back to finding the place automatically.
 
-While looking elsewhere, **Home** (or Esc) comes back, and **Make home** keeps that place: it runs `omarchy-weather-location --set`, the same command Omarchy's Weather picker runs, so Weather and Sun move together. Closing the popup always comes back home. The bar icon always follows home.
+A city picked here also keeps its time zone (`~/.local/state/matt.sun/zone.json`), so its sunrise and sunset show in its own clock time; the offset comes from `date` and this machine's tzdata, offline. A place set from Weather's picker, or found automatically, shows in this machine's zone.
 
 ## Location
 

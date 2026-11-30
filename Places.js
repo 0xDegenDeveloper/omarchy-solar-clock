@@ -106,16 +106,6 @@ function parseOffset(text) {
   return m[1] === "-" ? -seconds : seconds
 }
 
-// "UTC+9", "UTC−3:30", "UTC" for the popup's caption.
-function offsetLabel(seconds) {
-  if (seconds === null || seconds === undefined || !isFinite(seconds)) return ""
-  if (seconds === 0) return "UTC"
-  var minutes = Math.abs(Math.round(seconds / 60))
-  var h = Math.floor(minutes / 60)
-  var m = minutes % 60
-  return "UTC" + (seconds < 0 ? "−" : "+") + h + (m ? ":" + (m < 10 ? "0" : "") + m : "")
-}
-
 if (typeof module !== "undefined") {
   module.exports = {
     parseCities: parseCities,
@@ -124,7 +114,6 @@ if (typeof module !== "undefined") {
     parseGeocode: parseGeocode,
     merge: merge,
     offsetCommand: offsetCommand,
-    parseOffset: parseOffset,
-    offsetLabel: offsetLabel
+    parseOffset: parseOffset
   }
 }
