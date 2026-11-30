@@ -250,4 +250,44 @@ for (const curve of [farBack, farAhead])
     assert.ok(curve.events.some(function(e) { return e.at <= t }) && curve.events.some(function(e) { return e.at > t }), "edge at " + f)
   }
 
+// The moon, against the US Naval Observatory for Washington DC (UTC-5).
+const Moon = require("../Moon.js")
+function localHm(ms) { return new Date(ms - 5 * 3600000).toISOString().slice(11, 16) }
+function minutesApart(a, b) { const [ah, am] = a.split(":"), [bh, bm] = b.split(":"); return Math.abs((+ah * 60 + +am) - (+bh * 60 + +bm)) }
+const usno = {
+  "2026-11-30": [["moonset", "12:16"], ["moonrise", "23:42"]],
+  "2026-12-03": [["moonrise", "01:54"], ["moonset", "13:29"]],
+  "2026-12-08": [["moonrise", "07:09"], ["moonset", "16:12"]],
+  "2026-12-15": [["moonrise", "11:27"], ["moonset", "23:01"]]
+}
+for (const day of Object.keys(usno)) {
+  const midnight = Date.parse(day + "T05:00:00Z")
+  const events = Moon.moonEvents(38.89, -77.03, midnight, midnight + 86400000)
+  assert.deepStrictEqual(events.map(function(e) { return e.kind }), usno[day].map(function(e) { return e[0] }), day)
+  events.forEach(function(e, i) { assert.ok(minutesApart(localHm(e.at), usno[day][i][1]) <= 3, day + " " + e.kind + " " + localHm(e.at)) })
+}
+// Lit fraction and named phase (USNO: 56% waning gibbous, 25% waning
+// crescent, 0% new, 35% waxing crescent).
+const lit = [["2026-11-30", 56, "Waning gibbous"], ["2026-12-03", 25, "Waning crescent"], ["2026-12-08", 0, "New moon"], ["2026-12-15", 35, "Waxing crescent"]]
+for (const [day, percent, name] of lit) {
+  const p = Moon.phase(Date.parse(day + "T17:00:00Z"))
+  assert.ok(Math.abs(p.illumination * 100 - percent) <= 2, day + " " + p.illumination)
+  assert.strictEqual(Moon.phaseName(p.age), name, day)
+}
+// Principal phases within a quarter hour of USNO's.
+const phases = [[0.5, "2026-11-24T14:53Z"], [0.75, "2026-12-01T06:08Z"], [0, "2026-12-09T00:52Z"], [0.25, "2026-12-17T05:42Z"], [0.5, "2026-12-24T01:28Z"]]
+for (const [target, iso] of phases) {
+  const at = Date.parse(iso.replace("Z", ":00Z"))
+  assert.ok(Math.abs(Moon.nextPhase(at - 3 * 86400000, target) - at) <= 15 * 60000, iso)
+}
+// The moon wave shares a window and crosses the horizon at its events.
+const mWindowStart = Date.parse("2026-11-30T05:00:00Z"), mWindowEnd = mWindowStart + 33 * 3600000
+const mEvents = Moon.moonEvents(38.89, -77.03, mWindowStart - 86400000, mWindowEnd + 86400000)
+const mCurve = Moon.moonCurve(38.89, -77.03, mEvents, mWindowStart, mWindowEnd, mWindowStart + 15 * 3600000,
+  function(ms) { return localHm(ms) }, function(ms) { return "x" })
+assert.ok(mCurve.markers.length >= 2)
+for (const m of mCurve.markers) assert.ok(Math.abs(Moon.sampledHeight(mCurve, m.fraction)) < 0.05, m.kind + " " + m.fraction)
+assert.ok(mCurve.samples.every(function(h) { return h >= -1 && h <= 1 }))
+assert.strictEqual(Moon.moonCurve(null, null, [], 0, 1, 0), null)
+
 console.log("sun tests ok")

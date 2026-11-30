@@ -1,0 +1,256 @@
+// The moon, computed on this machine: where it is, when it rises and sets,
+// and its phase. No network.
+//
+// Positions follow Paul Schlyter's "How to compute planetary positions"
+// (stjarnhimlen.se/comp/ppcomp.html): the moon's mean orbit plus its largest
+// perturbation terms, good to a few arc-minutes, so moonrise and moonset land
+// within a few minutes of almanac times.
+
+var DEG = Math.PI / 180
+var DAY_MS = 86400000
+
+function rev(x) {
+  return x - Math.floor(x / 360) * 360
+}
+
+// Days since 2000 Jan 0.0 UT, Schlyter's epoch.
+function dayNumber(ms) {
+  return ms / DAY_MS + 2440587.5 - 2451543.5
+}
+
+// The sun's ecliptic longitude and mean longitude, degrees.
+function sunLongitude(d) {
+  var w = 282.9404 + 4.70935e-5 * d
+  var e = 0.016709 - 1.151e-9 * d
+  var M = rev(356.0470 + 0.9856002585 * d)
+  var E = M + e / DEG * Math.sin(M * DEG) * (1 + e * Math.cos(M * DEG))
+  var xv = Math.cos(E * DEG) - e
+  var yv = Math.sqrt(1 - e * e) * Math.sin(E * DEG)
+  var v = Math.atan2(yv, xv) / DEG
+  return { lon: rev(v + w), mean: rev(M + w), M: M }
+}
+
+// The moon's geocentric ecliptic longitude and latitude (degrees) and
+// distance (Earth radii).
+function moonEcliptic(d) {
+  var N = rev(125.1228 - 0.0529538083 * d)
+  var i = 5.1454
+  var w = rev(318.0634 + 0.1643573223 * d)
+  var a = 60.2666
+  var e = 0.054900
+  var M = rev(115.3654 + 13.0649929509 * d)
+
+  var E = M + e / DEG * Math.sin(M * DEG) * (1 + e * Math.cos(M * DEG))
+  for (var k = 0; k < 5; k++)
+    E = E - (E - e / DEG * Math.sin(E * DEG) - M) / (1 - e * Math.cos(E * DEG))
+
+  var xv = a * (Math.cos(E * DEG) - e)
+  var yv = a * Math.sqrt(1 - e * e) * Math.sin(E * DEG)
+  var v = Math.atan2(yv, xv) / DEG
+  var r = Math.sqrt(xv * xv + yv * yv)
+
+  var vw = (v + w) * DEG
+  var xh = r * (Math.cos(N * DEG) * Math.cos(vw) - Math.sin(N * DEG) * Math.sin(vw) * Math.cos(i * DEG))
+  var yh = r * (Math.sin(N * DEG) * Math.cos(vw) + Math.cos(N * DEG) * Math.sin(vw) * Math.cos(i * DEG))
+  var zh = r * Math.sin(vw) * Math.sin(i * DEG)
+  var lon = Math.atan2(yh, xh) / DEG
+  var lat = Math.atan2(zh, Math.sqrt(xh * xh + yh * yh)) / DEG
+
+  var sun = sunLongitude(d)
+  var Ms = sun.M
+  var Lm = N + w + M
+  var D = Lm - sun.mean
+  var F = Lm - N
+  function s(x) { return Math.sin(x * DEG) }
+  function c(x) { return Math.cos(x * DEG) }
+  lon += -1.274 * s(M - 2 * D) + 0.658 * s(2 * D) - 0.186 * s(Ms)
+    - 0.059 * s(2 * M - 2 * D) - 0.057 * s(M - 2 * D + Ms) + 0.053 * s(M + 2 * D)
+    + 0.046 * s(2 * D - Ms) + 0.041 * s(M - Ms) - 0.035 * s(D)
+    - 0.031 * s(M + Ms) - 0.015 * s(2 * F - 2 * D) + 0.011 * s(M - 4 * D)
+  lat += -0.173 * s(F - 2 * D) - 0.055 * s(M - F - 2 * D) - 0.046 * s(M + F - 2 * D)
+    + 0.033 * s(F + 2 * D) + 0.017 * s(2 * M + F)
+  r += -0.58 * c(M - 2 * D) - 0.46 * c(2 * D)
+
+  return { lon: rev(lon), lat: lat, r: r, sun: sun }
+}
+
+// The moon's geocentric altitude above the horizon at a place, degrees, and
+// the altitude its rise and set are measured against (upper limb on the
+// horizon with refraction, corrected for its parallax).
+function moonAltitude(ms, latitude, longitude) {
+  var d = dayNumber(ms)
+  var m = moonEcliptic(d)
+  var ecl = (23.4393 - 3.563e-7 * d) * DEG
+  var xe = Math.cos(m.lat * DEG) * Math.cos(m.lon * DEG)
+  var ye = Math.cos(m.lat * DEG) * Math.sin(m.lon * DEG)
+  var ze = Math.sin(m.lat * DEG)
+  var yq = ye * Math.cos(ecl) - ze * Math.sin(ecl)
+  var zq = ye * Math.sin(ecl) + ze * Math.cos(ecl)
+  var ra = Math.atan2(yq, xe) / DEG
+  var dec = Math.atan2(zq, Math.sqrt(xe * xe + yq * yq)) / DEG
+
+  var ut = ((ms % DAY_MS) + DAY_MS) % DAY_MS / 3600000
+  var lst = m.sun.mean + 180 + ut * 15 + longitude
+  var ha = (lst - ra) * DEG
+  var alt = Math.asin(Math.sin(latitude * DEG) * Math.sin(dec * DEG)
+    + Math.cos(latitude * DEG) * Math.cos(dec * DEG) * Math.cos(ha)) / DEG
+  var parallax = Math.asin(1 / m.r) / DEG
+  return { alt: alt, horizon: 0.7275 * parallax - 0.5667 }
+}
+
+// Height above the rise/set horizon, degrees: positive while the moon is up.
+function aboveHorizon(ms, latitude, longitude) {
+  var a = moonAltitude(ms, latitude, longitude)
+  return a.alt - a.horizon
+}
+
+// Every moonrise and moonset between two instants, oldest first, each
+// { kind: "moonrise" | "moonset", at }. Scans in 10-minute steps and narrows
+// each crossing to a few seconds.
+function moonEvents(latitude, longitude, fromMs, toMs) {
+  var lat = parseFloat(latitude)
+  var lon = parseFloat(longitude)
+  if (!isFinite(lat) || !isFinite(lon) || !(toMs > fromMs)) return []
+  var step = 10 * 60000
+  var events = []
+  var t0 = fromMs
+  var h0 = aboveHorizon(t0, lat, lon)
+  for (var t1 = fromMs + step; t1 <= toMs; t1 += step) {
+    var h1 = aboveHorizon(t1, lat, lon)
+    if ((h0 < 0) !== (h1 < 0)) {
+      var lo = t0, hi = t1, hlo = h0
+      for (var k = 0; k < 12; k++) {
+        var mid = (lo + hi) / 2
+        var hm = aboveHorizon(mid, lat, lon)
+        if ((hm < 0) === (hlo < 0)) { lo = mid; hlo = hm } else hi = mid
+      }
+      events.push({ kind: h1 >= 0 ? "moonrise" : "moonset", at: Math.round((lo + hi) / 2) })
+    }
+    t0 = t1
+    h0 = h1
+  }
+  return events
+}
+
+// Position through the lunation, 0 new, 0.25 first quarter, 0.5 full, 0.75
+// last quarter, and the lit fraction of the disc.
+function phase(ms) {
+  var m = moonEcliptic(dayNumber(ms))
+  var age = rev(m.lon - m.sun.lon) / 360
+  var elongation = Math.acos(Math.cos((m.lon - m.sun.lon) * DEG) * Math.cos(m.lat * DEG))
+  return { age: age, illumination: (1 - Math.cos(elongation)) / 2 }
+}
+
+var PHASE_NAMES = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous",
+                   "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"]
+
+// The named phase for an age: the four principal phases get about twelve
+// hours either side, as almanacs name them, the in-between phases the rest.
+function phaseName(age) {
+  var a = rev(age * 360) / 360
+  var near = 0.5 / 29.53
+  if (a < near || a > 1 - near) return PHASE_NAMES[0]
+  if (Math.abs(a - 0.25) < near) return PHASE_NAMES[2]
+  if (Math.abs(a - 0.5) < near) return PHASE_NAMES[4]
+  if (Math.abs(a - 0.75) < near) return PHASE_NAMES[6]
+  if (a < 0.25) return PHASE_NAMES[1]
+  if (a < 0.5) return PHASE_NAMES[3]
+  if (a < 0.75) return PHASE_NAMES[5]
+  return PHASE_NAMES[7]
+}
+
+// The next instant after `ms` the moon reaches `target` age (0 new, 0.5
+// full), to within a minute.
+function nextPhase(ms, target) {
+  function gap(t) { return rev((phase(t).age - target) * 360) }  // degrees past target, 0..360
+  var step = 6 * 3600000
+  var t0 = ms
+  var g0 = gap(t0)
+  for (var n = 0; n < 130; n++) {
+    var t1 = t0 + step
+    var g1 = gap(t1)
+    if (g1 < g0) {  // wrapped past the target
+      var lo = t0, hi = t1
+      for (var k = 0; k < 20; k++) {
+        var mid = (lo + hi) / 2
+        if (gap(mid) < gap(lo)) hi = mid; else lo = mid
+      }
+      return Math.round((lo + hi) / 2)
+    }
+    t0 = t1
+    g0 = g1
+  }
+  return null
+}
+
+// The moon wave over a window shared with the sun chart: { windowStart,
+// windowEnd, nowFraction, events, markers, samples }. samples are 0..1
+// fractions of the height above the horizon, positive while up, scaled by the
+// window's largest swing. `clock(ms)` formats a crossing's clock time and
+// `when(ms)` its "in 2h" / "3h ago".
+var SAMPLES = 120
+
+function moonCurve(latitude, longitude, events, windowStart, windowEnd, nowMs, clock, when) {
+  var lat = parseFloat(latitude)
+  var lon = parseFloat(longitude)
+  var span = windowEnd - windowStart
+  if (!isFinite(lat) || !isFinite(lon) || !(span > 0)) return null
+
+  var heights = []
+  var swing = 0
+  for (var s = 0; s <= SAMPLES; s++) {
+    var h = aboveHorizon(windowStart + s / SAMPLES * span, lat, lon)
+    heights.push(h)
+    swing = Math.max(swing, Math.abs(h))
+  }
+  var samples = heights.map(function(h) { return swing > 0 ? h / swing : 0 })
+
+  var prev = null
+  var next = null
+  for (var i = 0; i < events.length; i++) {
+    if (events[i].at <= nowMs) prev = events[i]
+    else if (!next) next = events[i]
+  }
+  var markers = []
+  for (var j = 0; j < events.length; j++) {
+    var e = events[j]
+    if (e.at < windowStart || e.at > windowEnd) continue
+    var role = e === prev ? "prev" : (e === next ? "next" : "context")
+    markers.push({
+      kind: e.kind,
+      clock: clock(e.at),
+      when: when(e.at),
+      role: role,
+      fraction: (e.at - windowStart) / span
+    })
+  }
+  return {
+    windowStart: windowStart,
+    windowEnd: windowEnd,
+    nowFraction: (nowMs - windowStart) / span,
+    events: events,
+    markers: markers,
+    samples: samples
+  }
+}
+
+// A curve's height at a fraction of its window, from its samples.
+function sampledHeight(curve, fraction) {
+  if (!curve || !curve.samples) return 0
+  var f = Math.max(0, Math.min(1, Number(fraction))) * SAMPLES
+  var i = Math.min(SAMPLES - 1, Math.floor(f))
+  var t = f - i
+  return curve.samples[i] * (1 - t) + curve.samples[i + 1] * t
+}
+
+if (typeof module !== "undefined") {
+  module.exports = {
+    moonAltitude: moonAltitude,
+    moonEvents: moonEvents,
+    phase: phase,
+    phaseName: phaseName,
+    nextPhase: nextPhase,
+    moonCurve: moonCurve,
+    sampledHeight: sampledHeight
+  }
+}

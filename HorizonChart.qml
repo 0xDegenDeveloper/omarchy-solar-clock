@@ -1,18 +1,23 @@
 import QtQuick
 import qs.Commons
-import "Sun.js" as Sun
 
-// Day and night as a wave crossing a dotted horizon at each sunrise and
-// sunset. Each crossing's label sits above the horizon on the side the wave
-// leaves empty: left of a sunrise, right of a sunset. A click flips the
-// labels between clock times and "in 2h 5m" / "3h 10m ago"; a drag slides
-// the timeline and eases back on release.
+// A body's path as a wave crossing a dotted horizon: the sun's day and night,
+// or the moon's time up and down. Each crossing's label sits above the
+// horizon on the side the wave leaves empty: left of a rise, right of a set.
+//
+// The chart only draws. Panel.qml owns the time window, so every chart in the
+// popup shares one timeline: a click here asks to flip the labels between
+// clock times and "in 2h 5m" / "3h 10m ago", and a drag asks to slide the
+// timeline, eased back on release.
 Column {
   id: chart
 
-  // Daily sunrise/sunset report from Astro.localReport (yesterday onward).
-  property var report: null
-  property double nowMs: Date.now()
+  // { windowStart, windowEnd, nowFraction, markers: [{ kind, clock, when,
+  // role, fraction }] }, from Sun.daylightCurve or Moon.moonCurve.
+  property var curve: null
+  // function(curve, fraction) -> height, -1 (lowest) to 1 (highest), 0 on
+  // the horizon.
+  property var heightAt: null
   // The bar, for its foreground color and font.
   property var bar: null
   // Label each crossing with how long ago or until, instead of its clock time.
@@ -20,26 +25,14 @@ Column {
 
   // A click (no drag) anywhere on the chart.
   signal toggled()
+  // A drag: begun, moved by `dx` chart widths from where it began, let go.
+  signal scrubStarted()
+  signal scrubbed(real dx)
+  signal scrubEnded()
 
-  NumberAnimation {
-    id: settle
-    target: chart
-    property: "shiftMs"
-    to: 0
-    duration: Style.duration(240)
-    easing.type: Easing.Bezier
-    easing.bezierCurve: Style.easeOut
-  }
-
-  // How far the timeline is dragged, in ms (negative is earlier). 0 at rest;
-  // a drag moves it, letting go eases it back.
-  property real shiftMs: 0
-  readonly property var restingDaylight: Sun.daylightCurve(report, nowMs)
-  readonly property var daylight: Sun.daylightCurve(report, nowMs, shiftMs)
   readonly property color ink: bar ? bar.foreground : "#ffffff"
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
-  visible: !!restingDaylight
   spacing: Style.space(6)
 
   FontMetrics {
@@ -59,13 +52,13 @@ Column {
     height: Style.space(104)
 
     // Text boxes for every crossing, in plot coordinates. A label sits in the
-    // empty corner above the horizon beside its crossing (left of a sunrise,
-    // right of a sunset). When it would run off the card there, as a long
+    // empty corner above the horizon beside its crossing (left of a rise,
+    // right of a set). When it would run off the card there, as a long
     // "15h 5m ago" does near the edge, it takes the other empty corner below
     // the horizon instead, rather than sliding over the wave. Two that still
     // overlap stack away from the horizon.
     readonly property var labels: {
-      var curve = chart.daylight
+      var curve = chart.curve
       if (!curve || !curve.markers || width <= 0) return []
       var mid = height / 2
       var gapX = Style.space(5)
@@ -77,7 +70,7 @@ Column {
       for (var i = 0; i < curve.markers.length; i++) {
         var m = curve.markers[i]
         var x = m.fraction * width
-        var rise = m.kind === "sunrise"
+        var rise = m.kind.indexOf("rise") !== -1
         var label = chart.relative ? m.when : m.clock
         var w = clockMetrics.advanceWidth(label)
 
@@ -117,21 +110,21 @@ Column {
 
       Connections {
         target: chart
-        function onDaylightChanged() { wave.requestPaint() }
+        function onCurveChanged() { wave.requestPaint() }
       }
 
       onPaint: {
         var ctx = getContext("2d")
         ctx.reset()
-        var curve = chart.daylight
-        if (!curve || width <= 0 || height <= 0) return
+        var curve = chart.curve
+        if (!curve || !chart.heightAt || width <= 0 || height <= 0) return
 
         var pad = Style.space(6)
         var mid = height / 2
         var amp = Math.max(1, mid - pad)
         var steps = 120
         function xAt(fraction) { return fraction * width }
-        function heightAt(fraction) { return Sun.solarHeight(curve, fraction) }
+        function heightAt(fraction) { return chart.heightAt(curve, fraction) }
         function yAt(fraction) { return mid - heightAt(fraction) * amp }
 
         var pts = []
@@ -182,54 +175,42 @@ Column {
         ctx.lineCap = "round"
         ctx.stroke()
 
-        var nowX = xAt(curve.nowFraction)
-        var nowY = yAt(curve.nowFraction)
-        ctx.beginPath()
-        ctx.arc(nowX, nowY, Style.space(4), 0, Math.PI * 2)
-        ctx.fillStyle = ink
-        ctx.fill()
+        if (curve.nowFraction >= 0 && curve.nowFraction <= 1) {
+          ctx.beginPath()
+          ctx.arc(xAt(curve.nowFraction), yAt(curve.nowFraction), Style.space(4), 0, Math.PI * 2)
+          ctx.fillStyle = ink
+          ctx.fill()
+        }
       }
     }
 
-    // Click: flip the labels. Drag: slide the timeline under the pointer, up
-    // to a chart width and a bit (Sun.SCRUB_REACH) either way, so a drag can
-    // run edge to edge; letting go eases back to now.
     MouseArea {
-      id: scrub
       anchors.fill: parent
       preventStealing: true
       cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
 
       property real pressX: 0
-      property real pressShift: 0
       property bool dragging: false
 
       onPressed: function(mouse) {
-        settle.stop()
         pressX = mouse.x
-        pressShift = chart.shiftMs
         dragging = false
+        chart.scrubStarted()
       }
       onPositionChanged: function(mouse) {
         var dx = mouse.x - pressX
         if (!dragging && Math.abs(dx) < Style.space(4)) return
         dragging = true
-        var curve = chart.restingDaylight
-        if (!curve || width <= 0) return
-        // The content follows the pointer: dragging right shows earlier.
-        var span = curve.windowEnd - curve.windowStart
-        var msPerPx = span / width
-        var limit = span * Sun.SCRUB_REACH
-        chart.shiftMs = Math.max(-limit, Math.min(limit, pressShift - dx * msPerPx))
+        if (width > 0) chart.scrubbed(dx / width)
       }
       onReleased: {
-        if (dragging) settle.restart()
+        if (dragging) chart.scrubEnded()
         else chart.toggled()
         dragging = false
       }
       onCanceled: {
         dragging = false
-        settle.restart()
+        chart.scrubEnded()
       }
     }
 

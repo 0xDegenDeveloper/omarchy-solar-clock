@@ -21,6 +21,18 @@ From sunrise onward the view is this morning through tomorrow morning. Before su
 
 Sunrise and sunset are computed on this machine (`Astro.js`, the solar maths from Omarchy's Elsewhen widget), to within a minute of published tables. Clock times follow the place's own time zone when it was picked here, else this machine's. Nothing is fetched to draw the wave.
 
+## The moon
+
+Under the sun, the moon's path on the same timeline: its real height in the sky, crossing the horizon at moonrise and moonset, labelled like the sun's. Above it, a line with the moon drawn in its phase, the phase's name, how much is lit and how long until the next full or new moon. Clicks and drags work on either wave and move both. It is all computed offline (`Moon.js`, Paul Schlyter's lunar orbit with its main perturbations); against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
+
+## Choosing the views
+
+`views` on the widget's bar entry in `~/.config/omarchy/shell.json` picks what the popup shows, top to bottom: `["sun", "moon"]` (the default), `["moon", "sun"]`, `["sun"]` or `["moon"]`. It takes effect on save, or from a terminal:
+
+```bash
+omarchy bar set io.github.0xdegendeveloper.solar-clock views '["moon", "sun"]' --json
+```
+
 ## Changing the place
 
 It works like Omarchy's Weather: click the pinned place name (or press Return) and type a city. The offline list (Omarchy Elsewhen's `cities.json`, about 75 cities) answers at once; online, Open-Meteo's geocoder adds every other town. Pick one with ↑/↓ and Return, or click it. That runs `omarchy-weather-location --set`, the same command Weather's picker runs, so Weather and Sun always show the same place. ✕, or Return on an empty search, goes back to finding the place automatically.
@@ -35,7 +47,9 @@ It reads the same place as Omarchy's Weather widget, `~/.local/state/omarchy/set
 
 - `BarWidget.qml`: the bar icon, following Omarchy's bar-widget contract (`open`, `close`, `opened`).
 - `Panel.qml`: location, the Open-Meteo request, timers, and the popup shell.
-- `SunChart.qml`: the wave and its labels.
+- `HorizonChart.qml`: a wave crossing the horizon with its labels, for the sun or the moon.
+- `MoonPhase.qml`: the moon's phase line.
+- `Moon.js`: the moon's position, rises and sets, and phase, offline.
 - `Astro.js`: the sun's position and each day's sunrise and sunset, offline.
 - `Sun.js`: sunrise/sunset instants in the location's zone, the wave's height, the labels.
 - `Location.js`: reading `weather.json`, adapted from `omarchy.weather` (MIT, see `LICENSE`).

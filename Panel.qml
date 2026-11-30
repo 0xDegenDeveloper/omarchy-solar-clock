@@ -8,6 +8,7 @@ import "Sun.js" as Sun
 import "Astro.js" as Astro
 import "Location.js" as Location
 import "Places.js" as Places
+import "Moon.js" as Moon
 
 // The Sun popup: today's sunrise and sunset as a wave crossing the horizon.
 // Sunrise and sunset are computed on this machine (Astro.js), so the widget
@@ -106,9 +107,83 @@ Panel {
   // starts on the clock times.
   property bool showRelative: false
 
+  // Which views the popup shows, top to bottom: "sun", "moon", or both. Set
+  // on this widget's bar entry in shell.json, e.g. "views": ["moon", "sun"].
+  readonly property var views: {
+    var raw = setting("views", ["sun", "moon"])
+    var list = Array.isArray(raw) ? raw : String(raw).split(",")
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      var v = String(list[i]).replace(/^\s+|\s+$/g, "").toLowerCase()
+      if ((v === "sun" || v === "moon") && out.indexOf(v) === -1) out.push(v)
+    }
+    return out.length ? out : ["sun", "moon"]
+  }
+
+  // One timeline for every chart: how far it is dragged, in ms (negative is
+  // earlier). 0 at rest; a drag moves it, letting go eases it back.
+  property real shiftMs: 0
+  property real pressShift: 0
+  NumberAnimation {
+    id: settle
+    target: root
+    property: "shiftMs"
+    to: 0
+    duration: Style.duration(240)
+    easing.type: Easing.Bezier
+    easing.bezierCurve: Style.easeOut
+  }
+  function scrubStart() {
+    settle.stop()
+    pressShift = shiftMs
+  }
+  // `dx` in chart widths; the content follows the pointer, so right is earlier.
+  function scrubTo(dx) {
+    if (!restingSun) return
+    var span = restingSun.windowEnd - restingSun.windowStart
+    var limit = span * Sun.SCRUB_REACH
+    shiftMs = Math.max(-limit, Math.min(limit, pressShift - dx * span))
+  }
+  function scrubEnd() { settle.restart() }
+
+  readonly property var restingSun: Sun.daylightCurve(report, nowMs)
+  readonly property var sunCurve: Sun.daylightCurve(report, nowMs, shiftMs)
+
+  // The moon shares the sun chart's window. Its rises and sets are found
+  // once an hour over four days either side; the wave itself follows drags.
+  readonly property double hourMs: Math.floor(nowMs / 3600000) * 3600000
+  readonly property var moonEvents: Location.hasCoordinates(location)
+    ? Moon.moonEvents(location.latitude, location.longitude, hourMs - 4 * 86400000, hourMs + 4 * 86400000)
+    : []
+  readonly property var moonCurve: {
+    if (!sunCurve || !report) return null
+    var offset = report.utc_offset_seconds
+    var now = nowMs
+    return Moon.moonCurve(location.latitude, location.longitude, moonEvents,
+                          sunCurve.windowStart, sunCurve.windowEnd, now,
+                          function(ms) { return Sun.clockFromIso(Astro.naiveIso(ms, offset)) },
+                          function(ms) { return Sun.relativeWhen(ms - now, ms > now) })
+  }
+  readonly property var moonPhase: Moon.phase(nowMs)
+  readonly property var nextFull: Moon.nextPhase(hourMs, 0.5)
+  readonly property var nextNew: Moon.nextPhase(hourMs, 0)
+  readonly property string moonLine: {
+    var parts = [Moon.phaseName(moonPhase.age), Math.round(moonPhase.illumination * 100) + "% lit"]
+    var full = nextFull !== null && (nextNew === null || nextFull < nextNew)
+    var at = full ? nextFull : nextNew
+    if (at !== null) {
+      var days = (at - nowMs) / 86400000
+      var span = days >= 1 ? Math.round(days) + "d" : Math.max(1, Math.round(days * 24)) + "h"
+      parts.push((full ? "full" : "new") + " moon in " + span)
+    }
+    return parts.join(" \u00b7 ")
+  }
+
   function close() {
     cancelEditingLocation()
     showRelative = false
+    settle.stop()
+    shiftMs = 0
     root.controller.hide()
   }
 
@@ -572,13 +647,38 @@ Panel {
           }
         }
 
-        SunChart {
-          width: parent.width
-          report: root.report
-          relative: root.showRelative
-          onToggled: root.showRelative = !root.showRelative
-          nowMs: root.nowMs
-          bar: root.bar
+        Repeater {
+          model: root.report ? root.views : []
+
+          Column {
+            id: view
+            required property string modelData
+            readonly property bool moon: modelData === "moon"
+            width: parent.width
+            spacing: Style.space(6)
+            visible: !!(moon ? root.moonCurve : root.sunCurve)
+
+            MoonPhase {
+              visible: view.moon
+              anchors.left: parent.left
+              anchors.leftMargin: Style.space(16)
+              age: root.moonPhase.age
+              text: root.moonLine
+              bar: root.bar
+            }
+
+            HorizonChart {
+              width: parent.width
+              curve: view.moon ? root.moonCurve : root.sunCurve
+              heightAt: view.moon ? Moon.sampledHeight : Sun.solarHeight
+              relative: root.showRelative
+              bar: root.bar
+              onToggled: root.showRelative = !root.showRelative
+              onScrubStarted: root.scrubStart()
+              onScrubbed: function(dx) { root.scrubTo(dx) }
+              onScrubEnded: root.scrubEnd()
+            }
+          }
         }
 
         Text {
