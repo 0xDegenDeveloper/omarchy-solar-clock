@@ -3,11 +3,8 @@ import qs.Commons
 import "Sun.js" as Sun
 
 // Day and night as a wave crossing a dotted horizon at each sunrise and
-// sunset. Each crossing is labeled in the two quadrants the wave leaves
-// empty beside it:
-//
-//   sunrise:  clock above-left, "in/ago" below-right
-//   sunset:   clock above-right, "in/ago" below-left
+// sunset. Each crossing's clock time sits above the horizon on the side the
+// wave leaves empty: left of a sunrise, right of a sunset.
 Column {
   id: chart
 
@@ -30,12 +27,6 @@ Column {
     font.pixelSize: Style.font.bodySmall
   }
 
-  FontMetrics {
-    id: whenMetrics
-    font.family: chart.fontFamily
-    font.pixelSize: Style.font.caption
-  }
-
   Item {
     id: plot
     anchors.left: parent.left
@@ -45,8 +36,7 @@ Column {
     height: Style.space(104)
 
     // Text boxes for every crossing, in plot coordinates. Labels that would
-    // leave the card stop at its edge; two on the same side of the horizon
-    // that would overlap stack away from it.
+    // leave the card stop at its edge; two that would overlap stack upward.
     readonly property var labels: {
       var curve = chart.daylight
       if (!curve || !curve.markers || width <= 0) return []
@@ -64,16 +54,9 @@ Column {
 
         var cw = clockMetrics.advanceWidth(m.clock)
         out.push({
-          text: m.clock, primary: true, dim: dim, above: true,
+          text: m.clock, dim: dim,
           x: clampX(rise ? x - gapX - cw : x + gapX, cw), w: cw,
           y: mid - gapY - clockMetrics.height, h: clockMetrics.height
-        })
-
-        var ww = whenMetrics.advanceWidth(m.when)
-        out.push({
-          text: m.when, primary: false, dim: dim, above: false,
-          x: clampX(rise ? x + gapX : x - gapX - ww, ww), w: ww,
-          y: mid + gapY, h: whenMetrics.height
         })
       }
 
@@ -81,10 +64,9 @@ Column {
       for (var j = 0; j < out.length; j++) {
         for (var k = 0; k < j; k++) {
           var a = out[k], b = out[j]
-          if (a.above !== b.above) continue
           var overlapX = b.x < a.x + a.w + gapX && a.x < b.x + b.w + gapX
           var overlapY = b.y < a.y + a.h && a.y < b.y + b.h
-          if (overlapX && overlapY) b.y = b.above ? a.y - b.h - 1 : a.y + a.h + 1
+          if (overlapX && overlapY) b.y = a.y - b.h - 1
         }
       }
       return out
@@ -186,10 +168,10 @@ Column {
         y: modelData.y
         textFormat: Text.PlainText
         text: modelData.text
-        color: modelData.primary ? chart.ink : Qt.darker(chart.ink, 1.5)
+        color: chart.ink
         opacity: modelData.dim ? 0.62 : 1
         font.family: chart.fontFamily
-        font.pixelSize: modelData.primary ? Style.font.bodySmall : Style.font.caption
+        font.pixelSize: Style.font.bodySmall
       }
     }
   }

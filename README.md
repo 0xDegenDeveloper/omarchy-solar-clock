@@ -4,12 +4,7 @@ A standalone Omarchy bar widget for sunrise and sunset. It sits beside the stock
 
 The bar icon is the sunrise or sunset glyph for whichever comes next; hover for the time and how soon. Click opens the popup, middle-click refetches.
 
-The popup draws a sine crossing a dotted horizon at each sunrise and sunset: above the line is day, below it is night, and a dot marks now. Each crossing is labeled in the two corners the wave leaves empty beside it:
-
-| Crossing | Above the horizon | Below the horizon |
-|---|---|---|
-| Sunrise | clock time, left of the crossing | `in 3h 5m` / `5h ago`, right |
-| Sunset  | clock time, right of the crossing | `in 3h 5m` / `5h ago`, left |
+The popup draws a sine crossing a dotted horizon at each sunrise and sunset: above the line is day, below it is night, and a dot marks now. Each crossing's clock time sits just above the horizon on the side the wave leaves empty: left of a sunrise, right of a sunset. How long until the next one is in the bar icon's tooltip.
 
 From sunrise onward the view is this morning through tomorrow morning. Before sunrise it is yesterday's sunset through today's sunset. In the popup, Tab or ←/→ steps to the neighbouring bar popup.
 
