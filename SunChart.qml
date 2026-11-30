@@ -37,8 +37,10 @@ Column {
     id: plot
     anchors.left: parent.left
     anchors.right: parent.right
-    anchors.leftMargin: Style.space(16)
-    anchors.rightMargin: Style.space(16)
+    // A little inset from the card's sides: enough to keep the wave off the
+    // edge, not a full text margin.
+    anchors.leftMargin: Style.space(6)
+    anchors.rightMargin: Style.space(6)
     height: Style.space(104)
 
     // Text boxes for every crossing, in plot coordinates. Labels that would
