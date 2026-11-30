@@ -2,10 +2,12 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Sun.js" as Sun
 import "Astro.js" as Astro
 import "Location.js" as Location
+import "Places.js" as Places
 
 // The Sun popup: today's sunrise and sunset as a wave crossing the horizon.
 // Sunrise and sunset are computed on this machine (Astro.js), so the widget
@@ -50,6 +52,28 @@ Panel {
     ? Astro.localReport(location.latitude, location.longitude, nowMs)
     : null
 
+  // Looking at somewhere else: { name, description, latitude, longitude,
+  // zone, offsetSeconds }. null shows home. Closing the popup comes home.
+  property var browsing: null
+  readonly property var viewReport: browsing
+    ? (browsing.offsetSeconds === null ? null
+       : Astro.localReport(browsing.latitude, browsing.longitude, nowMs, browsing.offsetSeconds))
+    : report
+  readonly property string viewName: browsing ? browsing.name : location.name
+  readonly property string viewCaption: browsing
+    ? [browsing.description, Places.offsetLabel(browsing.offsetSeconds)].filter(function(s) { return s }).join(" \u00b7 ")
+    : ""
+
+  // City search.
+  property bool searching: false
+  property var cities: []
+  property var onlineResults: []
+  property string onlineQuery: ""
+  property int resultIndex: 0
+  property string query: ""
+  readonly property var results: Places.merge(Places.searchCities(cities, query),
+                                              onlineQuery === query ? onlineResults : [])
+
   readonly property var nextEvent: Sun.upcomingSunEvent(report, nowMs)
   // Weather Icons sunrise / sunset glyphs; a plain sun until there is a place.
   readonly property string label: nextEvent ? (nextEvent.kind === "sunrise" ? "\ue34c" : "\ue34d") : "\uf185"
@@ -75,7 +99,69 @@ Panel {
     root.nowMs = Date.now()
   }
   function openFromHotkey() { open() }
-  function close() { root.controller.hide() }
+  function close() {
+    cancelSearch()
+    browsing = null
+    root.controller.hide()
+  }
+
+  function searchInput() {
+    return panel.loadedContent ? panel.loadedContent.searchField : null
+  }
+
+  function startSearch() {
+    query = ""
+    resultIndex = 0
+    searching = true
+    Qt.callLater(function() {
+      var field = root.searchInput()
+      if (!field) return
+      field.text = ""
+      field.forceActiveFocus()
+    })
+  }
+
+  function cancelSearch() {
+    if (!searching) return
+    searching = false
+    searchDebounce.stop()
+    Qt.callLater(function() { if (panel.loadedContent) panel.loadedContent.forceActiveFocus() })
+  }
+
+  function pick(result) {
+    if (!result) return
+    cancelSearch()
+    browsing = {
+      name: result.name, description: result.description,
+      latitude: result.latitude, longitude: result.longitude,
+      zone: result.zone, offsetSeconds: null
+    }
+    var command = Places.offsetCommand(result.zone)
+    if (command.length === 0) {
+      browsing = null
+      return
+    }
+    offsetProc.command = command
+    offsetProc.running = true
+  }
+
+  function goHome() { browsing = null }
+
+  // The place being looked at becomes home for Sun and Omarchy's Weather.
+  function makeHome() {
+    if (!browsing) return
+    homeSaveProc.command = ["omarchy-weather-location", "--set", browsing.name,
+                            browsing.latitude + "," + browsing.longitude]
+    homeSaveProc.running = true
+  }
+
+  function searchOnline() {
+    var url = Places.geocodeUrl(query)
+    if (url === "" || searchProc.running) return
+    searchProc.pendingQuery = query
+    searchProc.command = ["curl", "-fsS", "--max-time", "5", "--max-filesize", "65536", url]
+    searchProc.running = true
+  }
   function toggle() { root.opened ? close() : open() }
 
   function switchPanel(direction) {
@@ -156,6 +242,59 @@ Panel {
     }
   }
 
+  property FileView citiesFile: FileView {
+    path: String(Qt.resolvedUrl("cities.json")).replace(/^file:\/\//, "")
+    printErrors: false
+    onLoaded: root.cities = Places.parseCities(text())
+  }
+
+  Timer {
+    id: searchDebounce
+    interval: 350
+    onTriggered: root.searchOnline()
+  }
+
+  // Online, the geocoder adds towns the offline list lacks. Offline it fails
+  // quietly and the offline matches stand.
+  Process {
+    id: searchProc
+    property string pendingQuery: ""
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var raw = String(text || "")
+        if (raw.length > 65536) return
+        root.onlineResults = Places.parseGeocode(raw)
+        root.onlineQuery = searchProc.pendingQuery
+        if (root.searching && root.query !== searchProc.pendingQuery) Qt.callLater(root.searchOnline)
+      }
+    }
+  }
+
+  Process {
+    id: offsetProc
+    stdout: StdioCollector {
+      waitForEnd: true
+      onStreamFinished: {
+        var offset = Places.parseOffset(text)
+        if (!root.browsing) return
+        if (offset === null) { root.browsing = null; return }
+        var b = root.browsing
+        root.browsing = { name: b.name, description: b.description, latitude: b.latitude,
+                          longitude: b.longitude, zone: b.zone, offsetSeconds: offset }
+      }
+    }
+  }
+
+  Process {
+    id: homeSaveProc
+    onExited: function(exitCode) {
+      if (exitCode !== 0) return
+      locationFile.reload()
+      root.browsing = null
+    }
+  }
+
   // The first read can race shell startup; one delayed reload settles it.
   Timer {
     interval: 1500
@@ -204,9 +343,13 @@ Panel {
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
+      property alias searchField: searchField
       implicitHeight: sunColumn.implicitHeight
       anchors.fill: parent
-      onCloseRequested: root.close()
+      blocked: root.searching
+      onReturnRequested: root.startSearch()
+      // Esc comes home first when looking elsewhere, then closes.
+      onCloseRequested: root.browsing ? root.goHome() : root.close()
       onTabRequested: function(direction) { root.switchPanel(direction) }
       // Nothing to move between inside the popup, so ←/→ (h/l) step to the
       // neighbouring bar popup too.
@@ -219,20 +362,166 @@ Panel {
         bottomPadding: Style.space(14)
         spacing: Style.space(10)
 
-        Text {
+        // The place: click (or Return) to search for another. While looking
+        // elsewhere, Home comes back and Make home keeps it.
+        Item {
           anchors.left: parent.left
+          anchors.right: parent.right
           anchors.leftMargin: Style.space(16)
-          textFormat: Text.PlainText
-          visible: text !== ""
-          text: root.location.name
-          color: Qt.darker(root.bar.foreground, 1.35)
-          font.family: root.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
+          anchors.rightMargin: Style.space(16)
+          height: Math.max(placeColumn.implicitHeight, actions.implicitHeight, searchField.implicitHeight)
+
+          Column {
+            id: placeColumn
+            visible: !root.searching
+            anchors.left: parent.left
+            anchors.right: actions.left
+            anchors.rightMargin: Style.space(8)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(2)
+
+            Text {
+              width: parent.width
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              text: (root.viewName || "Choose a place") + "  \uf002"
+              color: placeArea.containsMouse ? root.bar.foreground : Qt.darker(root.bar.foreground, 1.35)
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.bodySmall
+
+              MouseArea {
+                id: placeArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.startSearch()
+              }
+            }
+            Text {
+              visible: text !== ""
+              width: parent.width
+              textFormat: Text.PlainText
+              elide: Text.ElideRight
+              text: root.viewCaption
+              color: Qt.darker(root.bar.foreground, 1.6)
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.caption
+            }
+          }
+
+          Row {
+            id: actions
+            visible: !root.searching && !!root.browsing
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(4)
+
+            Button {
+              text: "Home"
+              iconText: "\uf015"
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+              fontSize: Style.font.bodySmall
+              onClicked: root.goHome()
+            }
+            Button {
+              text: "Make home"
+              foreground: root.bar.foreground
+              fontFamily: root.bar.fontFamily
+              fontSize: Style.font.bodySmall
+              onClicked: root.makeHome()
+            }
+          }
+
+          TextField {
+            id: searchField
+            visible: root.searching
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            placeholderText: "Search a city"
+            foreground: root.bar.foreground
+            font.family: root.bar.fontFamily
+
+            onTextChanged: {
+              if (!root.searching) return
+              root.query = text
+              root.resultIndex = 0
+              searchDebounce.restart()
+            }
+
+            Keys.onPressed: function(event) {
+              if (event.key === Qt.Key_Escape) {
+                root.cancelSearch()
+                event.accepted = true
+              } else if (event.key === Qt.Key_Down) {
+                if (root.resultIndex < root.results.length - 1) root.resultIndex++
+                event.accepted = true
+              } else if (event.key === Qt.Key_Up) {
+                if (root.resultIndex > 0) root.resultIndex--
+                event.accepted = true
+              } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                root.pick(root.results[root.resultIndex])
+                event.accepted = true
+              }
+            }
+          }
+        }
+
+        Column {
+          visible: root.searching && root.results.length > 0
+          width: parent.width
+
+          Repeater {
+            model: root.searching ? root.results : []
+
+            Rectangle {
+              required property var modelData
+              required property int index
+              width: parent.width
+              height: resultRow.implicitHeight + Style.space(10)
+              radius: Style.cornerRadius
+              color: index === root.resultIndex ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
+
+              Row {
+                id: resultRow
+                anchors.left: parent.left
+                anchors.leftMargin: Style.space(16)
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Style.space(8)
+
+                Text {
+                  textFormat: Text.PlainText
+                  text: modelData.name
+                  color: root.bar.foreground
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                }
+                Text {
+                  anchors.verticalCenter: parent.verticalCenter
+                  visible: text !== ""
+                  textFormat: Text.PlainText
+                  text: modelData.description || modelData.zone
+                  color: Qt.darker(root.bar.foreground, 1.5)
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: Style.font.bodySmall
+                }
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onPositionChanged: root.resultIndex = index
+                onClicked: root.pick(modelData)
+              }
+            }
+          }
         }
 
         SunChart {
           width: parent.width
-          report: root.report
+          report: root.viewReport
           nowMs: root.nowMs
           bar: root.bar
         }
@@ -240,7 +529,7 @@ Panel {
         Text {
           anchors.horizontalCenter: parent.horizontalCenter
           textFormat: Text.PlainText
-          visible: !root.report
+          visible: !root.viewReport && !root.searching && !root.browsing
           text: "No location yet: set one in the Weather popup, or connect once so it can be found"
           wrapMode: Text.Wrap
           width: parent.width - Style.space(32)

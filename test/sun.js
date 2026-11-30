@@ -182,4 +182,39 @@ assert.deepStrictEqual(Location.parseGeocode('{"results":[{"latitude":-23.5,"lon
   { name: "São Paulo", latitude: -23.5, longitude: -46.6 })
 assert.deepStrictEqual(Location.parseGeocode('{}', "Nowhere"), { name: "", latitude: null, longitude: null })
 
+// Places: offline city search, the geocoder's rows, zone offsets.
+const Places = require("../Places.js")
+const fs = require("fs")
+const cities = Places.parseCities(fs.readFileSync(__dirname + "/../cities.json", "utf8"))
+assert.ok(cities.length > 50)
+const tokyo = Places.searchCities(cities, "tok")[0]
+assert.deepStrictEqual([tokyo.name, tokyo.zone], ["Tokyo", "Asia/Tokyo"])
+assert.ok(Places.searchCities(cities, "PARIS").some(function(p) { return p.name === "Paris" }))
+assert.deepStrictEqual(Places.searchCities(cities, ""), [])
+assert.ok(Places.searchCities(cities, "a").length <= 6)
+assert.deepStrictEqual(Places.parseCities('[["X","bad zone;rm",1,2,1],["Y","Etc/UTC",999,0,1],"junk"]'), [])
+const geo = Places.parseGeocode(JSON.stringify({ results: [
+  { name: "Kyoto", latitude: 35.02, longitude: 135.75, timezone: "Asia/Tokyo", admin1: "Kyoto", country: "Japan" },
+  { name: "Tokyo", latitude: 35.69, longitude: 139.69, timezone: "Asia/Tokyo", admin1: "Tokyo", country: "Japan" },
+  { name: "Evil", latitude: 1, longitude: 1, timezone: "$(reboot)" }
+] }))
+assert.deepStrictEqual(geo.map(function(p) { return [p.name, p.description] }), [["Kyoto", "Japan"], ["Tokyo", "Japan"]])
+assert.deepStrictEqual(Places.parseGeocode("offline"), [])
+// The geocoder's Tokyo is the offline one, so it is listed once.
+assert.deepStrictEqual(Places.merge([tokyo], geo).map(function(p) { return p.name }), ["Tokyo", "Kyoto"])
+assert.ok(Places.geocodeUrl("São Paulo").includes("name=S%C3%A3o%20Paulo"))
+assert.strictEqual(Places.geocodeUrl("x"), "")
+assert.deepStrictEqual(Places.offsetCommand("Asia/Tokyo"), ["env", "TZ=Asia/Tokyo", "date", "+%z"])
+assert.deepStrictEqual(Places.offsetCommand("Asia/Tokyo; rm -rf ~"), [])
+assert.strictEqual(Places.parseOffset("+0900\n"), 32400)
+assert.strictEqual(Places.parseOffset("-0330"), -12600)
+assert.strictEqual(Places.parseOffset("junk"), null)
+assert.strictEqual(Places.offsetLabel(32400), "UTC+9")
+assert.strictEqual(Places.offsetLabel(-12600), "UTC\u22123:30")
+assert.strictEqual(Places.offsetLabel(0), "UTC")
+// A picked place's day, in its own clock time: Tokyo on the 2026 winter solstice.
+const tokyoDay = Astro.localReport(tokyo.latitude, tokyo.longitude, Date.parse("2026-12-21T03:00:00Z"), 32400)
+assert.ok(/T06:[45]\d$/.test(tokyoDay.daily.sunrise[1]), tokyoDay.daily.sunrise[1])
+assert.ok(/T16:[23]\d$/.test(tokyoDay.daily.sunset[1]), tokyoDay.daily.sunset[1])
+
 console.log("sun tests ok")

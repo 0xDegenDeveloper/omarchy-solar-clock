@@ -10,7 +10,13 @@ From sunrise onward the view is this morning through tomorrow morning. Before su
 
 ## Offline
 
-Sunrise and sunset are computed on this machine (`Astro.js`, the solar maths from Omarchy's Elsewhen widget), to within a minute of published tables. Clock times are in this machine's time zone. Nothing is fetched to draw the wave.
+Sunrise and sunset are computed on this machine (`Astro.js`, the solar maths from Omarchy's Elsewhen widget), to within a minute of published tables. Home's clock times are in this machine's time zone; another place's are in its own. Nothing is fetched to draw the wave.
+
+## Other places
+
+Click the place name at the top of the popup (or press Return) and type a city. The offline list (Omarchy Elsewhen's `cities.json`, about 75 cities) answers at once; online, Open-Meteo's geocoder adds every other town. Pick one with ↑/↓ and Return, or click it, to see its sun in its own clock time, with its UTC offset under the name. The offset comes from `date` and this machine's tzdata, so that works offline too.
+
+While looking elsewhere, **Home** (or Esc) comes back, and **Make home** keeps that place: it runs `omarchy-weather-location --set`, the same command Omarchy's Weather picker runs, so Weather and Sun move together. Closing the popup always comes back home. The bar icon always follows home.
 
 ## Location
 
@@ -24,6 +30,7 @@ It reads the same place as Omarchy's Weather widget, `~/.local/state/omarchy/set
 - `Astro.js`: the sun's position and each day's sunrise and sunset, offline.
 - `Sun.js`: sunrise/sunset instants in the location's zone, the wave's height, the labels.
 - `Location.js`: reading `weather.json`, adapted from `omarchy.weather` (MIT, see `LICENSE`).
+- `Places.js`, `cities.json`: city search, offline and online, and zone offsets (`cities.json` is `omarchy.elsewhen`'s, MIT).
 
 ## Settings
 
