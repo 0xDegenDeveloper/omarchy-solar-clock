@@ -27,7 +27,7 @@ Under the sun, the moon's path on the same timeline: its real height in the sky,
 
 ## Choosing the views
 
-`views` on the widget's bar entry in `~/.config/omarchy/shell.json` picks what the popup shows, top to bottom: `["sun", "moon"]` (the default), `["moon", "sun"]`, `["sun"]` or `["moon"]`. It takes effect on save, or from a terminal:
+The ☀ and ☾ toggles in the popup's bottom-right corner turn each view on or off (the last one on stays on). They save to `views` on the widget's bar entry in `~/.config/omarchy/shell.json`, which picks what the popup shows, top to bottom, and can be edited there too: `["sun", "moon"]` (the default), `["moon", "sun"]`, `["sun"]` or `["moon"]`. It takes effect on save, or from a terminal:
 
 ```bash
 omarchy bar set io.github.0xdegendeveloper.solar-clock views '["moon", "sun"]' --json

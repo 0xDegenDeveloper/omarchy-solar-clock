@@ -107,10 +107,14 @@ Panel {
   // starts on the clock times.
   property bool showRelative: false
 
-  // Which views the popup shows, top to bottom: "sun", "moon", or both. Set
-  // on this widget's bar entry in shell.json, e.g. "views": ["moon", "sun"].
+  // Which views the popup shows, top to bottom: "sun", "moon", or both. Kept
+  // on this widget's bar entry in shell.json, e.g. "views": ["moon", "sun"],
+  // and switched by the toggles in the popup's corner. A toggle shows its
+  // choice at once (pendingViews) while shell.json is written and reloaded.
+  property var pendingViews: null
+  onSettingsChanged: pendingViews = null
   readonly property var views: {
-    var raw = setting("views", ["sun", "moon"])
+    var raw = pendingViews || setting("views", ["sun", "moon"])
     var list = Array.isArray(raw) ? raw : String(raw).split(",")
     var out = []
     for (var i = 0; i < list.length; i++) {
@@ -145,6 +149,21 @@ Panel {
     shiftMs = Math.max(-limit, Math.min(limit, pressShift - dx * span))
   }
   function scrubEnd() { settle.restart() }
+
+  // Turn a view on or off; the last one on stays on.
+  function toggleView(name) {
+    var next = views.slice()
+    var at = next.indexOf(name)
+    if (at !== -1) {
+      if (next.length === 1) return
+      next.splice(at, 1)
+    } else {
+      next.push(name)
+    }
+    pendingViews = next
+    viewsSaveProc.command = ["omarchy", "bar", "set", root.moduleName, "views", JSON.stringify(next), "--json"]
+    viewsSaveProc.running = true
+  }
 
   readonly property var restingSun: Sun.daylightCurve(report, nowMs)
   readonly property var sunCurve: Sun.daylightCurve(report, nowMs, shiftMs)
@@ -391,6 +410,10 @@ Panel {
   Process {
     running: true
     command: ["mkdir", "-p", root.stateDir]
+  }
+
+  Process {
+    id: viewsSaveProc
   }
 
   Process {
@@ -677,6 +700,46 @@ Panel {
               onScrubStarted: root.scrubStart()
               onScrubbed: function(dx) { root.scrubTo(dx) }
               onScrubEnded: root.scrubEnd()
+            }
+          }
+        }
+
+        // Which views show: sun and moon toggles in the corner. Lit when on;
+        // the last one on can't be turned off.
+        Row {
+          visible: !!root.report && !root.editingLocation
+          anchors.right: parent.right
+          anchors.rightMargin: Style.space(12)
+          spacing: Style.space(2)
+
+          Repeater {
+            model: [{ name: "sun", glyph: "\uf185", label: "Sun" }, { name: "moon", glyph: "\uf186", label: "Moon" }]
+
+            Rectangle {
+              required property var modelData
+              readonly property bool on: root.views.indexOf(modelData.name) !== -1
+              width: Style.space(22)
+              height: Style.space(22)
+              radius: Math.min(4, Style.cornerRadius)
+              color: toggleArea.containsMouse ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
+
+              Text {
+                anchors.centerIn: parent
+                textFormat: Text.PlainText
+                text: modelData.glyph
+                color: root.bar.foreground
+                opacity: parent.on ? 0.9 : 0.3
+                font.family: root.bar.fontFamily
+                font.pixelSize: Style.font.body
+              }
+
+              MouseArea {
+                id: toggleArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.toggleView(modelData.name)
+              }
             }
           }
         }
