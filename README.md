@@ -36,7 +36,7 @@ It reads the same place as Omarchy's Weather widget, `~/.local/state/omarchy/set
 
 Temporary code to delete when Omarchy fixes the underlying bug.
 
-- **Two clicks to switch popups**: [omacom/omarchy#16648](https://github.com/omacom/omarchy/issues/16648). With a third-party popup open, a click on another bar icon only closed the popup. `Panel.qml` cuts the bar strip out of the popup's click-catching overlay (the `mask:` on `KeyboardPanel`, marked `WORKAROUND`), so a bar click reaches the bar in one go. Trade-offs: clicking empty bar space no longer closes the popup, and it reads `KeyboardPanel`'s private `_barStripSize`. Once #16648 is closed (fixes proposed in #16709 and #15335), delete the `mask:` block and this section. If a future Omarchy renames `_barStripSize`, the mask falls back to covering the bar and switching takes two clicks again, nothing worse.
+- **Two clicks to switch popups**: [omacom/omarchy#16648](https://github.com/omacom/omarchy/issues/16648). With a third-party popup open, a click on another bar icon only closed the popup. `Panel.qml` cuts the bar strip out of the popup's click-catching overlay (the `mask:` on `KeyboardPanel`, marked `WORKAROUND`), so a bar click reaches the bar in one go. Trade-offs: clicking empty bar space no longer closes the popup, and it reads `KeyboardPanel`'s private `_barStripSize`. Once #16648 is closed (fixes proposed in #16709 and #15335), delete the `mask:` block and this section. If a future Omarchy renames `_barStripSize`, reading the code suggests the mask would cover the bar again and switching would take two clicks, but that hasn't been tested.
 
 ## Settings
 
