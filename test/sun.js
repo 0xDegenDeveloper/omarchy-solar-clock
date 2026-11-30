@@ -75,12 +75,11 @@ const afternoonRise = marker(afternoonCurve, "sunrise", "prev")
 const afternoonSet = marker(afternoonCurve, "sunset", "next")
 assert.strictEqual(afternoonRise.clock, "6:47 AM")
 assert.ok(afternoonRise.when.endsWith("ago"))
-assert.strictEqual(afternoonRise.relation, "")
 assert.strictEqual(afternoonSet.clock, "5:02 PM")
 assert.ok(afternoonSet.when.startsWith("in "))
 const afternoonTomorrow = marker(afternoonCurve, "sunrise", "context")
 assert.strictEqual(afternoonTomorrow.clock, "6:48 AM")
-assert.strictEqual(afternoonTomorrow.relation, "tomorrow")
+assert.ok(afternoonTomorrow.when.startsWith("in "))
 // Winter sunset sits left of the chart's middle.
 assert.ok(afternoonSet.fraction < 0.5)
 assert.ok(afternoonCurve.nowFraction > afternoonRise.fraction)
@@ -101,19 +100,21 @@ const eveningRise = marker(eveningCurve, "sunrise", "next")
 assert.strictEqual(eveningSet.clock, "5:02 PM")
 assert.ok(eveningSet.when.endsWith("ago"))
 assert.strictEqual(eveningRise.clock, "6:48 AM")
-assert.strictEqual(eveningRise.relation, "tomorrow")
 assert.ok(eveningRise.when.startsWith("in "))
 assert.ok(eveningCurve.nowFraction > eveningSet.fraction)
 assert.ok(eveningCurve.nowFraction < eveningRise.fraction)
 assert.ok(Sun.solarHeight(eveningCurve, eveningCurve.nowFraction) < 0)
-assert.strictEqual(marker(eveningCurve, "sunrise", "context").relation, "")
-assert.strictEqual(marker(eveningCurve, "sunrise", "context").when, "this morning")
+// Every label is just a span: no "tomorrow", "this morning" or "earlier".
+assert.strictEqual(marker(eveningCurve, "sunrise", "context").when, "15h 13m ago")
+for (const m of eveningCurve.markers.concat(afternoonCurve.markers))
+  assert.ok(/^(in \d+[hm]( \d+m)?|\d+[hm]( \d+m)? ago|now)$/.test(m.when), m.when)
+for (const m of eveningCurve.markers) assert.strictEqual(m.relation, undefined)
 
 const beforeDawn = Sun.parseLocationInstant("2026-11-10T05:00", offset)
 const dawnCurve = Sun.daylightCurve(day, beforeDawn)
 assert.strictEqual(dawnCurve.phase, "Almost sunrise")
 assert.strictEqual(marker(dawnCurve, "sunset", "prev").clock, "5:03 PM")
-assert.strictEqual(marker(dawnCurve, "sunset", "prev").relation, "yesterday")
+assert.strictEqual(marker(dawnCurve, "sunset", "prev").when, "11h 57m ago")
 assert.strictEqual(marker(dawnCurve, "sunrise", "next").clock, "6:47 AM")
 assert.strictEqual(marker(dawnCurve, "sunset", "context").clock, "5:02 PM")
 assert.ok(Sun.solarHeight(dawnCurve, dawnCurve.nowFraction) < 0)
@@ -143,5 +144,31 @@ assert.strictEqual(Sun.daylightCurve({
   utc_offset_seconds: offset,
   daily: { sunrise: ["2026-11-10T06:47"], sunset: ["2026-11-10T17:02"] }
 }, afternoon), null)
+
+// Every crossing in view sits inside the padding, never at the card's edge.
+for (const curve of [afternoonCurve, eveningCurve, dawnCurve, summerCurve])
+  for (const m of curve.markers) assert.ok(m.fraction > 0.1 && m.fraction < 0.9, m.fraction)
+
+assert.strictEqual(Sun.forecastUrl(36.85, -75.98),
+  "https://api.open-meteo.com/v1/forecast?latitude=36.85&longitude=-75.98&daily=sunrise,sunset&past_days=1&forecast_days=3&timezone=auto")
+assert.strictEqual(Sun.forecastUrl(null, 1), "")
+assert.strictEqual(Sun.forecastUrl("x", "y"), "")
+
+const Location = require("../Location.js")
+const stored = Location.parseLocationFile('{"name":" Virginia Beach ","latitude":"36.85","longitude":-75.98}')
+assert.deepStrictEqual(stored, { name: "Virginia Beach", latitude: 36.85, longitude: -75.98 })
+assert.deepStrictEqual(Location.parseLocationFile("not json"), { name: "", latitude: null, longitude: null })
+assert.deepStrictEqual(Location.parseLocationFile('{"name":"X","latitude":999,"longitude":0}'), { name: "X", latitude: null, longitude: null })
+assert.ok(Location.isAutoLocation(Location.parseLocationFile("")))
+assert.ok(!Location.isAutoLocation(stored))
+assert.ok(Location.hasCoordinates(stored))
+const detected = { name: "Norfolk", latitude: 36.9, longitude: -76.2 }
+assert.strictEqual(Location.effectiveLocation(Location.parseLocationFile(""), detected), detected)
+assert.strictEqual(Location.effectiveLocation(stored, detected), stored)
+assert.ok(Location.geocodeUrl("São Paulo").includes("name=S%C3%A3o%20Paulo&count=1"))
+assert.strictEqual(Location.geocodeUrl("  "), "")
+assert.deepStrictEqual(Location.parseGeocode('{"results":[{"latitude":-23.5,"longitude":-46.6}]}', "São Paulo"),
+  { name: "São Paulo", latitude: -23.5, longitude: -46.6 })
+assert.deepStrictEqual(Location.parseGeocode('{}', "Nowhere"), { name: "", latitude: null, longitude: null })
 
 console.log("sun tests ok")

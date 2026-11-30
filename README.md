@@ -1,23 +1,34 @@
-# matt.weather
+# matt.sun
 
-Personal Omarchy bar widget, cloned from `omarchy.weather`.
+A standalone Omarchy bar widget for sunrise and sunset. It sits beside the stock `omarchy.weather` widget instead of replacing it, so Omarchy updates to Weather arrive untouched and nothing here needs syncing.
 
-The bar pill stays the weather icon. Under the forecast, a sine crosses a dotted horizon at sunrise and sunset: above the line is day, below it is night. The peak is halfway through the daylight, the trough halfway through the night. A dot marks now, and the crossings in view are labeled with the clock time and how long ago or how soon. From sunrise onward that view is this morning through tomorrow morning. Before sunrise it is yesterday's sunset through today's sunset.
+The bar icon is the sunrise or sunset glyph for whichever comes next; hover for the time and how soon. Click opens the popup, middle-click refetches.
 
-Times come from the Open-Meteo daily forecast, in the weather location's own zone, shown as 12-hour clock time with AM/PM. The label is recomputed every 30 seconds, so it flips at the event without waiting for the next forecast refresh.
+The popup draws a sine crossing a dotted horizon at each sunrise and sunset: above the line is day, below it is night, and a dot marks now. Each crossing is labeled in the two corners the wave leaves empty beside it:
 
-The clone lives at `~/.config/omarchy/plugins/matt.weather` and replaces the stock weather pill. Edits in this directory reload in the shell on save.
+| Crossing | Above the horizon | Below the horizon |
+|---|---|---|
+| Sunrise | clock time, left of the crossing | `in 3h 5m` / `5h ago`, right |
+| Sunset  | clock time, right of the crossing | `in 3h 5m` / `5h ago`, left |
 
-## Layout
+From sunrise onward the view is this morning through tomorrow morning. Before sunrise it is yesterday's sunset through today's sunset. In the popup, Tab or ←/→ steps to the neighbouring bar popup.
 
-- `Sun.js` holds the sunrise/sunset math: parsing Open-Meteo's local times, the labels, and the daylight curve.
-- `SunChart.qml` is the popup's divider, labels, and wave. It imports `Sun.js` and ticks its own 30-second clock.
-- `BarWidget.qml`, `Model.js`, and `Panel.qml` are Omarchy's stock files. `Panel.qml` differs only by the `sunrise,sunset` and `past_days=1` Open-Meteo params and one `SunChart { ... }` after the forecast row. Keep custom code out of them so upstream merges stay clean.
+## Location
 
-`./sync-upstream.sh` snapshots the installed stock widget onto the `upstream` branch and merges it here. `--check` only reports whether it changed, and `--no-merge` snapshots without merging. See what this clone changes with `git diff upstream`.
+It reads the same place as Omarchy's Weather widget, `~/.local/state/omarchy/settings/weather.json`, so changing the location in the Weather popup moves the sun too. With no place set it asks `geo.omarchy.org`, as Weather does. A name with no coordinates is looked up once with Open-Meteo's geocoder.
+
+## Files
+
+- `BarWidget.qml`: the bar icon, following Omarchy's bar-widget contract (`open`, `close`, `opened`).
+- `Panel.qml`: location, the Open-Meteo request, timers, and the popup shell.
+- `SunChart.qml`: the wave and its labels.
+- `Sun.js`: sunrise/sunset instants in the location's zone, the wave's height, the labels.
+- `Location.js`: reading `weather.json`, adapted from `omarchy.weather` (MIT, see `LICENSE`).
+
+## Settings
+
+`refreshMinutes` on the widget's `shell.json` entry, default 60, minimum 10.
 
 ```bash
 node test/sun.js
 ```
-
-Omarchy's weather widget is MIT. See `LICENSE`.

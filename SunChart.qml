@@ -2,149 +2,100 @@ import QtQuick
 import qs.Commons
 import "Sun.js" as Sun
 
-// Day and night under the forecast: a divider, the sunrise and sunset labels,
-// and a wave that crosses the horizon at each of them. Panel.qml places one of
-// these after the forecast row and hands it the Open-Meteo daily report.
+// Day and night as a wave crossing a dotted horizon at each sunrise and
+// sunset. Each crossing is labeled in the two quadrants the wave leaves
+// empty beside it:
+//
+//   sunrise:  clock above-left, "in/ago" below-right
+//   sunset:   clock above-right, "in/ago" below-left
 Column {
   id: chart
 
-  // Open-Meteo daily forecast response, with sunrise/sunset and past_days=1.
+  // Open-Meteo daily response with sunrise/sunset and past_days=1.
   property var report: null
+  property double nowMs: Date.now()
   // The bar, for its foreground color and font.
   property var bar: null
-  // Draw the divider above the chart (the forecast row is showing).
-  property bool showDivider: true
 
-  // Re-checked often enough that the popup flips at sunrise and sunset
-  // without waiting for the forecast refresh.
-  property double nowMs: Date.now()
-
-  // The curve crosses the horizon at the sunrise and sunset labels.
   readonly property var daylight: Sun.daylightCurve(report, nowMs)
+  readonly property color ink: bar ? bar.foreground : "#ffffff"
+  readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   visible: !!daylight
+  spacing: Style.space(6)
 
-  Timer {
-    interval: 30000
-    repeat: true
-    running: true
-    triggeredOnStart: true
-    onTriggered: chart.nowMs = Date.now()
+  FontMetrics {
+    id: clockMetrics
+    font.family: chart.fontFamily
+    font.pixelSize: Style.font.bodySmall
   }
 
-  Rectangle {
-    visible: chart.showDivider
-    width: parent.width
-    height: Style.spacing.hairline
-    color: chart.bar.foreground
-    opacity: 0.12
+  FontMetrics {
+    id: whenMetrics
+    font.family: chart.fontFamily
+    font.pixelSize: Style.font.caption
   }
 
-  Column {
-    width: parent.width
-    spacing: Style.space(8)
+  Item {
+    id: plot
+    anchors.left: parent.left
+    anchors.right: parent.right
+    anchors.leftMargin: Style.space(16)
+    anchors.rightMargin: Style.space(16)
+    height: Style.space(104)
 
-    Item {
-      id: dayLabels
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.leftMargin: Style.space(16)
-      anchors.rightMargin: Style.space(16)
-      height: Math.max(mark0.implicitHeight, mark1.implicitHeight, mark2.implicitHeight)
+    // Text boxes for every crossing, in plot coordinates. Labels that would
+    // leave the card stop at its edge; two on the same side of the horizon
+    // that would overlap stack away from it.
+    readonly property var labels: {
+      var curve = chart.daylight
+      if (!curve || !curve.markers || width <= 0) return []
+      var mid = height / 2
+      var gapX = Style.space(5)
+      var gapY = Style.space(3)
+      var out = []
+      function clampX(x, w) { return Math.max(0, Math.min(x, width - w)) }
 
-      // Center the stack on its crossing. A label that would leave the
-      // card stops at the edge, and a later one shifts right if the two
-      // would overlap.
-      function eventX(fraction, labelWidth, earlierRight) {
-        var span = width
-        var x = fraction * span - labelWidth / 2
-        if (earlierRight !== undefined) x = Math.max(x, earlierRight + Style.space(8))
-        return Math.max(0, Math.min(x, Math.max(0, span - labelWidth)))
+      for (var i = 0; i < curve.markers.length; i++) {
+        var m = curve.markers[i]
+        var x = m.fraction * width
+        var rise = m.kind === "sunrise"
+        var dim = m.role === "context"
+
+        var cw = clockMetrics.advanceWidth(m.clock)
+        out.push({
+          text: m.clock, primary: true, dim: dim, above: true,
+          x: clampX(rise ? x - gapX - cw : x + gapX, cw), w: cw,
+          y: mid - gapY - clockMetrics.height, h: clockMetrics.height
+        })
+
+        var ww = whenMetrics.advanceWidth(m.when)
+        out.push({
+          text: m.when, primary: false, dim: dim, above: false,
+          x: clampX(rise ? x + gapX : x - gapX - ww, ww), w: ww,
+          y: mid + gapY, h: whenMetrics.height
+        })
       }
 
-      function markerAt(index) {
-        var curve = chart.daylight
-        if (!curve || !curve.markers || index < 0 || index >= curve.markers.length) return null
-        return curve.markers[index]
-      }
-
-      component SunMark: Column {
-        id: mark
-        property int markerIndex: -1
-        readonly property var event: dayLabels.markerAt(markerIndex)
-        visible: !!event
-        spacing: Style.space(2)
-        opacity: event && event.role === "context" ? 0.62 : 1
-        width: Math.max(iconText.implicitWidth, clockText.implicitWidth, whenText.implicitWidth,
-                        relationText.visible ? relationText.implicitWidth : 0)
-
-        Text {
-          id: iconText
-          anchors.horizontalCenter: parent.horizontalCenter
-          textFormat: Text.PlainText
-          text: mark.event ? (mark.event.kind === "sunset" ? "\ue34d" : "\ue34c") : ""
-          color: chart.bar.foreground
-          font.family: chart.bar.fontFamily
-          font.pixelSize: Style.font.display
-        }
-        Text {
-          id: clockText
-          anchors.horizontalCenter: parent.horizontalCenter
-          textFormat: Text.PlainText
-          text: mark.event ? mark.event.clock : ""
-          color: chart.bar.foreground
-          font.family: chart.bar.fontFamily
-          font.pixelSize: Style.font.title
-        }
-        Text {
-          id: whenText
-          anchors.horizontalCenter: parent.horizontalCenter
-          textFormat: Text.PlainText
-          text: mark.event ? mark.event.when : ""
-          color: Qt.darker(chart.bar.foreground, 1.5)
-          font.family: chart.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
-        }
-        Text {
-          id: relationText
-          anchors.horizontalCenter: parent.horizontalCenter
-          textFormat: Text.PlainText
-          visible: mark.event && mark.event.relation !== ""
-          text: mark.event ? mark.event.relation : ""
-          color: Qt.darker(chart.bar.foreground, 1.5)
-          font.family: chart.bar.fontFamily
-          font.pixelSize: Style.font.bodySmall
+      out.sort(function(a, b) { return a.x - b.x })
+      for (var j = 0; j < out.length; j++) {
+        for (var k = 0; k < j; k++) {
+          var a = out[k], b = out[j]
+          if (a.above !== b.above) continue
+          var overlapX = b.x < a.x + a.w + gapX && a.x < b.x + b.w + gapX
+          var overlapY = b.y < a.y + a.h && a.y < b.y + b.h
+          if (overlapX && overlapY) b.y = b.above ? a.y - b.h - 1 : a.y + a.h + 1
         }
       }
-
-      SunMark {
-        id: mark0
-        markerIndex: 0
-        x: dayLabels.eventX(event ? event.fraction : 0, width)
-      }
-      SunMark {
-        id: mark1
-        markerIndex: 1
-        x: dayLabels.eventX(event ? event.fraction : 0, width, mark0.x + mark0.width)
-      }
-      SunMark {
-        id: mark2
-        markerIndex: 2
-        x: dayLabels.eventX(event ? event.fraction : 0, width, mark1.x + mark1.width)
-      }
+      return out
     }
 
     Canvas {
-      id: dayCanvas
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.leftMargin: Style.space(16)
-      anchors.rightMargin: Style.space(16)
-      height: Style.space(96)
+      id: wave
+      anchors.fill: parent
       renderStrategy: Canvas.Cooperative
 
-      property color ink: chart.bar ? chart.bar.foreground : "#ffffff"
-
+      property color ink: chart.ink
       onInkChanged: requestPaint()
       onWidthChanged: requestPaint()
       onHeightChanged: requestPaint()
@@ -152,7 +103,7 @@ Column {
 
       Connections {
         target: chart
-        function onDaylightChanged() { dayCanvas.requestPaint() }
+        function onDaylightChanged() { wave.requestPaint() }
       }
 
       onPaint: {
@@ -164,7 +115,7 @@ Column {
         var pad = Style.space(6)
         var mid = height / 2
         var amp = Math.max(1, mid - pad)
-        var steps = 96
+        var steps = 120
         function xAt(fraction) { return fraction * width }
         function heightAt(fraction) { return Sun.solarHeight(curve, fraction) }
         function yAt(fraction) { return mid - heightAt(fraction) * amp }
@@ -226,13 +177,29 @@ Column {
       }
     }
 
-    Text {
-      anchors.horizontalCenter: parent.horizontalCenter
-      textFormat: Text.PlainText
-      text: chart.daylight ? chart.daylight.phase : ""
-      color: Qt.darker(chart.bar.foreground, 1.35)
-      font.family: chart.bar.fontFamily
-      font.pixelSize: Style.font.bodySmall
+    Repeater {
+      model: plot.labels
+
+      Text {
+        required property var modelData
+        x: modelData.x
+        y: modelData.y
+        textFormat: Text.PlainText
+        text: modelData.text
+        color: modelData.primary ? chart.ink : Qt.darker(chart.ink, 1.5)
+        opacity: modelData.dim ? 0.62 : 1
+        font.family: chart.fontFamily
+        font.pixelSize: modelData.primary ? Style.font.bodySmall : Style.font.caption
+      }
     }
+  }
+
+  Text {
+    anchors.horizontalCenter: parent.horizontalCenter
+    textFormat: Text.PlainText
+    text: chart.daylight ? chart.daylight.phase : ""
+    color: Qt.darker(chart.ink, 1.35)
+    font.family: chart.fontFamily
+    font.pixelSize: Style.font.caption
   }
 }

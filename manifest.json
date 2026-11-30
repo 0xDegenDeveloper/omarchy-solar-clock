@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "id": "matt.weather",
-  "name": "My Weather",
-  "version": "1.0.0",
-  "author": "Omarchy",
-  "description": "Weather pill. The popup charts sunrise and sunset",
+  "id": "matt.sun",
+  "name": "Sun",
+  "version": "2.0.0",
+  "author": "Matt Carter",
+  "description": "Sunrise and sunset icon. The popup draws the day as a wave crossing the horizon",
   "kinds": [
     "bar-widget"
   ],
@@ -12,13 +12,9 @@
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
-    "displayName": "My Weather",
-    "description": "Weather pill. The popup charts sunrise and sunset",
+    "displayName": "Sun",
+    "description": "Sunrise and sunset icon. The popup draws the day as a wave crossing the horizon",
     "category": "Info",
-    "allowMultiple": false,
-    "settingsForm": "weatherSettings"
-  },
-  "omarchy": {
-    "clonedFrom": "omarchy.weather"
+    "allowMultiple": false
   }
 }
