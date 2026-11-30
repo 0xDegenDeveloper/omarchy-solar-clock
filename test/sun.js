@@ -97,9 +97,13 @@ assert.strictEqual(eveningRise.clock, "6:48 AM")
 assert.ok(eveningCurve.nowFraction > eveningSet.fraction)
 assert.ok(eveningCurve.nowFraction < eveningRise.fraction)
 assert.ok(Sun.solarHeight(eveningCurve, eveningCurve.nowFraction) < 0)
-// Labels carry only the clock time; how long ago or until is the bar tooltip's job.
+// Each crossing has its clock time, and how long ago or until for the
+// chart's other view: just a span, no "tomorrow" or "this morning".
 assert.strictEqual(marker(eveningCurve, "sunrise", "context").clock, "6:47 AM")
-for (const m of eveningCurve.markers) assert.deepStrictEqual(Object.keys(m).sort(), ["clock", "fraction", "kind", "role"])
+assert.strictEqual(marker(eveningCurve, "sunrise", "context").when, "15h 13m ago")
+assert.strictEqual(marker(eveningCurve, "sunset", "prev").when, "4h 58m ago")
+assert.strictEqual(marker(eveningCurve, "sunrise", "next").when, "in 8h 48m")
+for (const m of eveningCurve.markers) assert.deepStrictEqual(Object.keys(m).sort(), ["clock", "fraction", "kind", "role", "when"])
 
 const beforeDawn = Sun.parseLocationInstant("2026-11-10T05:00", offset)
 const dawnCurve = Sun.daylightCurve(day, beforeDawn)

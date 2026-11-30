@@ -3,8 +3,9 @@ import qs.Commons
 import "Sun.js" as Sun
 
 // Day and night as a wave crossing a dotted horizon at each sunrise and
-// sunset. Each crossing's clock time sits above the horizon on the side the
-// wave leaves empty: left of a sunrise, right of a sunset.
+// sunset. Each crossing's label sits above the horizon on the side the wave
+// leaves empty: left of a sunrise, right of a sunset. A click flips the
+// labels between clock times and "in 2h 5m" / "3h 10m ago".
 Column {
   id: chart
 
@@ -13,6 +14,11 @@ Column {
   property double nowMs: Date.now()
   // The bar, for its foreground color and font.
   property var bar: null
+  // Label each crossing with how long ago or until, instead of its clock time.
+  property bool relative: false
+
+  // A click anywhere on the chart.
+  signal toggled()
 
   readonly property var daylight: Sun.daylightCurve(report, nowMs)
   readonly property color ink: bar ? bar.foreground : "#ffffff"
@@ -52,9 +58,10 @@ Column {
         var rise = m.kind === "sunrise"
         var dim = m.role === "context"
 
-        var cw = clockMetrics.advanceWidth(m.clock)
+        var label = chart.relative ? m.when : m.clock
+        var cw = clockMetrics.advanceWidth(label)
         out.push({
-          text: m.clock, dim: dim,
+          text: label, dim: dim,
           x: clampX(rise ? x - gapX - cw : x + gapX, cw), w: cw,
           y: mid - gapY - clockMetrics.height, h: clockMetrics.height
         })
@@ -157,6 +164,12 @@ Column {
         ctx.fillStyle = ink
         ctx.fill()
       }
+    }
+
+    MouseArea {
+      anchors.fill: parent
+      cursorShape: Qt.PointingHandCursor
+      onClicked: chart.toggled()
     }
 
     Repeater {

@@ -102,8 +102,13 @@ Panel {
     root.nowMs = Date.now()
   }
   function openFromHotkey() { open() }
+  // Clicking the chart flips its labels to "in 2h" / "3h ago"; every open
+  // starts on the clock times.
+  property bool showRelative: false
+
   function close() {
     cancelEditingLocation()
+    showRelative = false
     root.controller.hide()
   }
 
@@ -366,7 +371,8 @@ Panel {
     open: root.opened
     centerOnBar: false
     focusTarget: panel.loadedContent
-    contentWidth: panel.fittedContentWidth(Style.space(420))
+    // Omarchy's Weather popup's width, so the two line up.
+    contentWidth: panel.fittedContentWidth(Style.space(480))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
     content: PanelKeyCatcher {
@@ -551,6 +557,8 @@ Panel {
         SunChart {
           width: parent.width
           report: root.report
+          relative: root.showRelative
+          onToggled: root.showRelative = !root.showRelative
           nowMs: root.nowMs
           bar: root.bar
         }

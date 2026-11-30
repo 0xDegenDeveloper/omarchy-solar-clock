@@ -201,6 +201,8 @@ function daylightCurve(dailyForecastReport, nowMs) {
     markers.push({
       kind: event.kind,
       clock: event.clock,
+      // "in 2h 5m" / "3h 10m ago", shown instead of the clock when the chart is clicked.
+      when: relativeWhen(event.at - now, event.at > now),
       role: role,
       fraction: (event.at - windowStart) / span
     })
