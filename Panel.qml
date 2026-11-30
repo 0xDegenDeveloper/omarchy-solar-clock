@@ -375,6 +375,24 @@ Panel {
     contentWidth: panel.fittedContentWidth(Style.space(480))
     contentHeight: panel.fittedContentHeight(panel.loadedContentHeight)
 
+    // WORKAROUND for omacom/omarchy#16648 (third-party popups need two
+    // clicks to switch to another bar icon). Cut the bar strip out of the
+    // popup's click-catching overlay so a bar click goes straight to the bar.
+    // Costs: a click on empty bar space no longer closes the popup, and it
+    // reads KeyboardPanel's private _barStripSize. Delete this whole mask
+    // once #16648 is fixed (see README, "Workarounds").
+    mask: Region {
+      width: panel.screenW
+      height: panel.screenH
+      Region {
+        intersection: Intersection.Subtract
+        x: panel.barPos === "right" ? panel.screenW - panel._barStripSize : 0
+        y: panel.barPos === "bottom" ? panel.screenH - panel._barStripSize : 0
+        width: panel.barPos === "left" || panel.barPos === "right" ? panel._barStripSize : panel.screenW
+        height: panel.barPos === "left" || panel.barPos === "right" ? panel.screenH : panel._barStripSize
+      }
+    }
+
     content: PanelKeyCatcher {
       property alias locationField: locationField
       implicitHeight: sunColumn.implicitHeight
