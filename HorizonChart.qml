@@ -6,9 +6,8 @@ import qs.Commons
 // horizon on the side the wave leaves empty: left of a rise, right of a set.
 //
 // The chart only draws. Panel.qml owns the time window, so every chart in the
-// popup shares one timeline: a click here asks to flip the labels between
-// clock times and "in 2h 5m" / "3h 10m ago", and a drag asks to slide the
-// timeline, eased back on release.
+// popup shares one drag: a click here asks for the next view (Panel.qml's
+// `mode`), and a drag asks to slide the timeline, eased back on release.
 Column {
   id: chart
 
@@ -20,8 +19,13 @@ Column {
   property var heightAt: null
   // The bar, for its foreground color and font.
   property var bar: null
-  // Label each crossing with how long ago or until, instead of its clock time.
-  property bool relative: false
+  // What the labels say: "clock" (each crossing's time), "when" (how long
+  // ago or until) or "sections" (each whole day and night's length, from
+  // `sections`, measured with lines for the days). Markers that carry their
+  // own `text` (the lunar cycle's dates) show it whatever the mode.
+  property string labelMode: "clock"
+  // [{ day, a, b, text }] from Sun.sections, for labelMode "sections".
+  property var sections: []
 
   // A click (no drag) anywhere on the chart.
   signal toggled()
@@ -59,19 +63,50 @@ Column {
     // overlap stack away from the horizon.
     readonly property var labels: {
       var curve = chart.curve
-      if (!curve || !curve.markers || width <= 0) return []
+      if (!curve || width <= 0) return []
       var mid = height / 2
+      var pad = Style.space(6)
       var gapX = Style.space(5)
       var gapY = Style.space(3)
       var h = clockMetrics.height
       var out = []
       function clampX(x, w) { return Math.max(0, Math.min(x, width - w)) }
 
-      for (var i = 0; i < curve.markers.length; i++) {
-        var m = curve.markers[i]
+      if (chart.labelMode === "sections") {
+        // A day's length sits under the horizon, centred on it, between
+        // measuring lines; a night's sits over it, plain.
+        var list = chart.sections || []
+        for (var n = 0; n < list.length; n++) {
+          var sec = list[n]
+          var sw = clockMetrics.advanceWidth(sec.text)
+          var cx = (sec.a + sec.b) / 2 * width
+          out.push({
+            text: sec.text, dim: false, above: !sec.day, w: sw, h: h,
+            x: clampX(cx - sw / 2, sw),
+            y: sec.day ? mid + gapY : mid - gapY - h,
+            measure: sec.day ? { from: sec.a * width, to: sec.b * width } : null
+          })
+        }
+        return out
+      }
+
+      var markers = curve.markers || []
+      for (var i = 0; i < markers.length; i++) {
+        var m = markers[i]
         var x = m.fraction * width
+        if (m.text !== undefined) {
+          // Under a peak or over a trough, centred.
+          var tw = clockMetrics.advanceWidth(m.text)
+          var peak = m.place === "peak"
+          out.push({
+            text: m.text, dim: m.role === "context", above: peak, w: tw, h: h,
+            x: clampX(x - tw / 2, tw),
+            y: peak ? pad + gapY * 2 : height - pad - gapY * 2 - h
+          })
+          continue
+        }
         var rise = m.kind.indexOf("rise") !== -1
-        var label = chart.relative ? m.when : m.clock
+        var label = chart.labelMode === "when" ? m.when : m.clock
         var w = clockMetrics.advanceWidth(label)
 
         var aboveX = rise ? x - gapX - w : x + gapX
@@ -111,6 +146,10 @@ Column {
       Connections {
         target: chart
         function onCurveChanged() { wave.requestPaint() }
+      }
+      Connections {
+        target: plot
+        function onLabelsChanged() { wave.requestPaint() }
       }
 
       onPaint: {
@@ -174,6 +213,29 @@ Column {
         ctx.lineJoin = "round"
         ctx.lineCap = "round"
         ctx.stroke()
+
+        // Measuring lines for a day's length: from sunrise to the text and
+        // from the text to sunset, with a tick at each end.
+        var labels = plot.labels
+        ctx.strokeStyle = Util.alpha(ink, 0.55)
+        ctx.lineWidth = 1
+        for (var l = 0; l < labels.length; l++) {
+          var lab = labels[l]
+          if (!lab.measure) continue
+          var ly = Math.round(lab.y + lab.h / 2) + 0.5
+          var tick = Style.space(3)
+          var gap = Style.space(4)
+          ctx.beginPath()
+          ctx.moveTo(lab.measure.from, ly)
+          ctx.lineTo(Math.max(lab.measure.from, lab.x - gap), ly)
+          ctx.moveTo(Math.min(lab.measure.to, lab.x + lab.w + gap), ly)
+          ctx.lineTo(lab.measure.to, ly)
+          ctx.moveTo(lab.measure.from, ly - tick)
+          ctx.lineTo(lab.measure.from, ly + tick)
+          ctx.moveTo(lab.measure.to, ly - tick)
+          ctx.lineTo(lab.measure.to, ly + tick)
+          ctx.stroke()
+        }
 
         if (curve.nowFraction >= 0 && curve.nowFraction <= 1) {
           ctx.beginPath()

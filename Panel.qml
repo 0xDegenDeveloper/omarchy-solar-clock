@@ -103,9 +103,13 @@ Panel {
     root.nowMs = Date.now()
   }
   function openFromHotkey() { open() }
-  // Clicking the chart flips its labels to "in 2h" / "3h ago"; every open
-  // starts on the clock times.
-  property bool showRelative: false
+  // Clicking the chart steps through three views, the same for the wave and
+  // the line under it; every open starts on the first.
+  //   sun:  0 rise/set times, time of day   1 ago/in, next solar noon
+  //         2 day and night lengths, how they moved since yesterday
+  //   moon: 0 rise/set times, phase         1 ago/in, % lit
+  //         2 the lunar cycle with its dates, time to the next full/new moon
+  property int mode: 0
 
   // Which view the popup shows: "sun" or "moon". Kept as "view" on this
   // widget's bar entry in shell.json and switched by the ☀ ☾ icons on the
@@ -123,14 +127,15 @@ Panel {
     return v === "moon" ? "moon" : "sun"
   }
 
-  // One timeline for every chart: how far it is dragged, in ms (negative is
-  // earlier). 0 at rest; a drag moves it, letting go eases it back.
-  property real shiftMs: 0
+  // One drag for every chart, in chart widths (negative is earlier), so charts
+  // spanning a day and a half or a month slide alike. 0 at rest; a drag
+  // moves it, letting go eases it back.
+  property real shift: 0
   property real pressShift: 0
   NumberAnimation {
     id: settle
     target: root
-    property: "shiftMs"
+    property: "shift"
     to: 0
     duration: Style.duration(240)
     easing.type: Easing.Bezier
@@ -138,14 +143,11 @@ Panel {
   }
   function scrubStart() {
     settle.stop()
-    pressShift = shiftMs
+    pressShift = shift
   }
   // `dx` in chart widths; the content follows the pointer, so right is earlier.
   function scrubTo(dx) {
-    if (!restingSun) return
-    var span = restingSun.windowEnd - restingSun.windowStart
-    var limit = span * Sun.SCRUB_REACH
-    shiftMs = Math.max(-limit, Math.min(limit, pressShift - dx * span))
+    shift = Math.max(-Sun.SCRUB_REACH, Math.min(Sun.SCRUB_REACH, pressShift - dx))
   }
   function scrubEnd() { settle.restart() }
 
@@ -159,47 +161,66 @@ Panel {
   }
 
   readonly property var restingSun: Sun.daylightCurve(report, nowMs)
-  readonly property var sunCurve: Sun.daylightCurve(report, nowMs, shiftMs)
+  readonly property double sunSpan: restingSun ? restingSun.windowEnd - restingSun.windowStart : 0
+  readonly property var sunCurve: Sun.daylightCurve(report, nowMs, shift * sunSpan)
+  readonly property int offset: report ? report.utc_offset_seconds : 0
 
-  // The moon shares the sun chart's window. Its rises and sets are found
-  // once an hour over four days either side; the wave itself follows drags.
+  // The moon's rises and sets share the sun chart's window. They are found
+  // once an hour over four days either side; the wave follows drags.
   readonly property double hourMs: Math.floor(nowMs / 3600000) * 3600000
   readonly property var moonEvents: Location.hasCoordinates(location)
     ? Moon.moonEvents(location.latitude, location.longitude, hourMs - 4 * 86400000, hourMs + 4 * 86400000)
     : []
   readonly property var moonCurve: {
     if (!sunCurve || !report) return null
-    var offset = report.utc_offset_seconds
+    var zone = offset
     var now = nowMs
     return Moon.moonCurve(location.latitude, location.longitude, moonEvents,
                           sunCurve.windowStart, sunCurve.windowEnd, now,
-                          function(ms) { return Sun.clockFromIso(Astro.naiveIso(ms, offset)) },
+                          function(ms) { return Sun.clockFromMs(ms, zone) },
                           function(ms) { return Sun.relativeWhen(ms - now, ms > now) })
   }
+
+  // The lunar cycle: new and full moons over two months either side, found
+  // once an hour; the wave follows drags a month at a time.
+  readonly property var principalPhases: Moon.principalPhases(hourMs - 60 * 86400000, hourMs + 60 * 86400000)
+  readonly property var cycleCurve: {
+    var zone = offset
+    var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+    return Moon.cycleCurve(nowMs, shift * Moon.SYNODIC_MS, principalPhases, function(ms) {
+      var d = new Date(ms + zone * 1000)
+      return months[d.getUTCMonth()] + " " + d.getUTCDate()
+    })
+  }
+
   readonly property var noon: Location.hasCoordinates(location) && report
-    ? Astro.nextNoon(location.latitude, location.longitude, nowMs, report.utc_offset_seconds)
+    ? Astro.nextNoon(location.latitude, location.longitude, nowMs, offset)
     : null
-  readonly property string sunLine: report ? Sun.daySummary(noon, report.utc_offset_seconds) : ""
+  readonly property string sunLine: {
+    if (!report) return ""
+    if (mode === 1) return Sun.noonLine(noon, offset)
+    if (mode === 2) return Sun.changeLine(noon)
+    return Astro.timeOfDay(location.latitude, location.longitude, nowMs, offset)
+  }
+
   readonly property var moonPhase: Moon.phase(nowMs)
-  readonly property var nextFull: Moon.nextPhase(hourMs, 0.5)
-  readonly property var nextNew: Moon.nextPhase(hourMs, 0)
   readonly property string moonLine: {
-    var parts = [Moon.phaseName(moonPhase.age), Math.round(moonPhase.illumination * 100) + "% lit"]
-    var full = nextFull !== null && (nextNew === null || nextFull < nextNew)
-    var at = full ? nextFull : nextNew
-    if (at !== null) {
-      var days = (at - nowMs) / 86400000
-      var span = days >= 1 ? Math.round(days) + "d" : Math.max(1, Math.round(days * 24)) + "h"
-      parts.push((full ? "full" : "new") + " moon in " + span)
+    if (mode === 1) return Math.round(moonPhase.illumination * 100) + "% lit"
+    if (mode === 2) {
+      for (var i = 0; i < principalPhases.length; i++) {
+        var p = principalPhases[i]
+        if (p.at > nowMs) return (p.kind === "full" ? "Full" : "New") + " moon in " + Moon.until(p.at - nowMs)
+      }
+      return ""
     }
-    return parts.join(" \u00b7 ")
+    return Moon.phaseName(moonPhase.age)
   }
 
   function close() {
     cancelEditingLocation()
-    showRelative = false
+    mode = 0
     settle.stop()
-    shiftMs = 0
+    shift = 0
     root.controller.hide()
   }
 
@@ -724,15 +745,17 @@ Panel {
           readonly property bool moon: root.view === "moon"
           width: parent.width
           spacing: Style.space(6)
-          visible: !!root.report && !!(moon ? root.moonCurve : root.sunCurve)
+          readonly property var curve: moon ? (root.mode === 2 ? root.cycleCurve : root.moonCurve) : root.sunCurve
+          visible: !!root.report && !!curve
 
           HorizonChart {
             width: parent.width
-            curve: viewBlock.moon ? root.moonCurve : root.sunCurve
+            curve: viewBlock.curve
             heightAt: viewBlock.moon ? Moon.sampledHeight : Sun.solarHeight
-            relative: root.showRelative
+            labelMode: root.mode === 1 ? "when" : (root.mode === 2 && !viewBlock.moon ? "sections" : "clock")
+            sections: !viewBlock.moon && root.mode === 2 ? Sun.sections(root.sunCurve) : []
             bar: root.bar
-            onToggled: root.showRelative = !root.showRelative
+            onToggled: root.mode = (root.mode + 1) % 3
             onScrubStarted: root.scrubStart()
             onScrubbed: function(dx) { root.scrubTo(dx) }
             onScrubEnded: root.scrubEnd()

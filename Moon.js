@@ -243,6 +243,71 @@ function sampledHeight(curve, fraction) {
   return curve.samples[i] * (1 - t) + curve.samples[i + 1] * t
 }
 
+// Every new and full moon between two instants, oldest first:
+// [{ kind: "new" | "full", at }].
+function principalPhases(fromMs, toMs) {
+  var out = []
+  var targets = [["new", 0], ["full", 0.5]]
+  for (var i = 0; i < targets.length; i++) {
+    var t = fromMs
+    while (true) {
+      var at = nextPhase(t, targets[i][1])
+      if (at === null || at > toMs) break
+      out.push({ kind: targets[i][0], at: at })
+      t = at + 86400000
+    }
+  }
+  out.sort(function(a, b) { return a.at - b.at })
+  return out
+}
+
+// "8d" a while off, "1d 5h" within two days, "5h 20m" within a day, "12m".
+function until(ms) {
+  var minutes = Math.max(0, Math.round(ms / 60000))
+  var d = Math.floor(minutes / 1440)
+  var h = Math.floor(minutes % 1440 / 60)
+  var m = minutes % 60
+  if (minutes >= 2 * 1440) return Math.round(minutes / 1440) + "d"
+  if (d > 0) return d + "d " + h + "h"
+  if (h > 0) return h + "h " + m + "m"
+  return m + "m"
+}
+
+// One lunation as a wave, for the moon's third view: full moon at the peaks,
+// new moon in the troughs, the quarters on the horizon. The window is a
+// synodic month centred on now, slid by `shiftMs`. Markers carry their own
+// text, the date (`date(ms)`, e.g. "Nov 24"), and sit under a peak or over a
+// trough.
+var SYNODIC_MS = 29.530588853 * 86400000
+
+function cycleCurve(nowMs, shiftMs, phases, date) {
+  var start = nowMs - SYNODIC_MS / 2 + (Number(shiftMs) || 0)
+  var end = start + SYNODIC_MS
+  var samples = []
+  for (var s = 0; s <= SAMPLES; s++)
+    samples.push(-Math.cos(2 * Math.PI * phase(start + s / SAMPLES * SYNODIC_MS).age))
+  var markers = []
+  for (var i = 0; i < phases.length; i++) {
+    var p = phases[i]
+    if (p.at < start || p.at > end) continue
+    markers.push({
+      kind: p.kind,
+      text: date(p.at),
+      place: p.kind === "full" ? "peak" : "trough",
+      role: p.at > nowMs ? "next" : "context",
+      fraction: (p.at - start) / SYNODIC_MS
+    })
+  }
+  return {
+    windowStart: start,
+    windowEnd: end,
+    nowFraction: (nowMs - start) / SYNODIC_MS,
+    events: [],
+    markers: markers,
+    samples: samples
+  }
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     moonAltitude: moonAltitude,
@@ -251,6 +316,10 @@ if (typeof module !== "undefined") {
     phaseName: phaseName,
     nextPhase: nextPhase,
     moonCurve: moonCurve,
-    sampledHeight: sampledHeight
+    sampledHeight: sampledHeight,
+    principalPhases: principalPhases,
+    until: until,
+    cycleCurve: cycleCurve,
+    SYNODIC_MS: SYNODIC_MS
   }
 }

@@ -50,16 +50,61 @@ function solarNoonMs(lon, nearMs) {
   return t
 }
 
-// Sunrise and sunset instants for the local day starting at `midnightMs`.
-// null for either on a day the sun never crosses the horizon.
-function sunTimes(lat, lon, midnightMs) {
+// Civil twilight: the sun up to 6 degrees below the horizon, the standard
+// edge of dawn and dusk.
+var CIVIL = -6
+
+// Sunrise and sunset instants for the local day starting at `midnightMs`,
+// or with `horizonDeg` (e.g. CIVIL) the instants the sun crosses that height.
+// null for either on a day the sun never crosses it.
+function sunTimes(lat, lon, midnightMs, horizonDeg) {
   var noon = solarNoonMs(lon, midnightMs + DAY_MS / 2)
   var dec = subsolarPoint(noon).lat
-  var cosH = (Math.sin(HORIZON * DEG) - Math.sin(lat * DEG) * Math.sin(dec * DEG))
+  var h = typeof horizonDeg === "number" ? horizonDeg : HORIZON
+  var cosH = (Math.sin(h * DEG) - Math.sin(lat * DEG) * Math.sin(dec * DEG))
            / (Math.cos(lat * DEG) * Math.cos(dec * DEG))
-  if (cosH <= -1 || cosH >= 1) return { riseMs: null, setMs: null }
+  if (cosH <= -1 || cosH >= 1) return { riseMs: null, setMs: null, noonMs: noon }
   var halfDayMs = Math.acos(cosH) / DEG / 15 * 3600000
-  return { riseMs: noon - halfDayMs, setMs: noon + halfDayMs }
+  return { riseMs: noon - halfDayMs, setMs: noon + halfDayMs, noonMs: noon }
+}
+
+// A word for where `nowMs` sits in the sun's day: Dawn and Dusk are civil
+// twilight; Morning and Afternoon split at solar noon, with Noon the hour
+// around it; the dark between dusk and dawn is cut in thirds: Night, Late
+// night, Early morning. In polar day or night, "Day" or "Night".
+function timeOfDay(latitude, longitude, nowMs, offsetSeconds) {
+  var lat = parseFloat(String(latitude))
+  var lon = parseFloat(String(longitude))
+  if (!isFinite(lat) || !isFinite(lon)) return ""
+  var offset = typeof offsetSeconds === "number" && isFinite(offsetSeconds)
+    ? offsetSeconds : machineOffsetSeconds(nowMs)
+  var midnight = Math.floor((nowMs + offset * 1000) / DAY_MS) * DAY_MS - offset * 1000
+  function day(m) {
+    var sun = sunTimes(lat, lon, m)
+    var civil = sunTimes(lat, lon, m, CIVIL)
+    return { rise: sun.riseMs, set: sun.setMs, noon: sun.noonMs, dawn: civil.riseMs, dusk: civil.setMs }
+  }
+  var today = day(midnight)
+  var t = nowMs
+  if (today.rise === null) {
+    var up = subsolarPoint(t)
+    var alt = Math.asin(Math.sin(lat * DEG) * Math.sin(up.lat * DEG)
+      + Math.cos(lat * DEG) * Math.cos(up.lat * DEG) * Math.cos((lon - up.lon) * DEG)) / DEG
+    return alt > HORIZON ? "Day" : "Night"
+  }
+  function thirds(from, to) {
+    if (from === null || to === null || !(to > from)) return "Night"
+    var f = (t - from) / (to - from)
+    return f < 1 / 3 ? "Night" : (f < 2 / 3 ? "Late night" : "Early morning")
+  }
+  var halfHour = 30 * 60000
+  if (today.dawn !== null && t < today.dawn) return thirds(day(midnight - DAY_MS).dusk, today.dawn)
+  if (t < today.rise) return "Dawn"
+  if (t < today.noon - halfHour) return "Morning"
+  if (t <= today.noon + halfHour) return "Noon"
+  if (t < today.set) return "Afternoon"
+  if (today.dusk === null || t < today.dusk) return "Dusk"
+  return thirds(today.dusk, day(midnight + DAY_MS).dawn)
 }
 
 function pad2(n) {
@@ -139,6 +184,7 @@ if (typeof module !== "undefined") {
     sunTimes: sunTimes,
     naiveIso: naiveIso,
     localReport: localReport,
-    nextNoon: nextNoon
+    nextNoon: nextNoon,
+    timeOfDay: timeOfDay
   }
 }

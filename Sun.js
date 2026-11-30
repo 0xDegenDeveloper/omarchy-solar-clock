@@ -260,15 +260,48 @@ function formatDuration(ms) {
   return sec + "s"
 }
 
-// The sun's line under its wave, from Astro.nextNoon: e.g. "Solar noon
-// 11:52 AM · 9h 52m of daylight, 1m 4s shorter". "" without one.
-function daySummary(noon, offsetSeconds) {
+// "Solar noon 11:52 AM", or "Solar noon tomorrow 11:53 AM" once today's has
+// passed, from Astro.nextNoon.
+function noonLine(noon, offsetSeconds) {
   if (!noon) return ""
-  var line = formatDuration(noon.daylightMs) + " of daylight"
-  if (noon.changeMs !== null && Math.round(noon.changeMs / 1000) !== 0)
-    line += ", " + formatDuration(noon.changeMs) + (noon.changeMs > 0 ? " longer" : " shorter")
   return "Solar noon " + (noon.tomorrow ? "tomorrow " : "") + clockFromMs(noon.noonMs, offsetSeconds)
-    + " \u00b7 " + line
+}
+
+// How the day's length moved from the day before's, from Astro.nextNoon:
+// "Day 1m 7s shorter, night 1m 7s longer than yesterday".
+function changeLine(noon) {
+  if (!noon || noon.changeMs === null) return ""
+  if (Math.round(noon.changeMs / 1000) === 0) return "Day and night as long as yesterday"
+  var by = formatDuration(noon.changeMs)
+  return noon.changeMs > 0
+    ? "Day " + by + " longer, night " + by + " shorter than yesterday"
+    : "Day " + by + " shorter, night " + by + " longer than yesterday"
+}
+
+// The whole days and nights inside a curve's window, for the chart's third
+// view: [{ day, a, b, text }], `a` and `b` the fractions where it begins and
+// ends and `text` its length, "9h 52m". A day or night cut off by the window's
+// edge is left out.
+function sections(curve) {
+  if (!curve || !curve.events) return []
+  var span = curve.windowEnd - curve.windowStart
+  var out = []
+  for (var i = 0; i + 1 < curve.events.length; i++) {
+    var from = curve.events[i]
+    var to = curve.events[i + 1]
+    if (from.kind === to.kind) continue
+    if (from.at < curve.windowStart || to.at > curve.windowEnd) continue
+    var length = to.at - from.at
+    var h = Math.floor(Math.round(length / 60000) / 60)
+    var m = Math.round(length / 60000) % 60
+    out.push({
+      day: from.kind === "sunrise",
+      a: (from.at - curve.windowStart) / span,
+      b: (to.at - curve.windowStart) / span,
+      text: h + "h " + (m < 10 ? "0" : "") + m + "m"
+    })
+  }
+  return out
 }
 
 if (typeof module !== "undefined") {
@@ -286,6 +319,8 @@ if (typeof module !== "undefined") {
     tooltip: tooltip,
     clockFromMs: clockFromMs,
     formatDuration: formatDuration,
-    daySummary: daySummary
+    noonLine: noonLine,
+    changeLine: changeLine,
+    sections: sections
   }
 }

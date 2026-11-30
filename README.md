@@ -13,7 +13,7 @@ A standalone Omarchy bar widget for sunrise and sunset. It sits beside the stock
 
 The bar icon is the sunrise or sunset glyph for whichever comes next; hover for the time and how soon. Click opens the popup, middle-click refetches.
 
-The popup draws a sine crossing a dotted horizon at each sunrise and sunset: above the line is day, below it is night, and a dot marks now. Each crossing's clock time sits just above the horizon on the side the wave leaves empty: left of a sunrise, right of a sunset. Drag the wave left or right to look back or ahead, as far as a full drag from one edge of the card to the other and a little more (`SCRUB_REACH` in `Sun.js`, 1.2 chart widths, about 40 hours); let go and it eases back to now. Click anywhere on the wave to switch the labels to how long ago or until (`in 2h 5m`, `3h 10m ago`), and again to switch back; each open starts on the clock times. A label that won't fit in its corner near the card's edge drops to the other empty corner, below the horizon. Hovering the bar icon says what's next, e.g. `Sunset @ 4:48 PM, 1h 02m`. The popup is as wide as Omarchy's Weather popup.
+The popup draws a sine crossing a dotted horizon at each sunrise and sunset: above the line is day, below it is night, and a dot marks now. Each crossing's clock time sits just above the horizon on the side the wave leaves empty: left of a sunrise, right of a sunset. Drag the wave left or right to look back or ahead, as far as a full drag from one edge of the card to the other and a little more (`SCRUB_REACH` in `Sun.js`, 1.2 chart widths, about 40 hours); let go and it eases back to now. Clicking the wave steps through three views (below). A label that won't fit in its corner near the card's edge drops to the other empty corner, below the horizon. Hovering the bar icon says what's next, e.g. `Sunset @ 4:48 PM, 1h 02m`. The popup is as wide as Omarchy's Weather popup.
 
 From sunrise onward the view is this morning through tomorrow morning. Before sunrise it is yesterday's sunset through today's sunset. In the popup, Tab or ←/→ steps to the neighbouring bar popup.
 
@@ -29,11 +29,19 @@ The popup shows one at a time; the ☀ and ☾ icons on the right of the place l
 omarchy bar set io.github.0xdegendeveloper.solar-clock view moon
 ```
 
-**Sun**: the wave, and under it the next solar noon (the sun at its highest, midway between sunrise and sunset) with that day's daylight and how it changed from the day before, e.g. `Solar noon 11:52 AM · 9h 52m of daylight, 1m 4s shorter`.
+Each click on the wave steps through three views, and the line under it changes with them; every open starts on the first.
 
-**Moon**: the moon's path on the same kind of timeline, its real height in the sky, crossing the horizon at moonrise and moonset, labelled like the sun's. Under it, the moon drawn in its phase, the phase's name, how much is lit and how long until the next full or new moon. It is all computed offline (`Moon.js`, Paul Schlyter's lunar orbit with its main perturbations); against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
+| Click | Sun wave | Sun line | Moon wave | Moon line |
+|---|---|---|---|---|
+| 1 | rise and set times | time of day | rise and set times | phase name |
+| 2 | how long ago / until | next solar noon | how long ago / until | % lit |
+| 3 | each whole day's and night's length (days measured with lines under the horizon, nights plain above it) | how the day and night lengths moved since yesterday | the lunar cycle: full moons at the peaks, new moons in the troughs, dated | time to the next full or new moon |
 
-Clicks and drags work the same on either wave.
+The time of day is Dawn and Dusk for civil twilight (the sun up to 6° below the horizon, the standard edge of both), Morning and Afternoon either side of solar noon with Noon the hour around it, and the dark between dusk and dawn cut in thirds: Night, Late night, Early morning.
+
+The moon's path is its real height in the sky, crossing the horizon at moonrise and moonset. It is all computed offline (`Moon.js`, Paul Schlyter's lunar orbit with its main perturbations); against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
+
+Dragging works on every view: the rise-and-set waves slide by hours, the lunar cycle by weeks.
 
 ## Changing the place
 
