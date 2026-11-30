@@ -1,4 +1,13 @@
-# matt.sun
+# Solar Clock
+
+`io.github.0xdegendeveloper.solar-clock`
+
+Install with:
+
+```bash
+omarchy plugin add https://github.com/0xDegenDeveloper/omarchy-solar-clock
+```
+
 
 A standalone Omarchy bar widget for sunrise and sunset. It sits beside the stock `omarchy.weather` widget instead of replacing it, so Omarchy updates to Weather arrive untouched and nothing here needs syncing.
 
@@ -16,11 +25,11 @@ Sunrise and sunset are computed on this machine (`Astro.js`, the solar maths fro
 
 It works like Omarchy's Weather: click the pinned place name (or press Return) and type a city. The offline list (Omarchy Elsewhen's `cities.json`, about 75 cities) answers at once; online, Open-Meteo's geocoder adds every other town. Pick one with ↑/↓ and Return, or click it. That runs `omarchy-weather-location --set`, the same command Weather's picker runs, so Weather and Sun always show the same place. ✕, or Return on an empty search, goes back to finding the place automatically.
 
-A city picked here also keeps its time zone (`~/.local/state/matt.sun/zone.json`), so its sunrise and sunset show in its own clock time; the offset comes from `date` and this machine's tzdata, offline. A place set from Weather's picker, or found automatically, shows in this machine's zone.
+A city picked here also keeps its time zone (`~/.local/state/omarchy-solar-clock/zone.json`), so its sunrise and sunset show in its own clock time; the offset comes from `date` and this machine's tzdata, offline. A place set from Weather's picker, or found automatically, shows in this machine's zone.
 
 ## Location
 
-It reads the same place as Omarchy's Weather widget, `~/.local/state/omarchy/settings/weather.json`, so changing the location in the Weather popup moves the sun too. With no place set it asks `geo.omarchy.org`, as Weather does, every `refreshMinutes`, and keeps the last answer in `~/.local/state/matt.sun/location.json` so it starts offline. Middle-click the icon to look again. A name with no coordinates is looked up once with Open-Meteo's geocoder. With `weather.json` holding coordinates, the widget never touches the network.
+It reads the same place as Omarchy's Weather widget, `~/.local/state/omarchy/settings/weather.json`, so changing the location in the Weather popup moves the sun too. With no place set it asks `geo.omarchy.org`, as Weather does, every `refreshMinutes`, and keeps the last answer in `~/.local/state/omarchy-solar-clock/location.json` so it starts offline. Middle-click the icon to look again. A name with no coordinates is looked up once with Open-Meteo's geocoder. With `weather.json` holding coordinates, the widget never touches the network.
 
 ## Files
 

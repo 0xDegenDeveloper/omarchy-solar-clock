@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "id": "matt.sun",
-  "name": "Sun",
+  "id": "io.github.0xdegendeveloper.solar-clock",
+  "name": "Solar Clock",
   "version": "2.0.0",
   "author": "Matt Carter",
   "description": "Sunrise and sunset icon. The popup draws the day as a wave crossing the horizon",
@@ -12,7 +12,7 @@
     "barWidget": "BarWidget.qml"
   },
   "barWidget": {
-    "displayName": "Sun",
+    "displayName": "Solar Clock",
     "description": "Sunrise and sunset icon. The popup draws the day as a wave crossing the horizon",
     "category": "Info",
     "allowMultiple": false
