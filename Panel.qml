@@ -107,21 +107,20 @@ Panel {
   // starts on the clock times.
   property bool showRelative: false
 
-  // Which views the popup shows, top to bottom: "sun", "moon", or both. Kept
-  // on this widget's bar entry in shell.json, e.g. "views": ["moon", "sun"],
-  // and switched by the toggles in the popup's corner. A toggle shows its
-  // choice at once (pendingViews) while shell.json is written and reloaded.
-  property var pendingViews: null
-  onSettingsChanged: pendingViews = null
-  readonly property var views: {
-    var raw = pendingViews || setting("views", ["sun", "moon"])
-    var list = Array.isArray(raw) ? raw : String(raw).split(",")
-    var out = []
-    for (var i = 0; i < list.length; i++) {
-      var v = String(list[i]).replace(/^\s+|\s+$/g, "").toLowerCase()
-      if ((v === "sun" || v === "moon") && out.indexOf(v) === -1) out.push(v)
+  // Which view the popup shows: "sun" or "moon". Kept as "view" on this
+  // widget's bar entry in shell.json and switched by the ☀ ☾ icons on the
+  // place line. A click shows the change at once (pendingView) while
+  // shell.json is written and reloaded.
+  property string pendingView: ""
+  onSettingsChanged: pendingView = ""
+  readonly property string view: {
+    var v = pendingView || String(setting("view", "")).toLowerCase()
+    if (v !== "sun" && v !== "moon") {
+      // The earlier "views" list: its first entry.
+      var old = setting("views", [])
+      v = Array.isArray(old) && old.length ? String(old[0]).toLowerCase() : "sun"
     }
-    return out.length ? out : ["sun", "moon"]
+    return v === "moon" ? "moon" : "sun"
   }
 
   // One timeline for every chart: how far it is dragged, in ms (negative is
@@ -150,19 +149,13 @@ Panel {
   }
   function scrubEnd() { settle.restart() }
 
-  // Turn a view on or off; the last one on stays on.
-  function toggleView(name) {
-    var next = views.slice()
-    var at = next.indexOf(name)
-    if (at !== -1) {
-      if (next.length === 1) return
-      next.splice(at, 1)
-    } else {
-      next.push(name)
-    }
-    pendingViews = next
-    viewsSaveProc.command = ["omarchy", "bar", "set", root.moduleName, "views", JSON.stringify(next), "--json"]
-    viewsSaveProc.running = true
+  // The ☀ ☾ icons are one switch: clicking the view showing switches to the
+  // other, clicking the other shows it.
+  function pickView(name) {
+    var next = name === view ? (view === "sun" ? "moon" : "sun") : name
+    pendingView = next
+    viewSaveProc.command = ["omarchy", "bar", "set", root.moduleName, "view", next]
+    viewSaveProc.running = true
   }
 
   readonly property var restingSun: Sun.daylightCurve(report, nowMs)
@@ -183,6 +176,10 @@ Panel {
                           function(ms) { return Sun.clockFromIso(Astro.naiveIso(ms, offset)) },
                           function(ms) { return Sun.relativeWhen(ms - now, ms > now) })
   }
+  readonly property var noon: Location.hasCoordinates(location) && report
+    ? Astro.nextNoon(location.latitude, location.longitude, nowMs, report.utc_offset_seconds)
+    : null
+  readonly property string sunLine: report ? Sun.daySummary(noon, report.utc_offset_seconds) : ""
   readonly property var moonPhase: Moon.phase(nowMs)
   readonly property var nextFull: Moon.nextPhase(hourMs, 0.5)
   readonly property var nextNew: Moon.nextPhase(hourMs, 0)
@@ -413,7 +410,7 @@ Panel {
   }
 
   Process {
-    id: viewsSaveProc
+    id: viewSaveProc
   }
 
   Process {
@@ -626,9 +623,8 @@ Panel {
             }
           }
 
-          // Which views show: sun and moon toggles, right of the place so they
-          // stay put as the panel grows or shrinks. Lit when on; the last one
-          // on can't be turned off.
+          // Which view shows: sun or moon, right of the place so the icons
+          // stay put as the panel grows or shrinks. The one showing is lit.
           Row {
             visible: !!root.report
             anchors.right: parent.right
@@ -641,7 +637,7 @@ Panel {
 
               Rectangle {
                 required property var modelData
-                readonly property bool on: root.views.indexOf(modelData.name) !== -1
+                readonly property bool on: root.view === modelData.name
                 width: Style.space(22)
                 height: Style.space(22)
                 radius: Math.min(4, Style.cornerRadius)
@@ -662,7 +658,7 @@ Panel {
                   anchors.fill: parent
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
-                  onClicked: root.toggleView(modelData.name)
+                  onClicked: root.pickView(modelData.name)
                 }
               }
             }
@@ -722,37 +718,44 @@ Panel {
           }
         }
 
-        Repeater {
-          model: root.report ? root.views : []
+        // The view: its wave, then a line about it underneath.
+        Column {
+          id: viewBlock
+          readonly property bool moon: root.view === "moon"
+          width: parent.width
+          spacing: Style.space(6)
+          visible: !!root.report && !!(moon ? root.moonCurve : root.sunCurve)
 
-          Column {
-            id: view
-            required property string modelData
-            readonly property bool moon: modelData === "moon"
+          HorizonChart {
             width: parent.width
-            spacing: Style.space(6)
-            visible: !!(moon ? root.moonCurve : root.sunCurve)
+            curve: viewBlock.moon ? root.moonCurve : root.sunCurve
+            heightAt: viewBlock.moon ? Moon.sampledHeight : Sun.solarHeight
+            relative: root.showRelative
+            bar: root.bar
+            onToggled: root.showRelative = !root.showRelative
+            onScrubStarted: root.scrubStart()
+            onScrubbed: function(dx) { root.scrubTo(dx) }
+            onScrubEnded: root.scrubEnd()
+          }
 
-            MoonPhase {
-              visible: view.moon
-              anchors.left: parent.left
-              anchors.leftMargin: Style.space(16)
-              age: root.moonPhase.age
-              text: root.moonLine
-              bar: root.bar
-            }
+          MoonPhase {
+            visible: viewBlock.moon
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(16)
+            age: root.moonPhase.age
+            text: root.moonLine
+            bar: root.bar
+          }
 
-            HorizonChart {
-              width: parent.width
-              curve: view.moon ? root.moonCurve : root.sunCurve
-              heightAt: view.moon ? Moon.sampledHeight : Sun.solarHeight
-              relative: root.showRelative
-              bar: root.bar
-              onToggled: root.showRelative = !root.showRelative
-              onScrubStarted: root.scrubStart()
-              onScrubbed: function(dx) { root.scrubTo(dx) }
-              onScrubEnded: root.scrubEnd()
-            }
+          Text {
+            visible: !viewBlock.moon && text !== ""
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(16)
+            textFormat: Text.PlainText
+            text: root.sunLine
+            color: Qt.darker(root.bar.foreground, 1.35)
+            font.family: root.bar.fontFamily
+            font.pixelSize: Style.font.bodySmall
           }
         }
 

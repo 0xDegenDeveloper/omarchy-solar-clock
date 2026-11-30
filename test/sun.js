@@ -290,4 +290,23 @@ for (const m of mCurve.markers) assert.ok(Math.abs(Moon.sampledHeight(mCurve, m.
 assert.ok(mCurve.samples.every(function(h) { return h >= -1 && h <= 1 }))
 assert.strictEqual(Moon.moonCurve(null, null, [], 0, 1, 0), null)
 
+// The sun's line: the next solar noon and that day's daylight.
+assert.strictEqual(Sun.clockFromMs(Date.parse("2026-11-29T16:52:00Z"), -18000), "11:52 AM")
+assert.strictEqual(Sun.formatDuration(64000), "1m 4s")
+assert.strictEqual(Sun.formatDuration(52000), "52s")
+assert.strictEqual(Sun.formatDuration(60000), "1m")
+assert.strictEqual(Sun.formatDuration((9 * 60 + 52) * 60000), "9h 52m")
+const morning = Date.parse("2026-11-29T14:00:00Z")   // 9 AM local
+const noonAhead = Astro.nextNoon(36.85293, -75.97799, morning, -18000)
+assert.strictEqual(noonAhead.tomorrow, false)
+// Late November loses about a minute of daylight a day, to the second.
+assert.ok(noonAhead.changeMs < -50000 && noonAhead.changeMs > -80000, noonAhead.changeMs)
+assert.ok(/^Solar noon 11:5\d AM \u00b7 9h 5\dm of daylight, 1m \d+s shorter$/.test(Sun.daySummary(noonAhead, -18000)), Sun.daySummary(noonAhead, -18000))
+// After noon, it is tomorrow's.
+const noonLater = Astro.nextNoon(36.85293, -75.97799, vbEvening, -18000)
+assert.ok(Sun.daySummary(noonLater, -18000).startsWith("Solar noon tomorrow 11:5"))
+// A Tromsø winter has no sunrise or sunset to go on.
+assert.strictEqual(Astro.nextNoon(69.65, 18.96, Date.parse("2026-12-21T12:00:00Z"), 3600), null)
+assert.strictEqual(Sun.daySummary(null, 0), "")
+
 console.log("sun tests ok")

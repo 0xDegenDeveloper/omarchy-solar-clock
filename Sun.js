@@ -240,6 +240,37 @@ function tooltip(event, nowMs) {
     + ", " + Math.floor(minutes / 60) + "h " + two(minutes % 60) + "m"
 }
 
+// "6:56 AM" for an instant, in the zone `offsetSeconds` east of UTC.
+function clockFromMs(ms, offsetSeconds) {
+  var d = new Date(ms + (Number(offsetSeconds) || 0) * 1000)
+  var hour = d.getUTCHours()
+  var minutes = d.getUTCMinutes()
+  var hour12 = hour % 12 === 0 ? 12 : hour % 12
+  return hour12 + ":" + (minutes < 10 ? "0" : "") + minutes + " " + (hour < 12 ? "AM" : "PM")
+}
+
+// "1m 4s", "52s", "2h 3m" for a duration, rounded to the second.
+function formatDuration(ms) {
+  var seconds = Math.round(Math.abs(Number(ms) || 0) / 1000)
+  var h = Math.floor(seconds / 3600)
+  var m = Math.floor(seconds % 3600 / 60)
+  var sec = seconds % 60
+  if (h > 0) return h + "h " + m + "m"
+  if (m > 0) return sec ? m + "m " + sec + "s" : m + "m"
+  return sec + "s"
+}
+
+// The sun's line under its wave, from Astro.nextNoon: e.g. "Solar noon
+// 11:52 AM · 9h 52m of daylight, 1m 4s shorter". "" without one.
+function daySummary(noon, offsetSeconds) {
+  if (!noon) return ""
+  var line = formatDuration(noon.daylightMs) + " of daylight"
+  if (noon.changeMs !== null && Math.round(noon.changeMs / 1000) !== 0)
+    line += ", " + formatDuration(noon.changeMs) + (noon.changeMs > 0 ? " longer" : " shorter")
+  return "Solar noon " + (noon.tomorrow ? "tomorrow " : "") + clockFromMs(noon.noonMs, offsetSeconds)
+    + " \u00b7 " + line
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     parseLocationInstant: parseLocationInstant,
@@ -252,6 +283,9 @@ if (typeof module !== "undefined") {
     solarHeight: solarHeight,
     daylightCurve: daylightCurve,
     SCRUB_REACH: SCRUB_REACH,
-    tooltip: tooltip
+    tooltip: tooltip,
+    clockFromMs: clockFromMs,
+    formatDuration: formatDuration,
+    daySummary: daySummary
   }
 }

@@ -104,11 +104,41 @@ function localReport(latitude, longitude, nowMs, offsetSeconds) {
   return { utc_offset_seconds: offset, daily: daily }
 }
 
+// The next solar noon after `nowMs` and that day's daylight, to the second:
+// { noonMs, tomorrow, daylightMs, changeMs } (changeMs against the day
+// before, null when that day has no sunrise or sunset). null when the coming
+// days have no sunrise and sunset.
+function nextNoon(latitude, longitude, nowMs, offsetSeconds) {
+  var lat = parseFloat(String(latitude))
+  var lon = parseFloat(String(longitude))
+  if (!isFinite(lat) || !isFinite(lon)) return null
+  var offset = typeof offsetSeconds === "number" && isFinite(offsetSeconds)
+    ? offsetSeconds : machineOffsetSeconds(nowMs)
+  var todayMidnight = Math.floor((nowMs + offset * 1000) / DAY_MS) * DAY_MS - offset * 1000
+  for (var day = 0; day <= 1; day++) {
+    var midnight = todayMidnight + day * DAY_MS
+    var t = sunTimes(lat, lon, midnight)
+    if (t.riseMs === null) continue
+    var noon = (t.riseMs + t.setMs) / 2
+    if (noon < nowMs) continue
+    var before = sunTimes(lat, lon, midnight - DAY_MS)
+    var length = t.setMs - t.riseMs
+    return {
+      noonMs: noon,
+      tomorrow: day === 1,
+      daylightMs: length,
+      changeMs: before.riseMs === null ? null : length - (before.setMs - before.riseMs)
+    }
+  }
+  return null
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     subsolarPoint: subsolarPoint,
     sunTimes: sunTimes,
     naiveIso: naiveIso,
-    localReport: localReport
+    localReport: localReport,
+    nextNoon: nextNoon
   }
 }

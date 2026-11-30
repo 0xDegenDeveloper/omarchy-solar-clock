@@ -21,17 +21,19 @@ From sunrise onward the view is this morning through tomorrow morning. Before su
 
 Sunrise and sunset are computed on this machine (`Astro.js`, the solar maths from Omarchy's Elsewhen widget), to within a minute of published tables. Clock times follow the place's own time zone when it was picked here, else this machine's. Nothing is fetched to draw the wave.
 
-## The moon
+## The sun and the moon
 
-Under the sun, the moon's path on the same timeline: its real height in the sky, crossing the horizon at moonrise and moonset, labelled like the sun's. Above it, a line with the moon drawn in its phase, the phase's name, how much is lit and how long until the next full or new moon. Clicks and drags work on either wave and move both. It is all computed offline (`Moon.js`, Paul Schlyter's lunar orbit with its main perturbations); against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
-
-## Choosing the views
-
-The ☀ and ☾ toggles on the right of the place line turn each view on or off (the last one on stays on). They save to `views` on the widget's bar entry in `~/.config/omarchy/shell.json`, which picks what the popup shows, top to bottom, and can be edited there too: `["sun", "moon"]` (the default), `["moon", "sun"]`, `["sun"]` or `["moon"]`. It takes effect on save, or from a terminal:
+The popup shows one at a time; the ☀ and ☾ icons on the right of the place line switch between them (clicking the one showing switches to the other). The choice is kept as `view` on the widget's bar entry in `~/.config/omarchy/shell.json`, `"sun"` (the default) or `"moon"`, and can be set from a terminal too:
 
 ```bash
-omarchy bar set io.github.0xdegendeveloper.solar-clock views '["moon", "sun"]' --json
+omarchy bar set io.github.0xdegendeveloper.solar-clock view moon
 ```
+
+**Sun**: the wave, and under it the next solar noon (the sun at its highest, midway between sunrise and sunset) with that day's daylight and how it changed from the day before, e.g. `Solar noon 11:52 AM · 9h 52m of daylight, 1m 4s shorter`.
+
+**Moon**: the moon's path on the same kind of timeline, its real height in the sky, crossing the horizon at moonrise and moonset, labelled like the sun's. Under it, the moon drawn in its phase, the phase's name, how much is lit and how long until the next full or new moon. It is all computed offline (`Moon.js`, Paul Schlyter's lunar orbit with its main perturbations); against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
+
+Clicks and drags work the same on either wave.
 
 ## Changing the place
 
