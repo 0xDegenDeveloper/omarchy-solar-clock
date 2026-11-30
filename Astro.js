@@ -80,7 +80,8 @@ function machineOffsetSeconds(ms) {
   return -new Date(ms).getTimezoneOffset() * 60
 }
 
-// Yesterday through the day after tomorrow, in the Open-Meteo daily shape:
+// Two days back through three ahead (room to drag the chart a day either
+// way), in the Open-Meteo daily shape:
 // { utc_offset_seconds, daily: { time, sunrise, sunset } }. Times are clock
 // times in the zone `offsetSeconds` east of UTC (this machine's by default).
 function localReport(latitude, longitude, nowMs, offsetSeconds) {
@@ -93,7 +94,7 @@ function localReport(latitude, longitude, nowMs, offsetSeconds) {
 
   var todayMidnight = Math.floor((now + offset * 1000) / DAY_MS) * DAY_MS - offset * 1000
   var daily = { time: [], sunrise: [], sunset: [] }
-  for (var day = -1; day <= 2; day++) {
+  for (var day = -2; day <= 3; day++) {
     var midnight = todayMidnight + day * DAY_MS
     var times = sunTimes(lat, lon, midnight)
     daily.time.push(naiveIso(midnight, offset).slice(0, 10))

@@ -5,7 +5,8 @@ import "Sun.js" as Sun
 // Day and night as a wave crossing a dotted horizon at each sunrise and
 // sunset. Each crossing's label sits above the horizon on the side the wave
 // leaves empty: left of a sunrise, right of a sunset. A click flips the
-// labels between clock times and "in 2h 5m" / "3h 10m ago".
+// labels between clock times and "in 2h 5m" / "3h 10m ago"; a drag slides
+// the timeline and eases back on release.
 Column {
   id: chart
 
@@ -17,14 +18,28 @@ Column {
   // Label each crossing with how long ago or until, instead of its clock time.
   property bool relative: false
 
-  // A click anywhere on the chart.
+  // A click (no drag) anywhere on the chart.
   signal toggled()
 
-  readonly property var daylight: Sun.daylightCurve(report, nowMs)
+  NumberAnimation {
+    id: settle
+    target: chart
+    property: "shiftMs"
+    to: 0
+    duration: Style.duration(240)
+    easing.type: Easing.Bezier
+    easing.bezierCurve: Style.easeOut
+  }
+
+  // How far the timeline is dragged, in ms (negative is earlier). 0 at rest;
+  // a drag moves it, letting go eases it back.
+  property real shiftMs: 0
+  readonly property var restingDaylight: Sun.daylightCurve(report, nowMs)
+  readonly property var daylight: Sun.daylightCurve(report, nowMs, shiftMs)
   readonly property color ink: bar ? bar.foreground : "#ffffff"
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
-  visible: !!daylight
+  visible: !!restingDaylight
   spacing: Style.space(6)
 
   FontMetrics {
@@ -176,10 +191,44 @@ Column {
       }
     }
 
+    // Click: flip the labels. Drag: slide the timeline under the pointer, up
+    // to Sun.SCRUB_LIMIT_MS either way; letting go eases back to now.
     MouseArea {
+      id: scrub
       anchors.fill: parent
-      cursorShape: Qt.PointingHandCursor
-      onClicked: chart.toggled()
+      preventStealing: true
+      cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
+
+      property real pressX: 0
+      property real pressShift: 0
+      property bool dragging: false
+
+      onPressed: function(mouse) {
+        settle.stop()
+        pressX = mouse.x
+        pressShift = chart.shiftMs
+        dragging = false
+      }
+      onPositionChanged: function(mouse) {
+        var dx = mouse.x - pressX
+        if (!dragging && Math.abs(dx) < Style.space(4)) return
+        dragging = true
+        var curve = chart.restingDaylight
+        if (!curve || width <= 0) return
+        // The content follows the pointer: dragging right shows earlier.
+        var msPerPx = (curve.windowEnd - curve.windowStart) / width
+        var limit = Sun.SCRUB_LIMIT_MS
+        chart.shiftMs = Math.max(-limit, Math.min(limit, pressShift - dx * msPerPx))
+      }
+      onReleased: {
+        if (dragging) settle.restart()
+        else chart.toggled()
+        dragging = false
+      }
+      onCanceled: {
+        dragging = false
+        settle.restart()
+      }
     }
 
     Repeater {

@@ -147,9 +147,9 @@ const Astro = require("../Astro.js")
 const vbNow = Date.parse("2026-11-29T20:00:00Z")
 const vb = Astro.localReport(36.85293, -75.97799, vbNow, -18000)
 assert.strictEqual(vb.utc_offset_seconds, -18000)
-assert.deepStrictEqual(vb.daily.time, ["2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01"])
+assert.deepStrictEqual(vb.daily.time, ["2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02"])
 function minutes(iso) { const [h, m] = iso.slice(11).split(":"); return +h * 60 + +m }
-const tables = { sunrise: ["06:55", "06:56", "06:57", "06:58"], sunset: ["16:48", "16:48", "16:47", "16:47"] }
+const tables = { sunrise: ["06:54", "06:55", "06:56", "06:57", "06:58", "06:59"], sunset: ["16:49", "16:48", "16:48", "16:47", "16:47", "16:47"] }
 for (const kind of ["sunrise", "sunset"])
   vb.daily[kind].forEach(function(iso, i) {
     assert.ok(Math.abs(minutes(iso) - minutes("xxxxxxxxxxx" + tables[kind][i])) <= 2, kind + " " + iso)
@@ -224,5 +224,19 @@ assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, set - 42 * 60000), s
 assert.strictEqual(Sun.tooltip(null, rise), "")
 assert.strictEqual(Sun.tooltip({ kind: "sunset", clock: "4:48 PM", at: 13 * 3600000 + 2 * 60000 }, 0), "Sunset @ 4:48 PM, 13h 02m")
 assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, set - 14 * 3600000), set - 14 * 3600000), "Sunrise @ 6:47 AM, 3h 45m")
+
+// Dragging slides the window; now, and the spans, stay put.
+const still = Sun.daylightCurve(vb, vbEvening)
+const back = Sun.daylightCurve(vb, vbEvening, -6 * 3600000)
+assert.strictEqual(back.windowStart, still.windowStart - 6 * 3600000)
+assert.ok(back.nowFraction > still.nowFraction)
+assert.strictEqual(marker(back, "sunset", "prev").when, marker(still, "sunset", "prev").when)
+// Far enough back, yesterday's sunset comes into view and now leaves it.
+const farBack = Sun.daylightCurve(vb, vbEvening, -Sun.SCRUB_LIMIT_MS)
+assert.ok(farBack.nowFraction > 1)
+assert.ok(farBack.markers.some(function(m) { return m.when.endsWith("ago") && m.kind === "sunset" && m.role === "context" }))
+assert.ok(Math.abs(Sun.solarHeight(farBack, marker(farBack, "sunset", "prev").fraction)) < 1e-6)
+// The drag stops at the limit.
+assert.deepStrictEqual(Sun.daylightCurve(vb, vbEvening, -99 * 3600000).windowStart, farBack.windowStart)
 
 console.log("sun tests ok")
