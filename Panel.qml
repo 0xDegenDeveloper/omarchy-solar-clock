@@ -510,109 +510,161 @@ Panel {
         bottomPadding: Style.space(14)
         spacing: Style.space(10)
 
-        // The place, as Omarchy's Weather shows it: pin and name; click (or
-        // Return) to search for another.
-        Row {
-          anchors.left: parent.left
-          anchors.leftMargin: Style.space(16)
-          visible: !root.editingLocation
-          spacing: Style.space(6)
+        // The header line: the place on the left, the view toggles on the right.
+        Item {
+          width: parent.width
+          height: Math.max(placeRow.implicitHeight, editRow.implicitHeight, Style.space(22))
 
-          TapHandler {
-            onTapped: root.startEditingLocation()
-          }
-          HoverHandler {
-            cursorShape: Qt.PointingHandCursor
-          }
-
-          Text {
-            text: "\uf041"  // nf-fa-map_marker
-            color: Qt.darker(root.bar.foreground, 1.4)
-            font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.body
+          // The place, as Omarchy's Weather shows it: pin and name; click (or
+          // Return) to search for another.
+          Row {
+            id: placeRow
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(16)
             anchors.verticalCenter: parent.verticalCenter
-          }
-          Text {
-            textFormat: Text.PlainText
-            text: (root.location.name || "Set location").toUpperCase()
-            color: Qt.darker(root.bar.foreground, 1.4)
-            font.family: root.bar.fontFamily
-            font.pixelSize: Style.font.body
-            font.letterSpacing: 1
-            anchors.verticalCenter: parent.verticalCenter
-          }
-        }
+            visible: !root.editingLocation
+            spacing: Style.space(6)
 
-        Row {
-          anchors.left: parent.left
-          anchors.leftMargin: Style.space(16)
-          visible: root.editingLocation
-          spacing: Style.space(6)
-
-          TextField {
-            id: locationField
-            width: Style.space(190)
-            enabled: !root.savingLocation
-            placeholderText: Commons.I18n.t("weather.searchCity")
-            foreground: root.bar.foreground
-            font.family: root.bar.fontFamily
-
-            onTextChanged: {
-              if (!root.editingLocation || root.savingLocation) return
-              root.query = text
-              root.suggestionIndex = 0
-              searchDebounce.restart()
+            TapHandler {
+              onTapped: root.startEditingLocation()
             }
-
-            Keys.onPressed: function(event) {
-              if (event.key === Qt.Key_Escape) {
-                root.cancelEditingLocation()
-                event.accepted = true
-              } else if (event.key === Qt.Key_Down) {
-                if (root.suggestionIndex < root.locationSuggestions.length - 1) root.suggestionIndex++
-                event.accepted = true
-              } else if (event.key === Qt.Key_Up) {
-                if (root.suggestionIndex > 0) root.suggestionIndex--
-                event.accepted = true
-              } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-                root.commitLocation()
-                event.accepted = true
-              }
+            HoverHandler {
+              cursorShape: Qt.PointingHandCursor
             }
-          }
-
-          // Clear back to finding the place automatically; a spinner while
-          // a pick is being saved.
-          Rectangle {
-            width: Style.space(18)
-            height: Style.space(18)
-            anchors.verticalCenter: parent.verticalCenter
-            radius: Math.min(4, Style.cornerRadius)
-            color: !root.savingLocation && clearLocationArea.containsMouse ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
 
             Text {
-              textFormat: Text.PlainText
-              anchors.centerIn: parent
-              text: root.savingLocation ? "󰦖" : "\u2715"
-              font.family: root.bar.fontFamily
+              text: "\uf041"  // nf-fa-map_marker
               color: Qt.darker(root.bar.foreground, 1.4)
-              font.pixelSize: Style.font.bodySmall
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.body
+              anchors.verticalCenter: parent.verticalCenter
+            }
+            Text {
+              textFormat: Text.PlainText
+              text: (root.location.name || "Set location").toUpperCase()
+              color: Qt.darker(root.bar.foreground, 1.4)
+              font.family: root.bar.fontFamily
+              font.pixelSize: Style.font.body
+              font.letterSpacing: 1
+              anchors.verticalCenter: parent.verticalCenter
+            }
+          }
 
-              RotationAnimator on rotation {
-                running: root.savingLocation && !Style.reduceMotion
-                from: 0; to: 360
-                duration: Style.duration(800)
-                loops: Animation.Infinite
+          Row {
+            id: editRow
+            anchors.left: parent.left
+            anchors.leftMargin: Style.space(16)
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.editingLocation
+            spacing: Style.space(6)
+
+            TextField {
+              id: locationField
+              width: Style.space(190)
+              enabled: !root.savingLocation
+              placeholderText: Commons.I18n.t("weather.searchCity")
+              foreground: root.bar.foreground
+              font.family: root.bar.fontFamily
+
+              onTextChanged: {
+                if (!root.editingLocation || root.savingLocation) return
+                root.query = text
+                root.suggestionIndex = 0
+                searchDebounce.restart()
+              }
+
+              Keys.onPressed: function(event) {
+                if (event.key === Qt.Key_Escape) {
+                  root.cancelEditingLocation()
+                  event.accepted = true
+                } else if (event.key === Qt.Key_Down) {
+                  if (root.suggestionIndex < root.locationSuggestions.length - 1) root.suggestionIndex++
+                  event.accepted = true
+                } else if (event.key === Qt.Key_Up) {
+                  if (root.suggestionIndex > 0) root.suggestionIndex--
+                  event.accepted = true
+                } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                  root.commitLocation()
+                  event.accepted = true
+                }
               }
             }
 
-            MouseArea {
-              id: clearLocationArea
-              anchors.fill: parent
-              enabled: !root.savingLocation
-              hoverEnabled: true
-              cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-              onClicked: root.clearLocation()
+            // Clear back to finding the place automatically; a spinner while
+            // a pick is being saved.
+            Rectangle {
+              width: Style.space(18)
+              height: Style.space(18)
+              anchors.verticalCenter: parent.verticalCenter
+              radius: Math.min(4, Style.cornerRadius)
+              color: !root.savingLocation && clearLocationArea.containsMouse ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
+
+              Text {
+                textFormat: Text.PlainText
+                anchors.centerIn: parent
+                text: root.savingLocation ? "󰦖" : "\u2715"
+                font.family: root.bar.fontFamily
+                color: Qt.darker(root.bar.foreground, 1.4)
+                font.pixelSize: Style.font.bodySmall
+
+                RotationAnimator on rotation {
+                  running: root.savingLocation && !Style.reduceMotion
+                  from: 0; to: 360
+                  duration: Style.duration(800)
+                  loops: Animation.Infinite
+                }
+              }
+
+              MouseArea {
+                id: clearLocationArea
+                anchors.fill: parent
+                enabled: !root.savingLocation
+                hoverEnabled: true
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                onClicked: root.clearLocation()
+              }
+            }
+          }
+
+          // Which views show: sun and moon toggles, right of the place so they
+          // stay put as the panel grows or shrinks. Lit when on; the last one
+          // on can't be turned off.
+          Row {
+            visible: !!root.report
+            anchors.right: parent.right
+            anchors.rightMargin: Style.space(12)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Style.space(2)
+
+            Repeater {
+              model: [{ name: "sun", glyph: "\uf185", label: "Sun" }, { name: "moon", glyph: "\uf186", label: "Moon" }]
+
+              Rectangle {
+                required property var modelData
+                readonly property bool on: root.views.indexOf(modelData.name) !== -1
+                width: Style.space(22)
+                height: Style.space(22)
+                radius: Math.min(4, Style.cornerRadius)
+                color: toggleArea.containsMouse ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
+
+                Text {
+                  anchors.centerIn: parent
+                  textFormat: Text.PlainText
+                  text: modelData.glyph
+                  color: root.bar.foreground
+                  opacity: parent.on ? 0.9 : 0.3
+                  font.family: root.bar.fontFamily
+                  font.pixelSize: Style.font.body
+                }
+
+                MouseArea {
+                  id: toggleArea
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: Qt.PointingHandCursor
+                  onClicked: root.toggleView(modelData.name)
+                }
+              }
             }
           }
         }
@@ -700,46 +752,6 @@ Panel {
               onScrubStarted: root.scrubStart()
               onScrubbed: function(dx) { root.scrubTo(dx) }
               onScrubEnded: root.scrubEnd()
-            }
-          }
-        }
-
-        // Which views show: sun and moon toggles in the corner. Lit when on;
-        // the last one on can't be turned off.
-        Row {
-          visible: !!root.report && !root.editingLocation
-          anchors.right: parent.right
-          anchors.rightMargin: Style.space(12)
-          spacing: Style.space(2)
-
-          Repeater {
-            model: [{ name: "sun", glyph: "\uf185", label: "Sun" }, { name: "moon", glyph: "\uf186", label: "Moon" }]
-
-            Rectangle {
-              required property var modelData
-              readonly property bool on: root.views.indexOf(modelData.name) !== -1
-              width: Style.space(22)
-              height: Style.space(22)
-              radius: Math.min(4, Style.cornerRadius)
-              color: toggleArea.containsMouse ? Style.hoverFillFor(root.bar.foreground, Commons.Color.accent) : "transparent"
-
-              Text {
-                anchors.centerIn: parent
-                textFormat: Text.PlainText
-                text: modelData.glyph
-                color: root.bar.foreground
-                opacity: parent.on ? 0.9 : 0.3
-                font.family: root.bar.fontFamily
-                font.pixelSize: Style.font.body
-              }
-
-              MouseArea {
-                id: toggleArea
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.toggleView(modelData.name)
-              }
             }
           }
         }
