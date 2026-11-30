@@ -69,7 +69,6 @@ function marker(curve, kind, role) {
 
 const afternoon = Sun.parseLocationInstant("2026-11-10T13:00", offset)
 const afternoonCurve = Sun.daylightCurve(day, afternoon)
-assert.strictEqual(afternoonCurve.phase, "Midday")
 assert.strictEqual(afternoonCurve.markers.length, 3)
 const afternoonRise = marker(afternoonCurve, "sunrise", "prev")
 const afternoonSet = marker(afternoonCurve, "sunset", "next")
@@ -91,7 +90,6 @@ assert.ok(Sun.solarHeight(afternoonCurve, afternoonTrough) < -0.99)
 
 const evening = Sun.parseLocationInstant("2026-11-10T22:00", offset)
 const eveningCurve = Sun.daylightCurve(day, evening)
-assert.strictEqual(eveningCurve.phase, "Evening")
 const eveningSet = marker(eveningCurve, "sunset", "prev")
 const eveningRise = marker(eveningCurve, "sunrise", "next")
 assert.strictEqual(eveningSet.clock, "5:02 PM")
@@ -105,7 +103,6 @@ for (const m of eveningCurve.markers) assert.deepStrictEqual(Object.keys(m).sort
 
 const beforeDawn = Sun.parseLocationInstant("2026-11-10T05:00", offset)
 const dawnCurve = Sun.daylightCurve(day, beforeDawn)
-assert.strictEqual(dawnCurve.phase, "Almost sunrise")
 assert.strictEqual(marker(dawnCurve, "sunset", "prev").clock, "5:03 PM")
 assert.strictEqual(marker(dawnCurve, "sunrise", "next").clock, "6:47 AM")
 assert.strictEqual(marker(dawnCurve, "sunset", "context").clock, "5:02 PM")
@@ -127,7 +124,6 @@ const summerSet = marker(summerCurve, "sunset", "next")
 const summerRise = marker(summerCurve, "sunrise", "prev")
 assert.ok(summerSet.fraction > 0.5)
 assert.ok(Sun.solarHeight(summerCurve, (summerRise.fraction + summerSet.fraction) / 2) > 0.99)
-assert.strictEqual(summerCurve.phase, "Afternoon")
 
 assert.strictEqual(Sun.solarHeight(null, 0.5), 0)
 assert.strictEqual(Sun.daylightCurve(null, afternoon), null)

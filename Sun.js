@@ -145,26 +145,6 @@ function solarHeight(curve, fraction) {
   return prev.kind === "sunrise" ? wave : -wave
 }
 
-// Where `now` sits between the surrounding sunrise and sunset.
-function solarPhase(prev, next, now) {
-  if (!prev || !next || !(next.at > prev.at)) return ""
-  var progress = (now - prev.at) / (next.at - prev.at)
-  var day = prev.kind === "sunrise"
-  if (progress < 0.12) return day ? "Just after sunrise" : "Just after sunset"
-  // Night's "evening" runs a little further than the day's "morning":
-  // solar midnight is the trough, and 10pm is still on the way down to it.
-  if (day) {
-    if (progress < 0.35) return "Morning"
-    if (progress < 0.62) return "Midday"
-    if (progress < 0.85) return "Afternoon"
-    return "Just before sunset"
-  }
-  if (progress < 0.42) return "Evening"
-  if (progress < 0.65) return "Middle of the night"
-  if (progress < 0.85) return "Late night"
-  return "Almost sunrise"
-}
-
 // About 30 hours of a skewed sine: three hours of approach, one solar day,
 // three hours of departure. Before sunrise the slice is yesterday's sunset
 // through today's sunset. From sunrise on it is today's sunrise through
@@ -231,7 +211,6 @@ function daylightCurve(dailyForecastReport, nowMs) {
     windowStart: windowStart,
     windowEnd: windowEnd,
     nowFraction: (now - windowStart) / span,
-    phase: solarPhase(prev, next, now),
     events: events.map(function(event) { return { kind: event.kind, at: event.at } }),
     markers: markers
   }
@@ -262,7 +241,6 @@ if (typeof module !== "undefined") {
     relativeWhen: relativeWhen,
     sunTimeline: sunTimeline,
     solarHeight: solarHeight,
-    solarPhase: solarPhase,
     daylightCurve: daylightCurve,
     forecastUrl: forecastUrl
   }

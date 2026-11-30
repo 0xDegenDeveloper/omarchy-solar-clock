@@ -175,13 +175,4 @@ Column {
       }
     }
   }
-
-  Text {
-    anchors.horizontalCenter: parent.horizontalCenter
-    textFormat: Text.PlainText
-    text: chart.daylight ? chart.daylight.phase : ""
-    color: Qt.darker(chart.ink, 1.35)
-    font.family: chart.fontFamily
-    font.pixelSize: Style.font.caption
-  }
 }
