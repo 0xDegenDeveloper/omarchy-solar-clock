@@ -219,10 +219,10 @@ assert.ok(/T06:[45]\d$/.test(tokyoDay.daily.sunrise[1]), tokyoDay.daily.sunrise[
 assert.ok(/T16:[23]\d$/.test(tokyoDay.daily.sunset[1]), tokyoDay.daily.sunset[1])
 
 // The bar icon's hover text.
-assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, rise - 3 * 3600000 - 5 * 60000), rise - 3 * 3600000 - 5 * 60000), "Sunrise @ 6:47 AM, 3 h 05 m")
-assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, set - 42 * 60000), set - 42 * 60000), "Sunset @ 5:02 PM, 0 h 42 m")
+assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, rise - 3 * 3600000 - 5 * 60000), rise - 3 * 3600000 - 5 * 60000), "Sunrise @ 6:47 AM, 3h 05m")
+assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, set - 42 * 60000), set - 42 * 60000), "Sunset @ 5:02 PM, 0h 42m")
 assert.strictEqual(Sun.tooltip(null, rise), "")
-assert.strictEqual(Sun.tooltip({ kind: "sunset", clock: "4:48 PM", at: 13 * 3600000 + 2 * 60000 }, 0), "Sunset @ 4:48 PM, 13 h 02 m")
-assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, set - 14 * 3600000), set - 14 * 3600000), "Sunrise @ 6:47 AM, 3 h 45 m")
+assert.strictEqual(Sun.tooltip({ kind: "sunset", clock: "4:48 PM", at: 13 * 3600000 + 2 * 60000 }, 0), "Sunset @ 4:48 PM, 13h 02m")
+assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, set - 14 * 3600000), set - 14 * 3600000), "Sunrise @ 6:47 AM, 3h 45m")
 
 console.log("sun tests ok")

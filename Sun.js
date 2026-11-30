@@ -218,14 +218,14 @@ function daylightCurve(dailyForecastReport, nowMs) {
   }
 }
 
-// The bar icon's hover text: "Sunset @ 4:48 PM, 1 h 02 m". Hours as they
+// The bar icon's hover text: "Sunset @ 4:48 PM, 1h 02m". Hours as they
 // are, minutes always two digits.
 function tooltip(event, nowMs) {
   if (!event || !event.clock) return ""
   var minutes = Math.max(0, Math.round((event.at - nowMs) / 60000))
   function two(n) { return (n < 10 ? "0" : "") + n }
   return (event.kind === "sunrise" ? "Sunrise" : "Sunset") + " @ " + event.clock
-    + ", " + Math.floor(minutes / 60) + " h " + two(minutes % 60) + " m"
+    + ", " + Math.floor(minutes / 60) + "h " + two(minutes % 60) + "m"
 }
 
 if (typeof module !== "undefined") {
