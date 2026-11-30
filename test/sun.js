@@ -147,9 +147,9 @@ const Astro = require("../Astro.js")
 const vbNow = Date.parse("2026-11-29T20:00:00Z")
 const vb = Astro.localReport(36.85293, -75.97799, vbNow, -18000)
 assert.strictEqual(vb.utc_offset_seconds, -18000)
-assert.deepStrictEqual(vb.daily.time, ["2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02"])
+assert.deepStrictEqual(vb.daily.time, ["2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"])
 function minutes(iso) { const [h, m] = iso.slice(11).split(":"); return +h * 60 + +m }
-const tables = { sunrise: ["06:54", "06:55", "06:56", "06:57", "06:58", "06:59"], sunset: ["16:49", "16:48", "16:48", "16:47", "16:47", "16:47"] }
+const tables = { sunrise: ["06:52", "06:53", "06:54", "06:55", "06:56", "06:57", "06:58", "06:59", "07:00"], sunset: ["16:50", "16:49", "16:49", "16:48", "16:48", "16:47", "16:47", "16:47", "16:47"] }
 for (const kind of ["sunrise", "sunset"])
   vb.daily[kind].forEach(function(iso, i) {
     assert.ok(Math.abs(minutes(iso) - minutes("xxxxxxxxxxx" + tables[kind][i])) <= 2, kind + " " + iso)
@@ -231,12 +231,23 @@ const back = Sun.daylightCurve(vb, vbEvening, -6 * 3600000)
 assert.strictEqual(back.windowStart, still.windowStart - 6 * 3600000)
 assert.ok(back.nowFraction > still.nowFraction)
 assert.strictEqual(marker(back, "sunset", "prev").when, marker(still, "sunset", "prev").when)
-// Far enough back, yesterday's sunset comes into view and now leaves it.
-const farBack = Sun.daylightCurve(vb, vbEvening, -Sun.SCRUB_LIMIT_MS)
+// A drag reaches a chart width and a bit either way; far back, now has left
+// the view and earlier crossings have come in.
+const reach = (still.windowEnd - still.windowStart) * Sun.SCRUB_REACH
+const farBack = Sun.daylightCurve(vb, vbEvening, -reach)
 assert.ok(farBack.nowFraction > 1)
 assert.ok(farBack.markers.some(function(m) { return m.when.endsWith("ago") && m.kind === "sunset" && m.role === "context" }))
-assert.ok(Math.abs(Sun.solarHeight(farBack, marker(farBack, "sunset", "prev").fraction)) < 1e-6)
-// The drag stops at the limit.
+assert.ok(farBack.markers.length >= 2)
+for (const m of farBack.markers) assert.ok(Math.abs(Sun.solarHeight(farBack, m.fraction)) < 1e-6)
+// The drag stops at the limit, and the wave is still whole out there: every
+// point of the window has a crossing on each side in the report.
 assert.deepStrictEqual(Sun.daylightCurve(vb, vbEvening, -99 * 3600000).windowStart, farBack.windowStart)
+const farAhead = Sun.daylightCurve(vb, vbEvening, reach)
+assert.ok(farAhead.nowFraction < 0)
+for (const curve of [farBack, farAhead])
+  for (const f of [0, 0.25, 0.5, 0.75, 1]) {
+    const t = curve.windowStart + f * (curve.windowEnd - curve.windowStart)
+    assert.ok(curve.events.some(function(e) { return e.at <= t }) && curve.events.some(function(e) { return e.at > t }), "edge at " + f)
+  }
 
 console.log("sun tests ok")

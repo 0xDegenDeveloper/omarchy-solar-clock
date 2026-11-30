@@ -149,8 +149,10 @@ function solarHeight(curve, fraction) {
 // three hours of departure. Before sunrise the slice is yesterday's sunset
 // through today's sunset. From sunrise on it is today's sunrise through
 // tomorrow's sunrise. The slice changes at sunrise.
-// How far the chart can be dragged either way.
-var SCRUB_LIMIT_MS = 18 * 60 * 60 * 1000
+// How far the chart can be dragged either way, in chart widths: a full drag
+// from one edge of the card to the other, and a little more so the end
+// doesn't feel like a wall.
+var SCRUB_REACH = 1.2
 
 // `shiftMs` slides the window along the timeline (negative is earlier) while
 // now stays now: the dot, the prev/next roles and the "ago/in" spans are
@@ -184,12 +186,12 @@ function daylightCurve(dailyForecastReport, nowMs, shiftMs) {
     anchorEnd = tomorrowRise
   }
 
-  var shift = Number(shiftMs) || 0
-  shift = Math.max(-SCRUB_LIMIT_MS, Math.min(SCRUB_LIMIT_MS, shift))
   var windowStart = anchorStart.at - SUN_CHART_PAD_MS
   var windowEnd = anchorEnd.at + SUN_CHART_PAD_MS
   var span = windowEnd - windowStart
   if (!(span > 0) || now < windowStart || now > windowEnd) return null
+  var limit = span * SCRUB_REACH
+  var shift = Math.max(-limit, Math.min(limit, Number(shiftMs) || 0))
   windowStart += shift
   windowEnd += shift
 
@@ -249,7 +251,7 @@ if (typeof module !== "undefined") {
     sunTimeline: sunTimeline,
     solarHeight: solarHeight,
     daylightCurve: daylightCurve,
-    SCRUB_LIMIT_MS: SCRUB_LIMIT_MS,
+    SCRUB_REACH: SCRUB_REACH,
     tooltip: tooltip
   }
 }

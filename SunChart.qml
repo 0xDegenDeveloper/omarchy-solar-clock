@@ -192,7 +192,8 @@ Column {
     }
 
     // Click: flip the labels. Drag: slide the timeline under the pointer, up
-    // to Sun.SCRUB_LIMIT_MS either way; letting go eases back to now.
+    // to a chart width and a bit (Sun.SCRUB_REACH) either way, so a drag can
+    // run edge to edge; letting go eases back to now.
     MouseArea {
       id: scrub
       anchors.fill: parent
@@ -216,8 +217,9 @@ Column {
         var curve = chart.restingDaylight
         if (!curve || width <= 0) return
         // The content follows the pointer: dragging right shows earlier.
-        var msPerPx = (curve.windowEnd - curve.windowStart) / width
-        var limit = Sun.SCRUB_LIMIT_MS
+        var span = curve.windowEnd - curve.windowStart
+        var msPerPx = span / width
+        var limit = span * Sun.SCRUB_REACH
         chart.shiftMs = Math.max(-limit, Math.min(limit, pressShift - dx * msPerPx))
       }
       onReleased: {
