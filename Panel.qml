@@ -105,10 +105,10 @@ Panel {
   function openFromHotkey() { open() }
   // Clicking the chart steps through three views, the same for the wave and
   // the line under it; every open starts on the first.
-  //   sun:  0 rise/set times, time of day   1 ago/in, next solar noon
-  //         2 day and night lengths, how they moved since yesterday
-  //   moon: 0 rise/set times, phase         1 ago/in, % lit
-  //         2 the lunar cycle with its dates, time to the next full/new moon
+  //   sun:  0 rise/set times, the time now   1 ago/in, next solar noon
+  //         2 day and night lengths, the day's change since yesterday
+  //   moon: 0 rise/set times, the time now   1 ago/in, next lunar noon
+  //         2 the lunar cycle with its dates, next full/new moon and % lit
   property int mode: 0
 
   // Which view the popup shows: "sun" or "moon". Kept as "view" on this
@@ -196,24 +196,29 @@ Panel {
   readonly property var noon: Location.hasCoordinates(location) && report
     ? Astro.nextNoon(location.latitude, location.longitude, nowMs, offset)
     : null
+  readonly property string clockNow: Sun.clockFromMs(nowMs, offset)
   readonly property string sunLine: {
     if (!report) return ""
-    if (mode === 1) return Sun.noonLine(noon, offset)
+    if (mode === 1) return Sun.noonLine(noon ? noon.noonMs : null, nowMs, offset, "Solar")
     if (mode === 2) return Sun.changeLine(noon)
-    return Astro.timeOfDay(location.latitude, location.longitude, nowMs, offset)
+    return clockNow
   }
 
-  readonly property var moonPhase: Moon.phase(nowMs)
+  readonly property var lunarNoon: Location.hasCoordinates(location)
+    ? Moon.nextTransit(Math.floor(nowMs / 60000) * 60000, location.latitude, location.longitude)
+    : null
   readonly property string moonLine: {
-    if (mode === 1) return Math.round(moonPhase.illumination * 100) + "% lit"
+    if (mode === 1) return Sun.noonLine(lunarNoon, nowMs, offset, "Lunar")
     if (mode === 2) {
+      var lit = Math.round(Moon.phase(nowMs).illumination * 100) + "%"
       for (var i = 0; i < principalPhases.length; i++) {
         var p = principalPhases[i]
-        if (p.at > nowMs) return (p.kind === "full" ? "Full" : "New") + " moon in " + Moon.until(p.at - nowMs)
+        if (p.at > nowMs)
+          return (p.kind === "full" ? "Full" : "New") + " moon in " + Moon.until(p.at - nowMs) + " \u00b7 " + lit
       }
-      return ""
+      return lit
     }
-    return Moon.phaseName(moonPhase.age)
+    return clockNow
   }
 
   function close() {
@@ -761,21 +766,12 @@ Panel {
             onScrubEnded: root.scrubEnd()
           }
 
-          MoonPhase {
-            visible: viewBlock.moon
-            anchors.left: parent.left
-            anchors.leftMargin: Style.space(16)
-            age: root.moonPhase.age
-            text: root.moonLine
-            bar: root.bar
-          }
-
           Text {
-            visible: !viewBlock.moon && text !== ""
+            visible: text !== ""
             anchors.left: parent.left
             anchors.leftMargin: Style.space(16)
             textFormat: Text.PlainText
-            text: root.sunLine
+            text: viewBlock.moon ? root.moonLine : root.sunLine
             color: Qt.darker(root.bar.foreground, 1.35)
             font.family: root.bar.fontFamily
             font.pixelSize: Style.font.bodySmall

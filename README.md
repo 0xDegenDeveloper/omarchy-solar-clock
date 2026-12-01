@@ -33,11 +33,11 @@ Each click on the wave steps through three views, and the line under it changes 
 
 | Click | Sun wave | Sun line | Moon wave | Moon line |
 |---|---|---|---|---|
-| 1 | rise and set times | time of day | rise and set times | phase name |
-| 2 | how long ago / until | next solar noon | how long ago / until | % lit |
-| 3 | each whole day's and night's length (days measured with lines under the horizon, nights plain above it) | how the day and night lengths moved since yesterday | the lunar cycle: full moons at the peaks, new moons in the troughs, dated | time to the next full or new moon |
+| 1 | rise and set times | the time now | rise and set times | the time now |
+| 2 | how long ago / until | `Solar noon today 11:52 AM` | how long ago / until | `Lunar noon tomorrow 6:13 AM` |
+| 3 | each whole day's and night's length, between measuring lines (days under the horizon, nights over it) | `Day 1m 7s shorter than yesterday` (the night moved the other way by as much) | the lunar cycle: full moons at the peaks, new moons in the troughs, dated | `New moon in 8 days · 53%` lit |
 
-The time of day is Dawn and Dusk for civil twilight (the sun up to 6° below the horizon, the standard edge of both), Morning and Afternoon either side of solar noon with Noon the hour around it, and the dark between dusk and dawn cut in thirds: Night, Late night, Early morning.
+Solar noon is the sun at its highest, midway between sunrise and sunset; lunar noon is the moon crossing the meridian, at its highest for the day.
 
 The moon's path is its real height in the sky, crossing the horizon at moonrise and moonset. It is all computed offline (`Moon.js`, Paul Schlyter's lunar orbit with its main perturbations); against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
 
@@ -58,7 +58,6 @@ It reads the same place as Omarchy's Weather widget, `~/.local/state/omarchy/set
 - `BarWidget.qml`: the bar icon, following Omarchy's bar-widget contract (`open`, `close`, `opened`).
 - `Panel.qml`: location, the Open-Meteo request, timers, and the popup shell.
 - `HorizonChart.qml`: a wave crossing the horizon with its labels, for the sun or the moon.
-- `MoonPhase.qml`: the moon's phase line.
 - `Moon.js`: the moon's position, rises and sets, and phase, offline.
 - `Astro.js`: the sun's position and each day's sunrise and sunset, offline.
 - `Sun.js`: sunrise/sunset instants in the location's zone, the wave's height, the labels.

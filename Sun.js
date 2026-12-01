@@ -260,22 +260,28 @@ function formatDuration(ms) {
   return sec + "s"
 }
 
-// "Solar noon 11:52 AM", or "Solar noon tomorrow 11:53 AM" once today's has
-// passed, from Astro.nextNoon.
-function noonLine(noon, offsetSeconds) {
-  if (!noon) return ""
-  return "Solar noon " + (noon.tomorrow ? "tomorrow " : "") + clockFromMs(noon.noonMs, offsetSeconds)
+// "today" or "tomorrow" (or "yesterday") for an instant, by the calendar in
+// the zone `offsetSeconds` east of UTC; "" further off.
+function dayWord(ms, nowMs, offsetSeconds) {
+  var days = Math.round((Date.parse(locationDay(ms, offsetSeconds)) - Date.parse(locationDay(nowMs, offsetSeconds))) / 86400000)
+  return days === 0 ? "today" : (days === 1 ? "tomorrow" : (days === -1 ? "yesterday" : ""))
+}
+
+// "Solar noon today 11:52 AM", from Astro.nextNoon; "Lunar noon tomorrow
+// 1:12 AM" with `name` "Lunar" and the instant from Moon.nextTransit.
+function noonLine(ms, nowMs, offsetSeconds, name) {
+  if (ms === null || ms === undefined || !isFinite(ms)) return ""
+  var word = dayWord(ms, nowMs, offsetSeconds)
+  return (name || "Solar") + " noon " + (word ? word + " " : "") + clockFromMs(ms, offsetSeconds)
 }
 
 // How the day's length moved from the day before's, from Astro.nextNoon:
-// "Day 1m 7s shorter, night 1m 7s longer than yesterday".
+// "Day 1m 7s shorter than yesterday". The night moved the other way by as
+// much.
 function changeLine(noon) {
   if (!noon || noon.changeMs === null) return ""
-  if (Math.round(noon.changeMs / 1000) === 0) return "Day and night as long as yesterday"
-  var by = formatDuration(noon.changeMs)
-  return noon.changeMs > 0
-    ? "Day " + by + " longer, night " + by + " shorter than yesterday"
-    : "Day " + by + " shorter, night " + by + " longer than yesterday"
+  if (Math.round(noon.changeMs / 1000) === 0) return "Day as long as yesterday"
+  return "Day " + formatDuration(noon.changeMs) + (noon.changeMs > 0 ? " longer" : " shorter") + " than yesterday"
 }
 
 // The whole days and nights inside a curve's window, for the chart's third
@@ -319,6 +325,7 @@ if (typeof module !== "undefined") {
     tooltip: tooltip,
     clockFromMs: clockFromMs,
     formatDuration: formatDuration,
+    dayWord: dayWord,
     noonLine: noonLine,
     changeLine: changeLine,
     sections: sections

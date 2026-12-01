@@ -266,13 +266,11 @@ for (const day of Object.keys(usno)) {
   assert.deepStrictEqual(events.map(function(e) { return e.kind }), usno[day].map(function(e) { return e[0] }), day)
   events.forEach(function(e, i) { assert.ok(minutesApart(localHm(e.at), usno[day][i][1]) <= 3, day + " " + e.kind + " " + localHm(e.at)) })
 }
-// Lit fraction and named phase (USNO: 56% waning gibbous, 25% waning
-// crescent, 0% new, 35% waxing crescent).
-const lit = [["2026-11-30", 56, "Waning gibbous"], ["2026-12-03", 25, "Waning crescent"], ["2026-12-08", 0, "New moon"], ["2026-12-15", 35, "Waxing crescent"]]
-for (const [day, percent, name] of lit) {
+// Lit fraction (USNO: 56%, 25%, 0%, 35%).
+const lit = [["2026-11-30", 56], ["2026-12-03", 25], ["2026-12-08", 0], ["2026-12-15", 35]]
+for (const [day, percent] of lit) {
   const p = Moon.phase(Date.parse(day + "T17:00:00Z"))
   assert.ok(Math.abs(p.illumination * 100 - percent) <= 2, day + " " + p.illumination)
-  assert.strictEqual(Moon.phaseName(p.age), name, day)
 }
 // Principal phases within a quarter hour of USNO's.
 const phases = [[0.5, "2026-11-24T14:53Z"], [0.75, "2026-12-01T06:08Z"], [0, "2026-12-09T00:52Z"], [0.25, "2026-12-17T05:42Z"], [0.5, "2026-12-24T01:28Z"]]
@@ -301,28 +299,19 @@ const noonAhead = Astro.nextNoon(36.85293, -75.97799, morning, -18000)
 assert.strictEqual(noonAhead.tomorrow, false)
 // Late November loses about a minute of daylight a day, to the second.
 assert.ok(noonAhead.changeMs < -50000 && noonAhead.changeMs > -80000, noonAhead.changeMs)
-assert.ok(/^Solar noon 11:5\d AM$/.test(Sun.noonLine(noonAhead, -18000)), Sun.noonLine(noonAhead, -18000))
-assert.ok(/^Day 1m \d+s shorter, night 1m \d+s longer than yesterday$/.test(Sun.changeLine(noonAhead)), Sun.changeLine(noonAhead))
+assert.ok(/^Solar noon today 11:5\d AM$/.test(Sun.noonLine(noonAhead.noonMs, morning, -18000, "Solar")), Sun.noonLine(noonAhead.noonMs, morning, -18000, "Solar"))
+assert.ok(/^Day 1m \d+s shorter than yesterday$/.test(Sun.changeLine(noonAhead)), Sun.changeLine(noonAhead))
 // After noon, it is tomorrow's.
 const noonLater = Astro.nextNoon(36.85293, -75.97799, vbEvening, -18000)
-assert.ok(Sun.noonLine(noonLater, -18000).startsWith("Solar noon tomorrow 11:5"))
+assert.ok(Sun.noonLine(noonLater.noonMs, vbEvening, -18000, "Solar").startsWith("Solar noon tomorrow 11:5"))
 // A Tromsø winter has no sunrise or sunset to go on.
 assert.strictEqual(Astro.nextNoon(69.65, 18.96, Date.parse("2026-12-21T12:00:00Z"), 3600), null)
-assert.strictEqual(Sun.noonLine(null, 0), "")
+assert.strictEqual(Sun.noonLine(null, 0, 0), "")
 assert.strictEqual(Sun.changeLine(null), "")
-assert.strictEqual(Sun.changeLine({ changeMs: 200 }), "Day and night as long as yesterday")
-assert.strictEqual(Sun.changeLine({ changeMs: 64000 }), "Day 1m 4s longer, night 1m 4s shorter than yesterday")
+assert.strictEqual(Sun.changeLine({ changeMs: 200 }), "Day as long as yesterday")
+assert.strictEqual(Sun.changeLine({ changeMs: 64000 }), "Day 1m 4s longer than yesterday")
 
 // The three views' pieces.
-// Time of day around a Virginia Beach day (UTC-5): civil dawn ~6:28, sunrise
-// ~6:56, solar noon ~11:52, sunset ~4:48 PM, civil dusk ~5:16 PM.
-const vbMidnight = Date.parse("2026-11-30T05:00:00Z")
-const words = [[2, "Late night"], [5, "Early morning"], [6.7, "Dawn"], [9, "Morning"], [11.9, "Noon"],
-               [14, "Afternoon"], [17, "Dusk"], [19, "Night"], [23.5, "Late night"]]
-for (const [hour, word] of words)
-  assert.strictEqual(Astro.timeOfDay(36.85293, -75.97799, vbMidnight + hour * 3600000, -18000), word, hour + "h")
-assert.strictEqual(Astro.timeOfDay(69.65, 18.96, Date.parse("2026-12-21T11:00:00Z"), 3600), "Night")
-assert.strictEqual(Astro.timeOfDay(69.65, 18.96, Date.parse("2026-06-21T23:00:00Z"), 7200), "Day")
 // Whole days and nights in the window, with their lengths.
 const secs = Sun.sections(still)
 assert.deepStrictEqual(secs.map(function(x) { return x.day }), [true, false])
@@ -344,9 +333,28 @@ assert.ok(Moon.sampledHeight(cycle, cycle.markers[1].fraction) < -0.99)
 const later = Moon.cycleCurve(cycleNow, Moon.SYNODIC_MS, principal, dated)
 // 01:28 UTC Dec 24 is 8:28 PM Dec 23 in UTC-5.
 assert.deepStrictEqual(later.markers.map(function(m) { return m.text }), ["Dec 23", "Jan 7"])
-assert.strictEqual(Moon.until(8.3 * 86400000), "8d")
+assert.strictEqual(Moon.until(8.3 * 86400000), "8 days")
 assert.strictEqual(Moon.until(1.2 * 86400000), "1d 4h")
 assert.strictEqual(Moon.until(5.3 * 3600000), "5h 18m")
 assert.strictEqual(Moon.until(12 * 60000), "12m")
+
+// Lunar noon: the moon crossing the meridian, at its highest. Checked
+// against the model itself (not yet against an almanac): it lands at the
+// altitude's peak, between the moonrise and moonset around it, near their
+// middle.
+const transit = Moon.nextTransit(Date.parse("2026-11-30T23:00:00Z"), 38.89, -77.03)
+let peakAt = 0, peakAlt = -99
+for (let x = transit - 3 * 3600000; x <= transit + 3 * 3600000; x += 60000) {
+  const alt = Moon.moonAltitude(x, 38.89, -77.03).alt
+  if (alt > peakAlt) { peakAlt = alt; peakAt = x }
+}
+assert.ok(Math.abs(peakAt - transit) <= 10 * 60000, "peak " + new Date(peakAt).toISOString() + " transit " + new Date(transit).toISOString())
+const span = Moon.moonEvents(38.89, -77.03, Date.parse("2026-11-30T23:00:00Z"), Date.parse("2026-12-02T00:00:00Z"))
+const up = span.find(function(e) { return e.kind === "moonrise" }), down = span.find(function(e) { return e.kind === "moonset" && e.at > up.at })
+assert.ok(transit > up.at && transit < down.at)
+assert.ok(Math.abs(transit - (up.at + down.at) / 2) <= 45 * 60000)
+assert.strictEqual(Sun.noonLine(transit, Date.parse("2026-11-30T23:00:00Z"), -18000, "Lunar"), "Lunar noon tomorrow " + Sun.clockFromMs(transit, -18000))
+assert.strictEqual(Moon.nextTransit(0, null, null), null)
+assert.strictEqual(Sun.dayWord(Date.parse("2026-11-30T04:00:00Z"), Date.parse("2026-11-30T23:00:00Z"), -18000), "yesterday")
 
 console.log("sun tests ok")

@@ -21,7 +21,7 @@ Column {
   property var bar: null
   // What the labels say: "clock" (each crossing's time), "when" (how long
   // ago or until) or "sections" (each whole day and night's length, from
-  // `sections`, measured with lines for the days). Markers that carry their
+  // `sections`, between measuring lines). Markers that carry their
   // own `text` (the lunar cycle's dates) show it whatever the mode.
   property string labelMode: "clock"
   // [{ day, a, b, text }] from Sun.sections, for labelMode "sections".
@@ -73,8 +73,8 @@ Column {
       function clampX(x, w) { return Math.max(0, Math.min(x, width - w)) }
 
       if (chart.labelMode === "sections") {
-        // A day's length sits under the horizon, centred on it, between
-        // measuring lines; a night's sits over it, plain.
+        // Each length sits centred on its stretch, between measuring lines:
+        // a day's under the horizon, a night's over it, away from the wave.
         var list = chart.sections || []
         for (var n = 0; n < list.length; n++) {
           var sec = list[n]
@@ -84,7 +84,7 @@ Column {
             text: sec.text, dim: false, above: !sec.day, w: sw, h: h,
             x: clampX(cx - sw / 2, sw),
             y: sec.day ? mid + gapY : mid - gapY - h,
-            measure: sec.day ? { from: sec.a * width, to: sec.b * width } : null
+            measure: { from: sec.a * width, to: sec.b * width }
           })
         }
         return out
@@ -214,8 +214,8 @@ Column {
         ctx.lineCap = "round"
         ctx.stroke()
 
-        // Measuring lines for a day's length: from sunrise to the text and
-        // from the text to sunset, with a tick at each end.
+        // Measuring lines for a length: from its start to the text and from
+        // the text to its end, with a tick at each end.
         var labels = plot.labels
         ctx.strokeStyle = Util.alpha(ink, 0.55)
         ctx.lineWidth = 1

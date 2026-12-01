@@ -95,7 +95,10 @@ function moonAltitude(ms, latitude, longitude) {
   var alt = Math.asin(Math.sin(latitude * DEG) * Math.sin(dec * DEG)
     + Math.cos(latitude * DEG) * Math.cos(dec * DEG) * Math.cos(ha)) / DEG
   var parallax = Math.asin(1 / m.r) / DEG
-  return { alt: alt, horizon: 0.7275 * parallax - 0.5667 }
+  // Hour angle wrapped to -180..180 degrees: 0 when the moon crosses the
+  // meridian, at its highest.
+  var hourAngle = ((lst - ra) % 360 + 540) % 360 - 180
+  return { alt: alt, horizon: 0.7275 * parallax - 0.5667, hourAngle: hourAngle }
 }
 
 // Height above the rise/set horizon, degrees: positive while the moon is up.
@@ -139,24 +142,6 @@ function phase(ms) {
   var age = rev(m.lon - m.sun.lon) / 360
   var elongation = Math.acos(Math.cos((m.lon - m.sun.lon) * DEG) * Math.cos(m.lat * DEG))
   return { age: age, illumination: (1 - Math.cos(elongation)) / 2 }
-}
-
-var PHASE_NAMES = ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous",
-                   "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"]
-
-// The named phase for an age: the four principal phases get about twelve
-// hours either side, as almanacs name them, the in-between phases the rest.
-function phaseName(age) {
-  var a = rev(age * 360) / 360
-  var near = 0.5 / 29.53
-  if (a < near || a > 1 - near) return PHASE_NAMES[0]
-  if (Math.abs(a - 0.25) < near) return PHASE_NAMES[2]
-  if (Math.abs(a - 0.5) < near) return PHASE_NAMES[4]
-  if (Math.abs(a - 0.75) < near) return PHASE_NAMES[6]
-  if (a < 0.25) return PHASE_NAMES[1]
-  if (a < 0.5) return PHASE_NAMES[3]
-  if (a < 0.75) return PHASE_NAMES[5]
-  return PHASE_NAMES[7]
 }
 
 // The next instant after `ms` the moon reaches `target` age (0 new, 0.5
@@ -243,6 +228,33 @@ function sampledHeight(curve, fraction) {
   return curve.samples[i] * (1 - t) + curve.samples[i + 1] * t
 }
 
+// The next lunar noon after `ms`: the moon crossing the meridian, at its
+// highest for the day (as solar noon is for the sun). To within a few
+// seconds; null if none in the next two days.
+function nextTransit(ms, latitude, longitude) {
+  var lat = parseFloat(latitude)
+  var lon = parseFloat(longitude)
+  if (!isFinite(lat) || !isFinite(lon)) return null
+  function ha(t) { return moonAltitude(t, lat, lon).hourAngle }
+  var step = 10 * 60000
+  var t0 = ms
+  var h0 = ha(t0)
+  for (var t1 = ms + step; t1 <= ms + 2 * DAY_MS; t1 += step) {
+    var h1 = ha(t1)
+    if (h0 < 0 && h1 >= 0 && h1 - h0 < 90) {
+      var lo = t0, hi = t1
+      for (var k = 0; k < 14; k++) {
+        var mid = (lo + hi) / 2
+        if (ha(mid) < 0) lo = mid; else hi = mid
+      }
+      return Math.round((lo + hi) / 2)
+    }
+    t0 = t1
+    h0 = h1
+  }
+  return null
+}
+
 // Every new and full moon between two instants, oldest first:
 // [{ kind: "new" | "full", at }].
 function principalPhases(fromMs, toMs) {
@@ -261,13 +273,14 @@ function principalPhases(fromMs, toMs) {
   return out
 }
 
-// "8d" a while off, "1d 5h" within two days, "5h 20m" within a day, "12m".
+// "8 days" a while off, "1d 5h" within two days, "5h 20m" within a day,
+// "12m".
 function until(ms) {
   var minutes = Math.max(0, Math.round(ms / 60000))
   var d = Math.floor(minutes / 1440)
   var h = Math.floor(minutes % 1440 / 60)
   var m = minutes % 60
-  if (minutes >= 2 * 1440) return Math.round(minutes / 1440) + "d"
+  if (minutes >= 2 * 1440) return Math.round(minutes / 1440) + " days"
   if (d > 0) return d + "d " + h + "h"
   if (h > 0) return h + "h " + m + "m"
   return m + "m"
@@ -313,12 +326,12 @@ if (typeof module !== "undefined") {
     moonAltitude: moonAltitude,
     moonEvents: moonEvents,
     phase: phase,
-    phaseName: phaseName,
     nextPhase: nextPhase,
     moonCurve: moonCurve,
     sampledHeight: sampledHeight,
     principalPhases: principalPhases,
     until: until,
+    nextTransit: nextTransit,
     cycleCurve: cycleCurve,
     SYNODIC_MS: SYNODIC_MS
   }
