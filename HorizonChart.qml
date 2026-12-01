@@ -258,33 +258,33 @@ Column {
 
       property real pressX: 0
       property bool dragging: false
-      property bool right: false
+      property bool rightPress: false
 
       onPressed: function(mouse) {
-        right = mouse.button === Qt.RightButton
+        rightPress = mouse.button === Qt.RightButton
         dragging = false
-        if (right) return
+        if (rightPress) return
         pressX = mouse.x
         chart.scrubStarted()
       }
       onPositionChanged: function(mouse) {
-        if (right) return
+        if (rightPress) return
         var dx = mouse.x - pressX
         if (!dragging && Math.abs(dx) < Style.space(4)) return
         dragging = true
         if (width > 0) chart.scrubbed(dx / width)
       }
       onReleased: {
-        if (right) chart.altToggled()
+        if (rightPress) chart.altToggled()
         else if (dragging) chart.scrubEnded()
         else chart.toggled()
         dragging = false
-        right = false
+        rightPress = false
       }
       onCanceled: {
-        if (!right) chart.scrubEnded()
+        if (!rightPress) chart.scrubEnded()
         dragging = false
-        right = false
+        rightPress = false
       }
     }
 
