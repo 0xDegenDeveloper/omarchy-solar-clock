@@ -103,13 +103,21 @@ Panel {
     root.nowMs = Date.now()
   }
   function openFromHotkey() { open() }
-  // Clicking the chart steps through three views, the same for the wave and
-  // the line under it; every open starts on the first.
-  //   sun:  0 rise/set times, the time now   1 ago/in, next solar noon
-  //         2 day and night lengths, the day's change since yesterday
-  //   moon: 0 rise/set times, the time now   1 ago/in, next lunar noon
-  //         2 the lunar cycle with its dates, next full/new moon and % lit
+  // Two views per body, a left click switching between them; a right click
+  // on the first shows its alternate. Every open, and every switch, starts
+  // on the plain first view. (IDEAS/FINISHED/1-refined-view-options.md)
+  //   sun  view 1: rise/set times,  "7:08 PM now · Solar noon tomorrow 11:53 AM"
+  //          alt:  ago/in,          "7:08 PM now · Solar noon in 16h 45m"
+  //        view 2: day and night lengths, "Day 1m 7s shorter than yesterday"
+  //   moon view 1: rise/set times,  "7:08 PM now · Lunar noon tomorrow 6:13 AM"
+  //          alt:  ago/in,          "7:08 PM now · Lunar noon in 11h 5m"
+  //        view 2: the lunar cycle, "53% · 8 days until new moon"
   property int mode: 0
+  property bool alt: false
+  onModeChanged: alt = false
+  function nextView() { mode = (mode + 1) % 2 }
+  // Only the first view has an alternate, for now.
+  function toggleAlt() { if (mode === 0) alt = !alt }
 
   // Which view the popup shows: "sun" or "moon". Kept as "view" on this
   // widget's bar entry in shell.json and switched by the ☀ ☾ icons on the
@@ -196,34 +204,24 @@ Panel {
   readonly property var noon: Location.hasCoordinates(location) && report
     ? Astro.nextNoon(location.latitude, location.longitude, nowMs, offset)
     : null
-  readonly property string clockNow: Sun.clockFromMs(nowMs, offset)
-  readonly property string sunLine: {
-    if (!report) return ""
-    if (mode === 1) return Sun.noonLine(noon ? noon.noonMs : null, nowMs, offset, "Solar")
-    if (mode === 2) return Sun.changeLine(noon)
-    return clockNow
-  }
-
   readonly property var lunarNoon: Location.hasCoordinates(location)
     ? Moon.nextTransit(Math.floor(nowMs / 60000) * 60000, location.latitude, location.longitude)
     : null
-  readonly property string moonLine: {
-    if (mode === 1) return Sun.noonLine(lunarNoon, nowMs, offset, "Lunar")
-    if (mode === 2) {
-      var lit = Math.round(Moon.phase(nowMs).illumination * 100) + "%"
-      for (var i = 0; i < principalPhases.length; i++) {
-        var p = principalPhases[i]
-        if (p.at > nowMs)
-          return (p.kind === "full" ? "Full" : "New") + " moon in " + Moon.until(p.at - nowMs) + " \u00b7 " + lit
-      }
-      return lit
-    }
-    return clockNow
+
+  readonly property string sunLine: {
+    if (!report) return ""
+    if (mode === 1) return Sun.changeLine(noon)
+    return Sun.nowLine("Solar", noon ? noon.noonMs : null, nowMs, offset, alt)
   }
+
+  readonly property string moonLine: mode === 1
+    ? Moon.cycleLine(Moon.phase(nowMs).illumination, principalPhases, nowMs)
+    : Sun.nowLine("Lunar", lunarNoon, nowMs, offset, alt)
 
   function close() {
     cancelEditingLocation()
     mode = 0
+    alt = false
     settle.stop()
     shift = 0
     root.controller.hide()
@@ -750,17 +748,18 @@ Panel {
           readonly property bool moon: root.view === "moon"
           width: parent.width
           spacing: Style.space(6)
-          readonly property var curve: moon ? (root.mode === 2 ? root.cycleCurve : root.moonCurve) : root.sunCurve
+          readonly property var curve: moon ? (root.mode === 1 ? root.cycleCurve : root.moonCurve) : root.sunCurve
           visible: !!root.report && !!curve
 
           HorizonChart {
             width: parent.width
             curve: viewBlock.curve
             heightAt: viewBlock.moon ? Moon.sampledHeight : Sun.solarHeight
-            labelMode: root.mode === 1 ? "when" : (root.mode === 2 && !viewBlock.moon ? "sections" : "clock")
-            sections: !viewBlock.moon && root.mode === 2 ? Sun.sections(root.sunCurve) : []
+            labelMode: root.mode === 1 ? (viewBlock.moon ? "clock" : "sections") : (root.alt ? "when" : "clock")
+            sections: !viewBlock.moon && root.mode === 1 ? Sun.sections(root.sunCurve) : []
             bar: root.bar
-            onToggled: root.mode = (root.mode + 1) % 3
+            onToggled: root.nextView()
+            onAltToggled: root.toggleAlt()
             onScrubStarted: root.scrubStart()
             onScrubbed: function(dx) { root.scrubTo(dx) }
             onScrubEnded: root.scrubEnd()

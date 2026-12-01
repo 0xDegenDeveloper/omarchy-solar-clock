@@ -286,6 +286,17 @@ function until(ms) {
   return m + "m"
 }
 
+// The cycle view's line: "53% · 8 days until new moon", from the lit
+// fraction and the next of Moon.principalPhases after now.
+function cycleLine(illumination, phases, nowMs) {
+  var line = Math.round(illumination * 100) + "%"
+  for (var i = 0; i < phases.length; i++) {
+    if (phases[i].at > nowMs)
+      return line + " \u00b7 " + until(phases[i].at - nowMs) + " until " + phases[i].kind + " moon"
+  }
+  return line
+}
+
 // One lunation as a wave, for the moon's third view: full moon at the peaks,
 // new moon in the troughs, the quarters on the horizon. The window is a
 // synodic month centred on now, slid by `shiftMs`. Markers carry their own
@@ -331,6 +342,7 @@ if (typeof module !== "undefined") {
     sampledHeight: sampledHeight,
     principalPhases: principalPhases,
     until: until,
+    cycleLine: cycleLine,
     nextTransit: nextTransit,
     cycleCurve: cycleCurve,
     SYNODIC_MS: SYNODIC_MS

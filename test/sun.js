@@ -357,4 +357,15 @@ assert.strictEqual(Sun.noonLine(transit, Date.parse("2026-11-30T23:00:00Z"), -18
 assert.strictEqual(Moon.nextTransit(0, null, null), null)
 assert.strictEqual(Sun.dayWord(Date.parse("2026-11-30T04:00:00Z"), Date.parse("2026-11-30T23:00:00Z"), -18000), "yesterday")
 
+// View 1's line, plain and alternate, and the cycle view's line.
+const at7 = Date.parse("2026-12-01T00:08:00Z")                      // 7:08 PM Nov 30, UTC-5
+const noonTomorrow = Date.parse("2026-12-01T16:53:00Z")             // 11:53 AM Dec 1
+assert.strictEqual(Sun.nowLine("Solar", noonTomorrow, at7, -18000, false), "7:08 PM now \u00b7 Solar noon tomorrow 11:53 AM")
+assert.strictEqual(Sun.nowLine("Solar", noonTomorrow, at7, -18000, true), "7:08 PM now \u00b7 Solar noon in 16h 45m")
+assert.strictEqual(Sun.nowLine("Lunar", Date.parse("2026-12-01T11:13:00Z"), at7, -18000, true), "7:08 PM now \u00b7 Lunar noon in 11h 5m")
+assert.strictEqual(Sun.nowLine("Lunar", null, at7, -18000, false), "7:08 PM now")
+assert.strictEqual(Moon.cycleLine(0.531, [{ kind: "full", at: at7 - 86400000 }, { kind: "new", at: at7 + 8.2 * 86400000 }], at7), "53% \u00b7 8 days until new moon")
+assert.strictEqual(Moon.cycleLine(0.98, [{ kind: "full", at: at7 + 5 * 3600000 }], at7), "98% \u00b7 5h 0m until full moon")
+assert.strictEqual(Moon.cycleLine(0.5, [], at7), "50%")
+
 console.log("sun tests ok")

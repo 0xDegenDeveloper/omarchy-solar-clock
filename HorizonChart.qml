@@ -6,8 +6,9 @@ import qs.Commons
 // horizon on the side the wave leaves empty: left of a rise, right of a set.
 //
 // The chart only draws. Panel.qml owns the time window, so every chart in the
-// popup shares one drag: a click here asks for the next view (Panel.qml's
-// `mode`), and a drag asks to slide the timeline, eased back on release.
+// popup shares one drag: a left click here asks for the other view (Panel.qml's
+// `mode`), a right click for its alternate (`alt`), and a drag asks to slide
+// the timeline, eased back on release.
 Column {
   id: chart
 
@@ -27,8 +28,9 @@ Column {
   // [{ day, a, b, text }] from Sun.sections, for labelMode "sections".
   property var sections: []
 
-  // A click (no drag) anywhere on the chart.
+  // A left click (no drag) anywhere on the chart, and a right click.
   signal toggled()
+  signal altToggled()
   // A drag: begun, moved by `dx` chart widths from where it began, let go.
   signal scrubStarted()
   signal scrubbed(real dx)
@@ -246,33 +248,43 @@ Column {
       }
     }
 
+    // Left: click for the other view, drag to slide the timeline. Right:
+    // click for the view's alternate.
     MouseArea {
       anchors.fill: parent
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
       preventStealing: true
       cursorShape: dragging ? Qt.ClosedHandCursor : Qt.PointingHandCursor
 
       property real pressX: 0
       property bool dragging: false
+      property bool right: false
 
       onPressed: function(mouse) {
-        pressX = mouse.x
+        right = mouse.button === Qt.RightButton
         dragging = false
+        if (right) return
+        pressX = mouse.x
         chart.scrubStarted()
       }
       onPositionChanged: function(mouse) {
+        if (right) return
         var dx = mouse.x - pressX
         if (!dragging && Math.abs(dx) < Style.space(4)) return
         dragging = true
         if (width > 0) chart.scrubbed(dx / width)
       }
       onReleased: {
-        if (dragging) chart.scrubEnded()
+        if (right) chart.altToggled()
+        else if (dragging) chart.scrubEnded()
         else chart.toggled()
         dragging = false
+        right = false
       }
       onCanceled: {
+        if (!right) chart.scrubEnded()
         dragging = false
-        chart.scrubEnded()
+        right = false
       }
     }
 

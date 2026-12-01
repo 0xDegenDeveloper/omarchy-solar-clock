@@ -275,6 +275,16 @@ function noonLine(ms, nowMs, offsetSeconds, name) {
   return (name || "Solar") + " noon " + (word ? word + " " : "") + clockFromMs(ms, offsetSeconds)
 }
 
+// View 1's line: "7:08 PM now · Solar noon tomorrow 11:53 AM", or with
+// `alt` "7:08 PM now · Solar noon in 16h 45m". `name` is "Solar" or "Lunar";
+// `at` the noon's instant, or null for just the time now.
+function nowLine(name, at, nowMs, offsetSeconds, alt) {
+  var line = clockFromMs(nowMs, offsetSeconds) + " now"
+  if (at === null || at === undefined || !isFinite(at)) return line
+  var noonText = alt ? name + " noon " + relativeWhen(at - nowMs, true) : noonLine(at, nowMs, offsetSeconds, name)
+  return line + " \u00b7 " + noonText
+}
+
 // How the day's length moved from the day before's, from Astro.nextNoon:
 // "Day 1m 7s shorter than yesterday". The night moved the other way by as
 // much.
@@ -327,6 +337,7 @@ if (typeof module !== "undefined") {
     formatDuration: formatDuration,
     dayWord: dayWord,
     noonLine: noonLine,
+    nowLine: nowLine,
     changeLine: changeLine,
     sections: sections
   }

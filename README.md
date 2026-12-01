@@ -13,7 +13,7 @@ A standalone Omarchy bar widget for sunrise and sunset. It sits beside the stock
 
 The bar icon is the sunrise or sunset glyph for whichever comes next; hover for the time and how soon. Click opens the popup, middle-click refetches.
 
-The popup draws a sine crossing a dotted horizon at each sunrise and sunset: above the line is day, below it is night, and a dot marks now. Each crossing's clock time sits just above the horizon on the side the wave leaves empty: left of a sunrise, right of a sunset. Drag the wave left or right to look back or ahead, as far as a full drag from one edge of the card to the other and a little more (`SCRUB_REACH` in `Sun.js`, 1.2 chart widths, about 40 hours); let go and it eases back to now. Clicking the wave steps through three views (below). A label that won't fit in its corner near the card's edge drops to the other empty corner, below the horizon. Hovering the bar icon says what's next, e.g. `Sunset @ 4:48 PM, 1h 02m`. The popup is as wide as Omarchy's Weather popup.
+The popup draws a sine crossing a dotted horizon at each sunrise and sunset: above the line is day, below it is night, and a dot marks now. Each crossing's clock time sits just above the horizon on the side the wave leaves empty: left of a sunrise, right of a sunset. Drag the wave left or right to look back or ahead, as far as a full drag from one edge of the card to the other and a little more (`SCRUB_REACH` in `Sun.js`, 1.2 chart widths, about 40 hours); let go and it eases back to now. Clicking the wave switches views (below). A label that won't fit in its corner near the card's edge drops to the other empty corner, below the horizon. Hovering the bar icon says what's next, e.g. `Sunset @ 4:48 PM, 1h 02m`. The popup is as wide as Omarchy's Weather popup.
 
 From sunrise onward the view is this morning through tomorrow morning. Before sunrise it is yesterday's sunset through today's sunset. In the popup, Tab or ←/→ steps to the neighbouring bar popup.
 
@@ -29,13 +29,13 @@ The popup shows one at a time; the ☀ and ☾ icons on the right of the place l
 omarchy bar set io.github.0xdegendeveloper.solar-clock view moon
 ```
 
-Each click on the wave steps through three views, and the line under it changes with them; every open starts on the first.
+Each body has two views. A left click on the wave switches between them; a right click on the first view shows its alternate. Every open, and every switch, starts on the plain first view.
 
-| Click | Sun wave | Sun line | Moon wave | Moon line |
+| | Sun wave | Sun line | Moon wave | Moon line |
 |---|---|---|---|---|
-| 1 | rise and set times | the time now | rise and set times | the time now |
-| 2 | how long ago / until | `Solar noon today 11:52 AM` | how long ago / until | `Lunar noon tomorrow 6:13 AM` |
-| 3 | each whole day's and night's length, between measuring lines (days under the horizon, nights over it) | `Day 1m 7s shorter than yesterday` (the night moved the other way by as much) | the lunar cycle: full moons at the peaks, new moons in the troughs, dated | `New moon in 8 days · 53%` lit |
+| View 1 | rise and set times | `7:08 PM now · Solar noon tomorrow 11:53 AM` | rise and set times | `7:08 PM now · Lunar noon tomorrow 6:13 AM` |
+| View 1, right click | how long ago / until | `7:08 PM now · Solar noon in 16h 45m` | how long ago / until | `7:08 PM now · Lunar noon in 11h 5m` |
+| View 2 | each whole day's and night's length, between measuring lines (days under the horizon, nights over it) | `Day 1m 7s shorter than yesterday` (the night moved the other way by as much) | the lunar cycle: full moons at the peaks, new moons in the troughs, dated | `53% · 8 days until new moon` |
 
 Solar noon is the sun at its highest, midway between sunrise and sunset; lunar noon is the moon crossing the meridian, at its highest for the day.
 
