@@ -27,14 +27,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       # One debug key for every build, so a new APK installs over the last
-      # one. Without the secret, Gradle makes a throwaway key.
+      # one. app/build.gradle.kts signs with the file named here; without
+      # the secret, Gradle makes a throwaway key.
       - name: Debug signing key
         env:
           KEYSTORE: ${{ secrets.ANDROID_DEBUG_KEYSTORE }}
         run: |
           if [ -n "$KEYSTORE" ]; then
-            mkdir -p ~/.android
-            echo "$KEYSTORE" | base64 -d > ~/.android/debug.keystore
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/debug.keystore"
+            echo "SOLAR_CLOCK_DEBUG_KEYSTORE=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+          else
+            echo "::warning::No ANDROID_DEBUG_KEYSTORE secret: this APK won't install over earlier ones."
           fi
 
       - name: Engine tests (Rhino against Node's answers)
@@ -42,6 +45,12 @@ jobs:
 
       - name: Build the APK
         run: ./gradlew --no-daemon :app:assembleDebug
+
+      # Which key signed it, so a wrong key shows in the log.
+      - name: Signing certificate
+        run: |
+          signer=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$signer" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -i sha-256
 
       - uses: actions/upload-artifact@v4
         with:
