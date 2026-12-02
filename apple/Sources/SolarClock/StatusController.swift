@@ -14,6 +14,9 @@ final class StatusController: NSObject, NSPopoverDelegate {
         model = ClockModel()
         super.init()
 
+        // macOS remembers a dragged menu bar position only for a named item.
+        item.autosaveName = "SolarClock"
+
         let host = NSHostingController(rootView: PopoverView(model: model))
         host.sizingOptions = [.preferredContentSize]
         host.view.wantsLayer = true
@@ -63,32 +66,6 @@ final class StatusController: NSObject, NSPopoverDelegate {
 
     @objc private func quit() { NSApp.terminate(nil) }
 
-    func popoverDidShow(_ notification: Notification) {
-        // The popover's own plate is the opaque one. Clear glass lets more of
-        // the desktop through than the standard menu-bar material.
-        guard let content = popover.contentViewController?.view else { return }
-        content.window?.isOpaque = false
-        content.window?.backgroundColor = .clear
-        if let root = content.window?.contentView {
-            clearGlass(root)
-        }
-    }
-
-    private func clearGlass(_ view: NSView) {
-        if let effect = view as? NSVisualEffectView {
-            effect.material = .underWindowBackground
-            effect.blendingMode = .behindWindow
-            effect.isEmphasized = false
-            effect.state = .active
-        }
-        if #available(macOS 26.0, *), let glass = view as? NSGlassEffectView {
-            glass.style = .clear
-        }
-        for child in view.subviews {
-            clearGlass(child)
-        }
-    }
-
     func popoverDidClose(_ notification: Notification) {
         model.closeTransient()
     }
@@ -98,11 +75,13 @@ final class StatusController: NSObject, NSPopoverDelegate {
         button.toolTip = model.tooltip.isEmpty ? "Solar Clock" : model.tooltip
         guard symbolShown != model.symbolName else { return }
         symbolShown = model.symbolName
+        // Monochrome keeps every symbol layer one weight. A hierarchical
+        // symbol would draw its secondary layer as a pale ring around the sun.
         let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
-        let image = NSImage(systemSymbolName: model.symbolName, accessibilityDescription: "Solar Clock")?
-            .withSymbolConfiguration(config)
+            .applying(.preferringMonochrome())
+        button.symbolConfiguration = config
+        let image = NSImage(systemSymbolName: model.symbolName, accessibilityDescription: "Solar Clock")
         image?.isTemplate = true
-        image?.size = NSSize(width: 18, height: 18)
         button.image = image
         button.imagePosition = image == nil ? .noImage : .imageOnly
         if image == nil { button.title = "☀" }

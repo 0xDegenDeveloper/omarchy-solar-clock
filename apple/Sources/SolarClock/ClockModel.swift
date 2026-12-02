@@ -303,7 +303,9 @@ final class ClockModel: ObservableObject {
             symbolName = "sun.max"
             tooltip = ""
         } else {
-            symbolName = event.string("kind") == "sunrise" ? "sunrise.fill" : "sunset.fill"
+            // sunrise.fill / sunset.fill draw a lighter horizon and ray layer around
+            // the sun. In the menu bar that layer reads as a frosted ring.
+            symbolName = "sun.max"
             tooltip = engine.string("tooltip", [event, now])
         }
 

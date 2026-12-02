@@ -80,14 +80,20 @@ Temporary code to delete when Omarchy fixes the underlying bug.
 node engine/test/sun.js
 ```
 
-## Mac menu bar
+## Mac
 
 The menu bar app draws the same chart from `engine/` through JavaScriptCore. Click the icon for the panel. Click the wave to switch views, right-click the first view for the ago/until line, and drag or scroll to scrub; it eases back to now. Right-click the icon to refresh location or quit.
 
+macOS 14 or later. The Swift command line tools are enough; Xcode is not required. If `swift` is missing, run `xcode-select --install`.
+
 ```bash
+git clone https://github.com/0xDegenDeveloper/omarchy-solar-clock
+cd omarchy-solar-clock
 ./apple/run.sh
 ```
 
-A picked city is kept in `~/Library/Application Support/Solar Clock/`. While the place is automatic, the app uses this Mac's location and time zone. Xcode is not required.
+That builds a release app, installs it at `/Applications/Solar Clock.app`, and opens it. Quit from the icon's menu. Open Solar Clock from Applications or Spotlight to start it again. It does not add itself to Login Items.
 
 On macOS 26 and later the icon stays hidden until you allow it: System Settings → Menu Bar → Allow in the Menu Bar → Solar Clock.
+
+A picked city is kept in `~/Library/Application Support/Solar Clock/`. While the place is automatic, the app uses this Mac's location and time zone.
