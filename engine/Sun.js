@@ -149,10 +149,11 @@ function solarHeight(curve, fraction) {
 // three hours of departure. Before sunrise the slice is yesterday's sunset
 // through today's sunset. From sunrise on it is today's sunrise through
 // tomorrow's sunrise. The slice changes at sunrise.
-// How far the chart can be dragged either way, in chart widths: a full drag
-// from one edge of the card to the other, and a little more so the end
-// doesn't feel like a wall.
-var SCRUB_REACH = 1.2
+// How far one drag or scroll can slide the chart, in chart widths. Letting go
+// eases back to now. Four widths is a few days on the sun and moon, and about
+// four months on the lunar cycle: far enough that a long swipe does not hit a
+// wall, and still inside the days the report computes.
+var SCRUB_REACH = 4
 
 // `shiftMs` slides the window along the timeline (negative is earlier) while
 // now stays now: the dot, the prev/next roles and the "ago/in" spans are

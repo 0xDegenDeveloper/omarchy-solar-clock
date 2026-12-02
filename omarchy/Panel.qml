@@ -4,11 +4,11 @@ import Quickshell.Io
 import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
-import "Sun.js" as Sun
-import "Astro.js" as Astro
+import "../engine/Sun.js" as Sun
+import "../engine/Astro.js" as Astro
 import "Location.js" as Location
-import "Places.js" as Places
-import "Moon.js" as Moon
+import "../engine/Places.js" as Places
+import "../engine/Moon.js" as Moon
 
 // The Sun popup: today's sunrise and sunset as a wave crossing the horizon.
 // Sunrise and sunset are computed on this machine (Astro.js), so the widget
@@ -174,10 +174,10 @@ Panel {
   readonly property int offset: report ? report.utc_offset_seconds : 0
 
   // The moon's rises and sets share the sun chart's window. They are found
-  // once an hour over four days either side; the wave follows drags.
+  // once an hour over the scrub's reach; the wave follows drags.
   readonly property double hourMs: Math.floor(nowMs / 3600000) * 3600000
   readonly property var moonEvents: Location.hasCoordinates(location)
-    ? Moon.moonEvents(location.latitude, location.longitude, hourMs - 4 * 86400000, hourMs + 4 * 86400000)
+    ? Moon.moonEvents(location.latitude, location.longitude, hourMs - Moon.EVENT_PAD_MS, hourMs + Moon.EVENT_PAD_MS)
     : []
   readonly property var moonCurve: {
     if (!sunCurve || !report) return null
@@ -189,9 +189,9 @@ Panel {
                           function(ms) { return Sun.relativeWhen(ms - now, ms > now) })
   }
 
-  // The lunar cycle: new and full moons over two months either side, found
-  // once an hour; the wave follows drags a month at a time.
-  readonly property var principalPhases: Moon.principalPhases(hourMs - 60 * 86400000, hourMs + 60 * 86400000)
+  // The lunar cycle: new and full moons over the scrub's reach, found once
+  // an hour; the wave follows drags.
+  readonly property var principalPhases: Moon.principalPhases(hourMs - Moon.PHASE_PAD_MS, hourMs + Moon.PHASE_PAD_MS)
   readonly property var cycleCurve: {
     var zone = offset
     var months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -374,7 +374,7 @@ Panel {
   }
 
   property FileView citiesFile: FileView {
-    path: String(Qt.resolvedUrl("cities.json")).replace(/^file:\/\//, "")
+    path: String(Qt.resolvedUrl("../engine/cities.json")).replace(/^file:\/\//, "")
     printErrors: false
     onLoaded: root.cities = Places.parseCities(text())
   }

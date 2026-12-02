@@ -303,6 +303,10 @@ function cycleLine(illumination, phases, nowMs) {
 // text, the date (`date(ms)`, e.g. "Nov 24"), and sit under a peak or over a
 // trough.
 var SYNODIC_MS = 29.530588853 * 86400000
+// How far either side of the hour to keep rises and sets, and new and full
+// moons. Matches a scrub of Sun.SCRUB_REACH chart widths.
+var EVENT_PAD_MS = 8 * 86400000
+var PHASE_PAD_MS = 150 * 86400000
 
 function cycleCurve(nowMs, shiftMs, phases, date) {
   var start = nowMs - SYNODIC_MS / 2 + (Number(shiftMs) || 0)
@@ -345,6 +349,8 @@ if (typeof module !== "undefined") {
     cycleLine: cycleLine,
     nextTransit: nextTransit,
     cycleCurve: cycleCurve,
-    SYNODIC_MS: SYNODIC_MS
+    SYNODIC_MS: SYNODIC_MS,
+    EVENT_PAD_MS: EVENT_PAD_MS,
+    PHASE_PAD_MS: PHASE_PAD_MS
   }
 }

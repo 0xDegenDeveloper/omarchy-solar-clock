@@ -147,11 +147,13 @@ const Astro = require("../Astro.js")
 const vbNow = Date.parse("2026-11-29T20:00:00Z")
 const vb = Astro.localReport(36.85293, -75.97799, vbNow, -18000)
 assert.strictEqual(vb.utc_offset_seconds, -18000)
-assert.deepStrictEqual(vb.daily.time, ["2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"])
+assert.strictEqual(vb.daily.time[0], "2026-11-22")
+assert.strictEqual(vb.daily.time[vb.daily.time.length - 1], "2026-12-06")
+assert.deepStrictEqual(vb.daily.time.slice(3, 12), ["2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28", "2026-11-29", "2026-11-30", "2026-12-01", "2026-12-02", "2026-12-03"])
 function minutes(iso) { const [h, m] = iso.slice(11).split(":"); return +h * 60 + +m }
 const tables = { sunrise: ["06:52", "06:53", "06:54", "06:55", "06:56", "06:57", "06:58", "06:59", "07:00"], sunset: ["16:50", "16:49", "16:49", "16:48", "16:48", "16:47", "16:47", "16:47", "16:47"] }
 for (const kind of ["sunrise", "sunset"])
-  vb.daily[kind].forEach(function(iso, i) {
+  vb.daily[kind].slice(3, 12).forEach(function(iso, i) {
     assert.ok(Math.abs(minutes(iso) - minutes("xxxxxxxxxxx" + tables[kind][i])) <= 2, kind + " " + iso)
   })
 // The local report drives the wave exactly as the forecast did.
@@ -169,7 +171,7 @@ assert.strictEqual(Sun.daylightCurve(tromsoWinter, Date.parse("2026-12-21T12:00:
 assert.strictEqual(Astro.localReport(null, null, vbNow), null)
 assert.strictEqual(Astro.localReport(95, 0, vbNow), null)
 
-const Location = require("../Location.js")
+const Location = require("../../omarchy/Location.js")
 const stored = Location.parseLocationFile('{"name":" Virginia Beach ","latitude":"36.85","longitude":-75.98}')
 assert.deepStrictEqual(stored, { name: "Virginia Beach", latitude: 36.85, longitude: -75.98 })
 assert.deepStrictEqual(Location.parseLocationFile("not json"), { name: "", latitude: null, longitude: null })
@@ -215,8 +217,9 @@ assert.strictEqual(Places.parseOffset("-0330"), -12600)
 assert.strictEqual(Places.parseOffset("junk"), null)
 // A picked place's day, in its own clock time: Tokyo on the 2026 winter solstice.
 const tokyoDay = Astro.localReport(tokyo.latitude, tokyo.longitude, Date.parse("2026-12-21T03:00:00Z"), 32400)
-assert.ok(/T06:[45]\d$/.test(tokyoDay.daily.sunrise[1]), tokyoDay.daily.sunrise[1])
-assert.ok(/T16:[23]\d$/.test(tokyoDay.daily.sunset[1]), tokyoDay.daily.sunset[1])
+const solstice = tokyoDay.daily.time.indexOf("2026-12-21")
+assert.ok(/T06:[45]\d$/.test(tokyoDay.daily.sunrise[solstice]), tokyoDay.daily.sunrise[solstice])
+assert.ok(/T16:[23]\d$/.test(tokyoDay.daily.sunset[solstice]), tokyoDay.daily.sunset[solstice])
 
 // The bar icon's hover text.
 assert.strictEqual(Sun.tooltip(Sun.upcomingSunEvent(report, rise - 3 * 3600000 - 5 * 60000), rise - 3 * 3600000 - 5 * 60000), "Sunrise @ 6:47 AM, 3h 05m")
@@ -233,7 +236,8 @@ assert.ok(back.nowFraction > still.nowFraction)
 assert.strictEqual(marker(back, "sunset", "prev").when, marker(still, "sunset", "prev").when)
 // A drag reaches a chart width and a bit either way; far back, now has left
 // the view and earlier crossings have come in.
-const reach = (still.windowEnd - still.windowStart) * Sun.SCRUB_REACH
+const chartSpan = still.windowEnd - still.windowStart
+const reach = chartSpan * Sun.SCRUB_REACH
 const farBack = Sun.daylightCurve(vb, vbEvening, -reach)
 assert.ok(farBack.nowFraction > 1)
 assert.ok(farBack.markers.some(function(m) { return m.when.endsWith("ago") && m.kind === "sunset" && m.role === "context" }))
@@ -241,7 +245,7 @@ assert.ok(farBack.markers.length >= 2)
 for (const m of farBack.markers) assert.ok(Math.abs(Sun.solarHeight(farBack, m.fraction)) < 1e-6)
 // The drag stops at the limit, and the wave is still whole out there: every
 // point of the window has a crossing on each side in the report.
-assert.deepStrictEqual(Sun.daylightCurve(vb, vbEvening, -99 * 3600000).windowStart, farBack.windowStart)
+assert.deepStrictEqual(Sun.daylightCurve(vb, vbEvening, -(reach + chartSpan)).windowStart, farBack.windowStart)
 const farAhead = Sun.daylightCurve(vb, vbEvening, reach)
 assert.ok(farAhead.nowFraction < 0)
 for (const curve of [farBack, farAhead])

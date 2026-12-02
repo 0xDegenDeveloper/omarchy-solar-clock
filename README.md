@@ -2,7 +2,9 @@
 
 `io.github.0xdegendeveloper.solar-clock`
 
-Install with:
+One repo, two shells, one engine. `engine/` is the astronomy (sun, moon, places). `omarchy/` is the bar widget. `apple/` is the Mac menu bar app. `manifest.json` stays at the root, so Omarchy still installs this repo as a plugin.
+
+## Omarchy
 
 ```bash
 omarchy plugin add https://github.com/0xDegenDeveloper/omarchy-solar-clock
@@ -13,13 +15,13 @@ A standalone Omarchy bar widget for sunrise and sunset. It sits beside the stock
 
 The bar icon is the sunrise or sunset glyph for whichever comes next; hover for the time and how soon. Click opens the popup, middle-click refetches.
 
-The popup draws a sine crossing a dotted horizon at each sunrise and sunset: above the line is day, below it is night, and a dot marks now. Each crossing's clock time sits just above the horizon on the side the wave leaves empty: left of a sunrise, right of a sunset. Drag the wave left or right to look back or ahead, as far as a full drag from one edge of the card to the other and a little more (`SCRUB_REACH` in `Sun.js`, 1.2 chart widths, about 40 hours); let go and it eases back to now. Clicking the wave switches views (below). A label that won't fit in its corner near the card's edge drops to the other empty corner, below the horizon. Hovering the bar icon says what's next, e.g. `Sunset @ 4:48 PM, 1h 02m`. The popup is as wide as Omarchy's Weather popup.
+The popup draws a sine crossing a dotted horizon at each sunrise and sunset: above the line is day, below it is night, and a dot marks now. Each crossing's clock time sits just above the horizon on the side the wave leaves empty: left of a sunrise, right of a sunset. Drag the wave left or right to look back or ahead, as far as four widths of the card (`SCRUB_REACH` in `engine/Sun.js`, about five days on the sun and moon, about four months on the lunar cycle); let go and it eases back to now. Clicking the wave switches views (below). A label that won't fit in its corner near the card's edge drops to the other empty corner, below the horizon. Hovering the bar icon says what's next, e.g. `Sunset @ 4:48 PM, 1h 02m`. The popup is as wide as Omarchy's Weather popup.
 
 From sunrise onward the view is this morning through tomorrow morning. Before sunrise it is yesterday's sunset through today's sunset. In the popup, Tab or ←/→ steps to the neighbouring bar popup.
 
 ## Offline
 
-Sunrise and sunset are computed on this machine (`Astro.js`, the solar maths from Omarchy's Elsewhen widget), to within a minute of published tables. Clock times follow the place's own time zone when it was picked here, else this machine's. Nothing is fetched to draw the wave.
+Sunrise and sunset are computed on this machine (`engine/Astro.js`, the solar maths from Omarchy's Elsewhen widget), to within a minute of published tables. Clock times follow the place's own time zone when it was picked here, else this machine's. Nothing is fetched to draw the wave.
 
 ## The sun and the moon
 
@@ -39,7 +41,7 @@ Each body has two views. A left click on the wave switches between them; a right
 
 Solar noon is the sun at its highest, midway between sunrise and sunset; lunar noon is the moon crossing the meridian, at its highest for the day.
 
-The moon's path is its real height in the sky, crossing the horizon at moonrise and moonset. It is all computed offline (`Moon.js`, Paul Schlyter's lunar orbit with its main perturbations); against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
+The moon's path is its real height in the sky, crossing the horizon at moonrise and moonset. It is all computed offline (`engine/Moon.js`, Paul Schlyter's lunar orbit with its main perturbations); against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
 
 Dragging works on every view: the rise-and-set waves slide by hours, the lunar cycle by weeks.
 
@@ -55,14 +57,14 @@ It reads the same place as Omarchy's Weather widget, `~/.local/state/omarchy/set
 
 ## Files
 
-- `BarWidget.qml`: the bar icon, following Omarchy's bar-widget contract (`open`, `close`, `opened`).
-- `Panel.qml`: location, the Open-Meteo request, timers, and the popup shell.
-- `HorizonChart.qml`: a wave crossing the horizon with its labels, for the sun or the moon.
-- `Moon.js`: the moon's position, rises and sets, and phase, offline.
-- `Astro.js`: the sun's position and each day's sunrise and sunset, offline.
-- `Sun.js`: sunrise/sunset instants in the location's zone, the wave's height, the labels.
-- `Location.js`: reading `weather.json`, adapted from `omarchy.weather` (MIT, see `LICENSE`).
-- `Places.js`, `cities.json`: city search, offline and online, and zone offsets (`cities.json` is `omarchy.elsewhen`'s, MIT).
+- `omarchy/BarWidget.qml`: the bar icon, following Omarchy's bar-widget contract (`open`, `close`, `opened`).
+- `omarchy/Panel.qml`: location, the Open-Meteo request, timers, and the popup shell.
+- `omarchy/HorizonChart.qml`: a wave crossing the horizon with its labels, for the sun or the moon.
+- `engine/Moon.js`: the moon's position, rises and sets, and phase, offline.
+- `engine/Astro.js`: the sun's position and each day's sunrise and sunset, offline.
+- `engine/Sun.js`: sunrise/sunset instants in the location's zone, the wave's height, the labels.
+- `omarchy/Location.js`: reading `weather.json`, adapted from `omarchy.weather` (MIT, see `LICENSE`).
+- `engine/Places.js`, `engine/cities.json`: city search, offline and online, and zone offsets (`cities.json` is `omarchy.elsewhen`'s, MIT).
 
 ## Workarounds
 
@@ -75,5 +77,17 @@ Temporary code to delete when Omarchy fixes the underlying bug.
 `refreshMinutes` on the widget's `shell.json` entry: how often to re-check where you are while no place is set. Default 60, minimum 10.
 
 ```bash
-node test/sun.js
+node engine/test/sun.js
 ```
+
+## Mac menu bar
+
+The menu bar app draws the same chart from `engine/` through JavaScriptCore. Click the icon for the panel. Click the wave to switch views, right-click the first view for the ago/until line, and drag or scroll to scrub; it eases back to now. Right-click the icon to refresh location or quit.
+
+```bash
+./apple/run.sh
+```
+
+A picked city is kept in `~/Library/Application Support/Solar Clock/`. While the place is automatic, the app uses this Mac's location and time zone. Xcode is not required.
+
+On macOS 26 and later the icon stays hidden until you allow it: System Settings → Menu Bar → Allow in the Menu Bar → Solar Clock.

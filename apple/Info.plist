@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleExecutable</key>
+  <string>SolarClock</string>
+  <key>CFBundleIdentifier</key>
+  <string>io.github.0xdegendeveloper.solar-clock.mac</string>
+  <key>CFBundleName</key>
+  <string>Solar Clock</string>
+  <key>CFBundleDisplayName</key>
+  <string>Solar Clock</string>
+  <key>CFBundlePackageType</key>
+  <string>APPL</string>
+  <key>CFBundleShortVersionString</key>
+  <string>2.0.0</string>
+  <key>CFBundleVersion</key>
+  <string>2.0.0</string>
+  <key>LSMinimumSystemVersion</key>
+  <string>14.0</string>
+  <key>NSLocationUsageDescription</key>
+  <string>Solar Clock uses your location to compute sunrise and sunset while the place is automatic.</string>
+  <key>NSLocationWhenInUseUsageDescription</key>
+  <string>Solar Clock uses your location to compute sunrise and sunset while the place is automatic.</string>
+  <key>NSHighResolutionCapable</key>
+  <true/>
+</dict>
+</plist>
