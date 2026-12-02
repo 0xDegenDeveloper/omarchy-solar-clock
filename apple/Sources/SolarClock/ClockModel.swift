@@ -2,6 +2,8 @@ import Combine
 import CoreLocation
 import Foundation
 import JavaScriptCore
+import SolarClockKit
+import WidgetKit
 
 struct Place: Identifiable, Equatable {
     var name: String
@@ -107,6 +109,7 @@ final class ClockModel: ObservableObject {
             guard let self, self.source == "auto" else { return }
             self.locator.request()
         }
+        publishShared()
     }
 
     func refreshLocation() {
@@ -119,6 +122,7 @@ final class ClockModel: ObservableObject {
     func pickView(_ name: String) {
         viewName = name == viewName ? (viewName == "sun" ? "moon" : "sun") : name
         UserDefaults.standard.set(viewName, forKey: "solar-clock.view")
+        publishShared()
         recompute()
     }
 
@@ -468,6 +472,18 @@ final class ClockModel: ObservableObject {
         if let longitude { json["longitude"] = longitude }
         guard let data = try? JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted]) else { return }
         try? data.write(to: placeURL)
+        publishShared()
+    }
+
+    private func publishShared() {
+        SharedPlace.save(SharedPlace.Record(
+            name: name,
+            latitude: latitude,
+            longitude: longitude,
+            zone: zoneID,
+            view: viewName
+        ))
+        WidgetCenter.shared.reloadAllTimelines()
     }
 }
 

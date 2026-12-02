@@ -1,12 +1,12 @@
 import Foundation
 import JavaScriptCore
 
-enum EngineError: Error, CustomStringConvertible {
+public enum EngineError: Error, CustomStringConvertible {
     case missingEngine
     case script(String, String)
     case missing(String)
 
-    var description: String {
+    public var description: String {
         switch self {
         case .missingEngine:
             return "Could not find engine/ next to this app."
@@ -19,31 +19,33 @@ enum EngineError: Error, CustomStringConvertible {
 }
 
 /// The shared astronomy scripts, evaluated once in JavaScriptCore.
-final class Engine {
-    let context: JSContext
-    let cities: JSValue
-    let scrubReach: Double
-    let synodicMs: Double
-    let eventPadMs: Double
-    let phasePadMs: Double
+public final class Engine {
+    public let context: JSContext
+    public let cities: JSValue
+    public let scrubReach: Double
+    public let synodicMs: Double
+    public let eventPadMs: Double
+    public let phasePadMs: Double
 
-    static func load() throws -> Engine {
+    public static func load() throws -> Engine {
         guard let root = findRoot() else { throw EngineError.missingEngine }
         return try Engine(root: root)
     }
 
-    /// A checkout of this repo, or the copy bundled in the app.
+    /// The copy bundled with this process, then a checkout.
+    /// The bundle has to win. The widget is sandboxed, and the source path
+    /// baked in at compile time points at the repo, which it is not allowed to read.
     private static func findRoot() -> URL? {
+        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("engine/Sun.js"),
+           FileManager.default.fileExists(atPath: bundled.path) {
+            return bundled.deletingLastPathComponent()
+        }
         let executable = URL(fileURLWithPath: CommandLine.arguments[0])
             .resolvingSymlinksInPath()
             .deletingLastPathComponent()
         let source = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         if let found = walk(from: executable) { return found }
         if let found = walk(from: source) { return found }
-        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("engine/Sun.js"),
-           FileManager.default.fileExists(atPath: bundled.path) {
-            return bundled.deletingLastPathComponent()
-        }
         return nil
     }
 
@@ -113,7 +115,7 @@ final class Engine {
     }
 
     @discardableResult
-    func call(_ name: String, _ args: [Any]) -> JSValue {
+    public func call(_ name: String, _ args: [Any]) -> JSValue {
         let fn = context.objectForKeyedSubscript(name)
         let result = fn?.call(withArguments: args) ?? JSValue(undefinedIn: context)!
         if context.exception != nil {
@@ -123,14 +125,14 @@ final class Engine {
         return result
     }
 
-    func string(_ name: String, _ args: [Any]) -> String {
+    public func string(_ name: String, _ args: [Any]) -> String {
         let value = call(name, args)
         if value.isUndefined || value.isNull { return "" }
         return value.toString() ?? ""
     }
 }
 
-extension JSValue {
+public extension JSValue {
     func string(_ key: String) -> String? {
         guard let value = objectForKeyedSubscript(key), !value.isUndefined, !value.isNull else { return nil }
         return value.toString()

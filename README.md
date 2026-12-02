@@ -94,6 +94,8 @@ cd omarchy-solar-clock
 
 That builds a release app, installs it at `/Applications/Solar Clock.app`, and opens it. Quit from the icon's menu. Open Solar Clock from Applications or Spotlight to start it again. It does not add itself to Login Items.
 
-On macOS 26 and later the icon stays hidden until you allow it: System Settings → Menu Bar → Allow in the Menu Bar → Solar Clock.
+On macOS 26 and later the icon stays hidden until you allow it: System Settings → Menu Bar → Allow in the Menu Bar → Solar Clock. Right-click the icon and choose Settings to open that pane again, or to hide the icon. Opening Solar Clock from Applications or Spotlight also opens Settings.
+
+The desktop widgets are inside the same app. Right-click the desktop, choose Edit Widgets, and add Sun, Moon, or Moon Phase. Each uses the same place and stays on that picture. They show a snapshot and do not scrub.
 
 A picked city is kept in `~/Library/Application Support/Solar Clock/`. While the place is automatic, the app uses this Mac's location and time zone.

@@ -7,11 +7,14 @@ final class StatusController: NSObject, NSPopoverDelegate {
     private let popover = NSPopover()
     private let menu = NSMenu()
     private let model: ClockModel
+    private let showSettings: () -> Void
     private var sink: AnyCancellable?
+    private var settingsSink: AnyCancellable?
     private var symbolShown = ""
 
-    override init() {
+    init(showSettings: @escaping () -> Void) {
         model = ClockModel()
+        self.showSettings = showSettings
         super.init()
 
         // macOS remembers a dragged menu bar position only for a named item.
@@ -26,6 +29,8 @@ final class StatusController: NSObject, NSPopoverDelegate {
         popover.animates = true
         popover.delegate = self
 
+        menu.addItem(NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ","))
+        menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Refresh Location", action: #selector(refresh), keyEquivalent: ""))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit Solar Clock", action: #selector(quit), keyEquivalent: "q"))
@@ -42,9 +47,16 @@ final class StatusController: NSObject, NSPopoverDelegate {
         sink = model.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { self?.applyStatus() }
         }
+        settingsSink = AppSettings.shared.$showMenuBar.dropFirst().sink { [weak self] _ in
+            DispatchQueue.main.async { self?.applyStatus() }
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
             self?.offerMenuBarPermissionIfNeeded()
         }
+    }
+
+    @objc private func openSettings() {
+        showSettings()
     }
 
     @objc private func click() {
@@ -72,7 +84,9 @@ final class StatusController: NSObject, NSPopoverDelegate {
 
     private func applyStatus() {
         guard let button = item.button else { return }
+        item.isVisible = AppSettings.shared.showMenuBar
         button.toolTip = model.tooltip.isEmpty ? "Solar Clock" : model.tooltip
+        noteMenuBarSlot()
         guard symbolShown != model.symbolName else { return }
         symbolShown = model.symbolName
         // Monochrome keeps every symbol layer one weight. A hierarchical
@@ -85,25 +99,31 @@ final class StatusController: NSObject, NSPopoverDelegate {
         button.image = image
         button.imagePosition = image == nil ? .noImage : .imageOnly
         if image == nil { button.title = "☀" }
-        item.isVisible = true
     }
 
     /// macOS 26 and later hide a new menu bar icon until the app is allowed
     /// under System Settings → Menu Bar. The status item still exists; its
-    /// window is just never placed on the bar.
-    private func offerMenuBarPermissionIfNeeded() {
-        guard let button = item.button else { return }
+    /// window is just never placed on the bar. There is no switch to read,
+    /// so a missing window is the signal.
+    private func noteMenuBarSlot() {
+        guard AppSettings.shared.showMenuBar, let button = item.button else { return }
         let height = button.window?.frame.height ?? 0
-        if button.window?.screen != nil, height > 1 { return }
+        AppSettings.shared.menuBarOnScreen = button.window?.screen != nil && height > 1
+    }
+
+    private func offerMenuBarPermissionIfNeeded() {
+        noteMenuBarSlot()
+        guard AppSettings.shared.showMenuBar, !AppSettings.shared.menuBarOnScreen else { return }
+        guard !AppSettings.permissionPromptDismissed else { return }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "Allow Solar Clock in the menu bar"
-        alert.informativeText = "macOS hides a new menu bar icon until you allow it. Open Menu Bar settings and turn Solar Clock on, under Allow in the Menu Bar."
+        alert.informativeText = "macOS hides a new menu bar icon until you allow it. Open Menu Bar settings and turn Solar Clock on, under Allow in the Menu Bar. You can open that pane again from Settings."
         alert.addButton(withTitle: "Open Menu Bar Settings")
         alert.addButton(withTitle: "Not Now")
-        if alert.runModal() == .alertFirstButtonReturn,
-           let url = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension") {
-            NSWorkspace.shared.open(url)
+        if alert.runModal() == .alertFirstButtonReturn {
+            openMenuBarSettings()
         }
+        AppSettings.permissionPromptDismissed = true
     }
 }
