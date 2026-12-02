@@ -223,10 +223,11 @@ object Renderer {
 
         for (m in s.markers) {
             val x = (m.fraction * width).toFloat()
-            if (m.text != null) {
-                val w = text.measureText(m.text)
+            val own = m.text
+            if (own != null) {
+                val w = text.measureText(own)
                 val peak = m.place == "peak"
-                out += Label(m.text, m.role == "context", peak, w, h, clampX(x - w / 2, w),
+                out += Label(own, m.role == "context", peak, w, h, clampX(x - w / 2, w),
                     if (peak) pad + gapY * 2 else height - pad - gapY * 2 - h)
                 continue
             }
