@@ -56,6 +56,10 @@ class MainActivity : Activity() {
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
+            // Take focus first, so the search box (and the keyboard) wait
+            // until it's tapped.
+            isFocusableInTouchMode = true
+            descendantFocusability = LinearLayout.FOCUS_BEFORE_DESCENDANTS
         }
         column.addView(TextView(this).apply {
             text = "Solar Clock"
@@ -250,7 +254,18 @@ class MainActivity : Activity() {
             return
         }
         placeText.text = "Finding this device…"
-        lm.getCurrentLocation(provider, null, mainExecutor) { loc ->
+        // Some devices (a Wi-Fi tablet without a network location service)
+        // never answer, so give up after a while.
+        val cancel = android.os.CancellationSignal()
+        var answered = false
+        main.postDelayed({
+            if (!answered) {
+                cancel.cancel()
+                placeText.text = "This device didn't share a location. Search for a city instead."
+            }
+        }, 15_000)
+        lm.getCurrentLocation(provider, cancel, mainExecutor) { loc ->
+            answered = true
             if (loc != null) pickLocation(loc) else placeText.text = "No location found. Search for a city instead."
         }
     }
