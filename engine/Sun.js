@@ -121,26 +121,61 @@ function eventOnDay(events, day, kind) {
 var SUN_CHART_PAD_MS = 4.5 * 60 * 60 * 1000
 
 // Signed height of the sun's path. +1 is the middle of the day, -1 is the
-// middle of the night, 0 is the horizon. Day and night each get their own
-// half-period, because a single 24h sine only crosses zero every 12 hours
-// and would miss sunrise and sunset except at the equinox. The peak is the
-// midpoint of sunrise and sunset (solar noon), not 12:00 on the clock.
+// middle of the night, 0 is the horizon. Each day and each night is one
+// half-turn of a sine, so the wave crosses zero at the real sunrise and
+// sunset and peaks at the middle of that lobe, not at 12:00. A single 24h
+// sine would cross zero every 12 hours and miss those events except at the
+// equinox. The turn's speed at a crossing is shared by the two lobes that
+// meet there (the harmonic mean of π over each lobe's length), so the
+// tangent continues through the horizon. Equal day and night keep a constant
+// speed, and the lobe is an ordinary sine.
+function crossingRate(events, index) {
+  var here = events[index]
+  var left = 0
+  var right = 0
+  if (index > 0 && events[index - 1].kind !== here.kind)
+    left = here.at - events[index - 1].at
+  if (index + 1 < events.length && events[index + 1].kind !== here.kind)
+    right = events[index + 1].at - here.at
+  if (left > 0 && right > 0) return 2 * Math.PI / (left + right)
+  if (left > 0) return Math.PI / left
+  if (right > 0) return Math.PI / right
+  return 0
+}
+
+// Phase of one lobe, 0 at its start and π at its end, π/2 at its middle.
+// w0 and w1 are d(phase)/d(u) at the ends. Both equal to π is a straight
+// half-turn, sin(π u).
+function solarPhase(u, w0, w1) {
+  if (Math.abs(w0 - Math.PI) < 1e-9 && Math.abs(w1 - Math.PI) < 1e-9) return Math.PI * u
+  var p = Math.PI - w0
+  var q = w1 - w0
+  var u2 = u * u
+  var u3 = u2 * u
+  var u4 = u2 * u2
+  return w0 * u + (10 * p + 6 * q) * u3 + (-15 * p - 23 * q) * u4 + (6 * p + 27 * q) * u4 * u + (-10 * q) * u3 * u3
+}
+
 function solarHeight(curve, fraction) {
   if (!curve || !curve.events) return 0
   var span = curve.windowEnd - curve.windowStart
   if (!(span > 0)) return 0
   var t = curve.windowStart + Number(fraction) * span
   var events = curve.events
-  var prev = null
-  var next = null
+  var prevIndex = -1
+  var nextIndex = -1
   for (var i = 0; i < events.length; i++) {
-    if (events[i].at <= t) prev = events[i]
-    else if (!next) next = events[i]
+    if (events[i].at <= t) prevIndex = i
+    else if (nextIndex < 0) nextIndex = i
   }
-  if (!prev || !next || prev.kind === next.kind) return 0
+  if (prevIndex < 0 || nextIndex < 0) return 0
+  var prev = events[prevIndex]
+  var next = events[nextIndex]
+  if (prev.kind === next.kind) return 0
   var gap = next.at - prev.at
   if (!(gap > 0)) return 0
-  var wave = Math.sin(Math.PI * ((t - prev.at) / gap))
+  var u = (t - prev.at) / gap
+  var wave = Math.sin(solarPhase(u, crossingRate(events, prevIndex) * gap, crossingRate(events, nextIndex) * gap))
   if (Math.abs(wave) < 1e-9) return 0
   return prev.kind === "sunrise" ? wave : -wave
 }

@@ -129,6 +129,76 @@ const summerRise = marker(summerCurve, "sunrise", "prev")
 assert.ok(summerSet.fraction > 0.5)
 assert.ok(Sun.solarHeight(summerCurve, (summerRise.fraction + summerSet.fraction) / 2) > 0.99)
 
+// Independent half-sines crease at the horizon: each lobe's slope is π over
+// its own length, so a short night meets a long day at a corner. The lobes
+// share one tangent, stay on their own side, and still arch once to the
+// middle of the day and of the night. A 12-hour day stays a plain sine.
+function horizonSlopes(curve, fraction) {
+  const minute = 60000 / (curve.windowEnd - curve.windowStart)
+  const at = Sun.solarHeight(curve, fraction)
+  return [
+    (at - Sun.solarHeight(curve, fraction - minute)) / minute,
+    (Sun.solarHeight(curve, fraction + minute) - at) / minute
+  ]
+}
+function slopesAgree(curve, fraction) {
+  const [approach, leave] = horizonSlopes(curve, fraction)
+  const scale = Math.max(Math.abs(approach), Math.abs(leave))
+  assert.ok(scale > 0, "flat horizon at " + fraction)
+  assert.ok(Math.abs(approach - leave) / scale < 0.02, approach + " vs " + leave)
+}
+slopesAgree(summerCurve, summerRise.fraction)
+slopesAgree(summerCurve, summerSet.fraction)
+const summerTomorrow = marker(summerCurve, "sunrise", "context")
+function oneArch(curve, from, to, sign) {
+  const mid = (from + to) / 2
+  let previous = 0
+  for (let i = 0; i <= 24; i++) {
+    const fraction = from + (to - from) * i / 24
+    const height = Sun.solarHeight(curve, fraction) * sign
+    assert.ok(height >= -1e-6, height + " crossed the horizon at " + fraction)
+    assert.ok(height <= 1 + 1e-6, height)
+    if (fraction <= mid) assert.ok(height + 1e-9 >= previous, "rose backwards at " + fraction)
+    else assert.ok(height <= previous + 1e-9, "fell backwards at " + fraction)
+    previous = height
+  }
+  assert.ok(Sun.solarHeight(curve, mid) * sign > 0.99)
+}
+oneArch(summerCurve, summerRise.fraction, summerSet.fraction, 1)
+oneArch(summerCurve, summerSet.fraction, summerTomorrow.fraction, -1)
+
+const equinox = {
+  utc_offset_seconds: offset,
+  daily: {
+    sunrise: ["2026-03-20T06:00", "2026-03-21T06:00", "2026-03-22T06:00"],
+    sunset: ["2026-03-20T18:00", "2026-03-21T18:00", "2026-03-22T18:00"]
+  }
+}
+const equinoxCurve = Sun.daylightCurve(equinox, Sun.parseLocationInstant("2026-03-21T12:00", offset))
+const equinoxRise = marker(equinoxCurve, "sunrise", "prev")
+const equinoxSet = marker(equinoxCurve, "sunset", "next")
+const equinoxDay = equinoxSet.fraction - equinoxRise.fraction
+for (const u of [0.25, 0.5, 0.75]) {
+  const height = Sun.solarHeight(equinoxCurve, equinoxRise.fraction + equinoxDay * u)
+  assert.ok(Math.abs(height - Math.sin(Math.PI * u)) < 1e-6, height + " vs sine at " + u)
+}
+
+const arctic = {
+  utc_offset_seconds: offset,
+  daily: {
+    sunrise: ["2026-06-20T01:00", "2026-06-21T01:00", "2026-06-22T01:00"],
+    sunset: ["2026-06-20T23:00", "2026-06-21T23:00", "2026-06-22T23:00"]
+  }
+}
+const arcticCurve = Sun.daylightCurve(arctic, Sun.parseLocationInstant("2026-06-21T12:00", offset))
+const arcticRise = marker(arcticCurve, "sunrise", "prev")
+const arcticSet = marker(arcticCurve, "sunset", "next")
+const arcticTomorrow = marker(arcticCurve, "sunrise", "context")
+slopesAgree(arcticCurve, arcticRise.fraction)
+slopesAgree(arcticCurve, arcticSet.fraction)
+oneArch(arcticCurve, arcticRise.fraction, arcticSet.fraction, 1)
+oneArch(arcticCurve, arcticSet.fraction, arcticTomorrow.fraction, -1)
+
 assert.strictEqual(Sun.solarHeight(null, 0.5), 0)
 assert.strictEqual(Sun.daylightCurve(null, afternoon), null)
 assert.strictEqual(Sun.daylightCurve({ daily: { sunrise: [null], sunset: [null] } }, afternoon), null)
