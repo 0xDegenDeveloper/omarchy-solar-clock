@@ -1,3 +1,6 @@
 IDEAS/
 apple/.build/
 apple/*.app/
+android/.gradle/
+android/**/build/
+android/local.properties

@@ -1,0 +1,267 @@
+package io.github.oxdegendeveloper.solarclock
+
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Typeface
+import android.location.Location
+import android.location.LocationManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import io.github.oxdegendeveloper.solarclock.core.Place
+import io.github.oxdegendeveloper.solarclock.core.Snapshot
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlin.concurrent.thread
+import kotlin.math.roundToInt
+
+/**
+ * The app's one screen: the clock, full width, working like the widget (tap
+ * the wave for the next view, ☀ ☾ to switch body), and where the place is
+ * chosen. If a launcher can't hold widgets, this is the clock.
+ */
+class MainActivity : Activity() {
+    private val main = Handler(Looper.getMainLooper())
+    private lateinit var store: Store
+    private lateinit var preview: ImageView
+    private lateinit var placeText: TextView
+    private lateinit var search: EditText
+    private lateinit var results: LinearLayout
+    private var searchSeq = 0
+    private val tick = object : Runnable {
+        override fun run() {
+            redraw()
+            main.postDelayed(this, 30_000)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = Store(this)
+        val pad = dp(24)
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+        }
+        column.addView(TextView(this).apply {
+            text = "Solar Clock"
+            textSize = 22f
+            typeface = Typeface.MONOSPACE
+        })
+        preview = ImageView(this).apply {
+            adjustViewBounds = true
+            setOnTouchListener { v, e -> onPreviewTouch(v, e) }
+        }
+        column.addView(preview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(260)).apply {
+            topMargin = dp(16)
+        })
+        column.addView(TextView(this).apply {
+            text = "Tap the wave for the next view; tap ☀ or ☾ to switch between the sun and the moon."
+            alpha = 0.7f
+        })
+
+        placeText = TextView(this).apply {
+            textSize = 16f
+            typeface = Typeface.MONOSPACE
+        }
+        column.addView(placeText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
+        search = EditText(this).apply {
+            hint = "Search a city"
+            setSingleLine()
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) = onQuery(s?.toString() ?: "")
+            })
+        }
+        column.addView(search)
+        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(results)
+        column.addView(Button(this).apply {
+            text = "Use this device's location"
+            setOnClickListener { useDeviceLocation() }
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
+        column.addView(TextView(this).apply {
+            text = "To add the widget, long-press your home screen and choose Widgets, then Solar Clock. " +
+                "The sky is computed on this device; searching beyond the built-in cities uses Open-Meteo."
+            alpha = 0.6f
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
+
+        setContentView(ScrollView(this).apply { addView(column) })
+        showPlace()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        main.post(tick)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        main.removeCallbacks(tick)
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
+
+    private fun showPlace() {
+        val place = store.place
+        placeText.text = if (place == null) "No place yet" else "Place: ${place.name}" +
+            (if (place.detail.isNotBlank()) ", ${place.detail}" else "")
+    }
+
+    private fun redraw() {
+        val width = preview.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(48))
+        val height = dp(260)
+        val place = store.place
+        val view = store.view
+        val mode = store.mode
+        val alt = store.alt
+        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val density = resources.displayMetrics.density
+        val fontScale = resources.configuration.fontScale
+        thread(name = "solar-clock-preview") {
+            val snapshot = runCatching {
+                SolarApp.withClock(this) { it.snapshot(place, view, mode, alt, System.currentTimeMillis().toDouble()) }
+            }.getOrNull()
+            val bitmap = Renderer.draw(
+                snapshot ?: Snapshot.EMPTY,
+                (place?.name?.takeIf { it.isNotBlank() } ?: "Set location").uppercase(),
+                view, width, height, density, density * fontScale,
+                if (night) Renderer.DARK else Renderer.LIGHT,
+                message = if (place == null) "Choose a place below" else if (snapshot == null) "Couldn't compute the sky" else null,
+            )
+            main.post { preview.setImageBitmap(bitmap) }
+        }
+    }
+
+    /** The same tap areas as the widget: the switch in the header's right
+     *  corner, the wave below it. */
+    private fun onPreviewTouch(v: View, e: MotionEvent): Boolean {
+        if (e.action != MotionEvent.ACTION_UP) return true
+        val density = resources.displayMetrics.density
+        val header = Renderer.HEADER_DP * density
+        val right = v.width - Renderer.RIGHT_DP * density
+        val toggle = Renderer.TOGGLE_DP * density
+        when {
+            e.y < header && e.x in (right - 2 * toggle)..(right - toggle) -> store.pickView("sun")
+            e.y < header && e.x in (right - toggle)..right -> store.pickView("moon")
+            e.y >= header -> store.state = store.state + 1
+            else -> search.requestFocus()
+        }
+        redraw()
+        SolarWidget.refreshAll(this)
+        return true
+    }
+
+    private fun onQuery(query: String) {
+        val seq = ++searchSeq
+        val q = query.trim()
+        if (q.isEmpty()) { showResults(emptyList()); return }
+        thread {
+            val offline = runCatching { SolarApp.withClock(this, scrubbable = true) { it.searchCities(q) } }.getOrDefault(emptyList())
+            main.post { if (seq == searchSeq) showResults(offline) }
+            if (q.length < 2) return@thread
+            Thread.sleep(350)
+            if (seq != searchSeq) return@thread
+            val url = SolarApp.withClock(this, scrubbable = true) { it.geocodeUrl(q) }
+            val raw = runCatching { fetch(url) }.getOrNull() ?: return@thread
+            val merged = runCatching { SolarApp.withClock(this, scrubbable = true) { it.merge(q, raw) } }.getOrNull() ?: return@thread
+            main.post { if (seq == searchSeq) showResults(merged) }
+        }
+    }
+
+    private fun fetch(url: String): String? {
+        if (url.isBlank()) return null
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 5000
+        conn.readTimeout = 5000
+        return try {
+            if (conn.responseCode != 200) null
+            else conn.inputStream.use { input ->
+                val bytes = input.readNBytesCompat(65536)
+                String(bytes, Charsets.UTF_8)
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(8192)
+        while (out.size() < limit) {
+            val n = read(buf, 0, minOf(buf.size, limit - out.size()))
+            if (n < 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    private fun showResults(places: List<Place>) {
+        results.removeAllViews()
+        for (p in places) {
+            results.addView(TextView(this).apply {
+                text = if (p.detail.isNotBlank()) "${p.name}  ·  ${p.detail}" else p.name
+                textSize = 16f
+                setPadding(0, dp(10), 0, dp(10))
+                gravity = Gravity.CENTER_VERTICAL
+                setOnClickListener { pick(p) }
+            })
+        }
+    }
+
+    private fun pick(place: Place) {
+        store.place = place
+        store.state = 0
+        searchSeq++
+        search.setText("")
+        showResults(emptyList())
+        showPlace()
+        redraw()
+        SolarWidget.refreshAll(this)
+    }
+
+    private fun useDeviceLocation() {
+        if (checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), 1)
+            return
+        }
+        val lm = getSystemService(LocationManager::class.java)
+        val last = lm.getProviders(true).mapNotNull { runCatching { lm.getLastKnownLocation(it) }.getOrNull() }
+            .maxByOrNull { it.time }
+        if (last != null) { pickLocation(last); return }
+        val provider = lm.getProviders(true).firstOrNull { it != LocationManager.PASSIVE_PROVIDER }
+        if (provider == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            placeText.text = "This device has no location to offer. Search for a city instead."
+            return
+        }
+        placeText.text = "Finding this device…"
+        lm.getCurrentLocation(provider, null, mainExecutor) { loc ->
+            if (loc != null) pickLocation(loc) else placeText.text = "No location found. Search for a city instead."
+        }
+    }
+
+    private fun pickLocation(loc: Location) {
+        // The device's own zone: "" means whatever the device is set to.
+        pick(Place("Here", "%.2f, %.2f".format(loc.latitude, loc.longitude), loc.latitude, loc.longitude, ""))
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) useDeviceLocation()
+    }
+}

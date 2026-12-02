@@ -1,0 +1,287 @@
+package io.github.oxdegendeveloper.solarclock
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.DashPathEffect
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Typeface
+import io.github.oxdegendeveloper.solarclock.core.LabelMode
+import io.github.oxdegendeveloper.solarclock.core.Snapshot
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.round
+import kotlin.math.sin
+
+/**
+ * Draws the whole card into a bitmap: the place line with the ☀ ☾ switch, the
+ * wave with its labels, and the line under it. A port of the Omarchy
+ * plugin's HorizonChart.qml, in one ink on paper, which suits a reflective
+ * screen like the DC-1's. The header's sizes match res/layout/widget.xml,
+ * whose tap areas sit over this picture.
+ */
+object Renderer {
+    const val HEADER_DP = 40f
+    const val TOGGLE_DP = 36f
+    const val RIGHT_DP = 10f
+    private const val SIDE_DP = 16f
+    private const val PLOT_INSET_DP = 8f
+
+    class Ink(val ink: Int, val paper: Int)
+
+    val LIGHT = Ink(0xFF111111.toInt(), 0xFFFFFFFF.toInt())
+    val DARK = Ink(0xFFEEEEEE.toInt(), 0xFF111111.toInt())
+
+    fun draw(
+        snapshot: Snapshot,
+        title: String,
+        view: String,
+        widthPx: Int,
+        heightPx: Int,
+        density: Float,
+        scaledDensity: Float,
+        ink: Ink,
+        message: String? = null,
+    ): Bitmap {
+        val w = max(1, widthPx)
+        val h = max(1, heightPx)
+        val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bitmap)
+        fun dp(v: Float) = v * density
+        fun sp(v: Float) = v * scaledDensity
+
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        paint.color = ink.paper
+        c.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), dp(16f), dp(16f), paint)
+
+        fun withAlpha(a: Float) = (ink.ink and 0x00FFFFFF) or ((a.coerceIn(0f, 1f) * 255).toInt() shl 24)
+        val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = Typeface.MONOSPACE
+            textSize = sp(12f)
+        }
+
+        // The place line: the name in spaced capitals, and the switch.
+        val headerH = dp(HEADER_DP)
+        text.color = withAlpha(0.62f)
+        text.letterSpacing = 0.08f
+        val titleY = headerH / 2 - (text.ascent() + text.descent()) / 2
+        val iconsLeft = w - dp(RIGHT_DP) - 2 * dp(TOGGLE_DP)
+        c.drawText(ellipsize(title, text, iconsLeft - dp(SIDE_DP) - dp(8f)), dp(SIDE_DP), titleY, text)
+        text.letterSpacing = 0f
+        drawSun(c, iconsLeft + dp(TOGGLE_DP) / 2, headerH / 2, dp(5f), withAlpha(if (view == "sun") 0.9f else 0.3f), dp(1.5f))
+        drawMoon(c, iconsLeft + dp(TOGGLE_DP) * 1.5f, headerH / 2, dp(6f), withAlpha(if (view == "moon") 0.9f else 0.3f), ink.paper)
+
+        // The line under the wave.
+        val lineH = text.descent() - text.ascent()
+        val lineTop = h - dp(14f) - lineH
+        val bottomText = message ?: snapshot.line
+        if (bottomText.isNotEmpty()) {
+            text.color = withAlpha(0.72f)
+            c.drawText(ellipsize(bottomText, text, w - 2 * dp(SIDE_DP)), dp(SIDE_DP), lineTop - text.ascent(), text)
+        }
+
+        // The wave, between the header and the line.
+        val plot = RectF(dp(PLOT_INSET_DP), headerH, w - dp(PLOT_INSET_DP), lineTop - dp(6f))
+        if (snapshot.hasCurve && plot.height() > dp(30f)) {
+            drawPlot(c, plot, snapshot, text, ::withAlpha, density)
+        }
+        return bitmap
+    }
+
+    private fun drawPlot(
+        c: Canvas,
+        plot: RectF,
+        s: Snapshot,
+        text: Paint,
+        alpha: (Float) -> Int,
+        density: Float,
+    ) {
+        fun dp(v: Float) = v * density
+        val width = plot.width()
+        val height = plot.height()
+        val pad = dp(6f)
+        val mid = height / 2
+        val amp = max(1f, mid - pad)
+        c.save()
+        c.translate(plot.left, plot.top)
+
+        val n = s.heights.size - 1
+        fun xAt(f: Double) = (f * width).toFloat()
+        fun yAt(h: Double) = (mid - h * amp).toFloat()
+        val xs = (0..n).map { xAt(it.toDouble() / n) }
+        val ys = s.heights.map { yAt(it) }
+
+        // Day (above) and night (below) filled to the horizon.
+        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+        for (above in listOf(true, false)) {
+            val path = Path()
+            var drawing = false
+            for (i in 0..n) {
+                val inside = if (above) s.heights[i] >= 0 else s.heights[i] <= 0
+                if (inside) {
+                    if (!drawing) { path.moveTo(xs[i], mid); drawing = true }
+                    path.lineTo(xs[i], ys[i])
+                } else if (drawing) {
+                    path.lineTo(xs[i], mid); drawing = false
+                }
+            }
+            if (drawing) path.lineTo(xs[n], mid)
+            fill.color = alpha(if (above) 0.16f else 0.10f)
+            c.drawPath(path, fill)
+        }
+
+        // The dotted horizon.
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = max(1f, dp(1f))
+            color = alpha(0.45f)
+            pathEffect = DashPathEffect(floatArrayOf(dp(1.5f), dp(4f)), 0f)
+        }
+        c.drawLine(0f, mid, width, mid, line)
+
+        // The wave.
+        val wave = Path().apply {
+            moveTo(xs[0], ys[0])
+            for (i in 1..n) lineTo(xs[i], ys[i])
+        }
+        line.pathEffect = null
+        line.strokeWidth = dp(2f)
+        line.strokeCap = Paint.Cap.ROUND
+        line.strokeJoin = Paint.Join.ROUND
+        line.color = alpha(0.9f)
+        c.drawPath(wave, line)
+
+        // Labels, placed as the Omarchy chart places them.
+        text.color = alpha(1f)
+        val labels = layout(s, width, height, pad, text, density)
+        val measure = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = max(1f, dp(1f))
+            color = alpha(0.55f)
+        }
+        for (l in labels) {
+            text.color = alpha(if (l.dim) 0.62f else 1f)
+            c.drawText(l.text, l.x, l.y - text.ascent(), text)
+            val m = l.measure ?: continue
+            // Measuring lines: from the start to the text, the text to the end.
+            val ly = round(l.y + l.h / 2)
+            val tick = dp(3f)
+            val gap = dp(4f)
+            c.drawLine(m.first, ly, max(m.first, l.x - gap), ly, measure)
+            c.drawLine(min(m.second, l.x + l.w + gap), ly, m.second, ly, measure)
+            c.drawLine(m.first, ly - tick, m.first, ly + tick, measure)
+            c.drawLine(m.second, ly - tick, m.second, ly + tick, measure)
+        }
+
+        // Now.
+        s.nowFraction?.let { f ->
+            val i = (f * n).coerceIn(0.0, n.toDouble())
+            val lo = i.toInt().coerceAtMost(n - 1)
+            val t = i - lo
+            val h = s.heights[lo] * (1 - t) + s.heights[lo + 1] * t
+            fill.color = alpha(1f)
+            c.drawCircle(xAt(f), yAt(h), dp(4f), fill)
+        }
+        c.restore()
+    }
+
+    private class Label(
+        val text: String, val dim: Boolean, val above: Boolean,
+        val w: Float, val h: Float, var x: Float, var y: Float,
+        val measure: Pair<Float, Float>? = null,
+    )
+
+    /** HorizonChart.qml's `labels`: rise times left of a rise and set times
+     *  right of a set, above the horizon, dropping below when they'd run off
+     *  the card; lengths centred between measuring lines; the lunar cycle's
+     *  dates under a peak or over a trough. Overlaps stack away from the
+     *  horizon. */
+    private fun layout(s: Snapshot, width: Float, height: Float, pad: Float, text: Paint, density: Float): List<Label> {
+        val mid = height / 2
+        val gapX = 5 * density
+        val gapY = 3 * density
+        val h = text.descent() - text.ascent()
+        fun clampX(x: Float, w: Float) = max(0f, min(x, width - w))
+        val out = mutableListOf<Label>()
+
+        if (s.labelMode == LabelMode.SECTIONS) {
+            for (sec in s.sections) {
+                val w = text.measureText(sec.text)
+                val cx = ((sec.a + sec.b) / 2 * width).toFloat()
+                out += Label(
+                    sec.text, false, !sec.day, w, h,
+                    clampX(cx - w / 2, w),
+                    if (sec.day) mid + gapY else mid - gapY - h,
+                    (sec.a * width).toFloat() to (sec.b * width).toFloat(),
+                )
+            }
+            return out
+        }
+
+        for (m in s.markers) {
+            val x = (m.fraction * width).toFloat()
+            if (m.text != null) {
+                val w = text.measureText(m.text)
+                val peak = m.place == "peak"
+                out += Label(m.text, m.role == "context", peak, w, h, clampX(x - w / 2, w),
+                    if (peak) pad + gapY * 2 else height - pad - gapY * 2 - h)
+                continue
+            }
+            val rise = m.kind.contains("rise")
+            val label = if (s.labelMode == LabelMode.WHEN) m.whenText else m.clock
+            val w = text.measureText(label)
+            val aboveX = if (rise) x - gapX - w else x + gapX
+            val fitsAbove = aboveX >= 0 && aboveX + w <= width
+            val belowX = if (rise) x + gapX else x - gapX - w
+            out += Label(label, m.role == "context", fitsAbove, w, h,
+                clampX(if (fitsAbove) aboveX else belowX, w),
+                if (fitsAbove) mid - gapY - h else mid + gapY)
+        }
+
+        out.sortBy { it.x }
+        for (j in out.indices) {
+            for (k in 0 until j) {
+                val a = out[k]
+                val b = out[j]
+                if (a.above != b.above) continue
+                val overlapX = b.x < a.x + a.w + gapX && a.x < b.x + b.w + gapX
+                val overlapY = b.y < a.y + a.h && a.y < b.y + b.h
+                if (overlapX && overlapY) b.y = if (b.above) a.y - b.h - 1 else a.y + a.h + 1
+            }
+        }
+        return out
+    }
+
+    private fun drawSun(c: Canvas, cx: Float, cy: Float, r: Float, color: Int, stroke: Float) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        c.drawCircle(cx, cy, r * 0.62f, p)
+        p.style = Paint.Style.STROKE
+        p.strokeWidth = stroke
+        p.strokeCap = Paint.Cap.ROUND
+        for (i in 0 until 8) {
+            val a = i * PI / 4
+            c.drawLine(
+                cx + (r * 0.95f * cos(a)).toFloat(), cy + (r * 0.95f * sin(a)).toFloat(),
+                cx + (r * 1.45f * cos(a)).toFloat(), cy + (r * 1.45f * sin(a)).toFloat(), p,
+            )
+        }
+    }
+
+    private fun drawMoon(c: Canvas, cx: Float, cy: Float, r: Float, color: Int, paper: Int) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        c.drawCircle(cx, cy, r, p)
+        p.color = paper
+        c.drawCircle(cx + r * 0.45f, cy - r * 0.3f, r * 0.85f, p)
+    }
+
+    private fun ellipsize(s: String, paint: Paint, maxWidth: Float): String {
+        if (paint.measureText(s) <= maxWidth) return s
+        var t = s
+        while (t.isNotEmpty() && paint.measureText("$t…") > maxWidth) t = t.dropLast(1)
+        return "$t…"
+    }
+
+}
