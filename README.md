@@ -2,7 +2,7 @@
 
 `io.github.0xdegendeveloper.solar-clock`
 
-One repo, two shells, one engine. `engine/` is the astronomy (sun, moon, places). `omarchy/` is the bar widget. `apple/` is the Mac menu bar app. `manifest.json` stays at the root, so Omarchy still installs this repo as a plugin.
+One repo, three shells, one engine. `engine/` is the astronomy (sun, moon, places). `omarchy/` is the bar widget. `apple/` is the Mac menu bar app. `android/` is the Android home-screen widget. `manifest.json` stays at the root, so Omarchy still installs this repo as a plugin.
 
 ## Omarchy
 
@@ -99,3 +99,25 @@ On macOS 26 and later the icon stays hidden until you allow it: System Settings 
 The desktop widgets are inside the same app. Right-click the desktop, choose Edit Widgets, and add Sun, Moon, or Moon Phase. Each uses the same place and stays on that picture. They show a snapshot and do not scrub.
 
 A picked city is kept in `~/Library/Application Support/Solar Clock/`. While the place is automatic, the app uses this Mac's location and time zone.
+
+## Android
+
+A home-screen widget and a small app, running the same `engine/` scripts in Rhino (a JavaScript engine in plain Java). `android/core` holds the engine bridge and what each view shows, ported from the Mac app's model; its tests check Rhino gives Node's exact answers. `android/app` draws the card into a picture for the widget, and has one screen for choosing the place (the offline cities, an online search through Open-Meteo, or the device's location) that also works as the clock where a launcher can't hold widgets.
+
+On the widget, tap the wave to step through the views (a widget has no right click, so the first view's ago/until line is the second tap), tap ☀ or ☾ to switch between the sun and the moon, and tap the place to open the app. It redraws every 15 minutes, on each tap, and when the clock or time zone changes. It does not scrub.
+
+GitHub Actions builds the APK (`.github/workflows/android.yml`): Android's resource compiler has no ARM Linux build, so it can't be built on an Asahi machine. Each push touching `android/` or `engine/` runs the core tests and uploads `solar-clock-debug-apk`. Builds are signed with one debug key from the `ANDROID_DEBUG_KEYSTORE` secret, so each installs over the last; the log prints the certificate.
+
+```bash
+run=$(gh run list --workflow android.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+gh run download "$run" -n solar-clock-debug-apk -D /tmp/solar-clock-apk
+adb install -r /tmp/solar-clock-apk/app-debug.apk
+```
+
+The core tests run anywhere with Java 17 or later, no Android SDK needed:
+
+```bash
+cd android && ./gradlew -PcoreOnly :core:test
+```
+
+The launcher must be able to hold widgets. On a Daylight DC-1, Sol's own home screen can't; Nova, Pro Launcher or the built-in Launcher3 can.
