@@ -89,9 +89,9 @@ class LookBook(private val settings: Settings) {
     fun restore(old: IntArray, new: IntArray) {
         val moved = old.zip(new).filter { (from, _) -> from in widgets() }
         val changes = mutableMapOf<String, String?>()
-        for ((from, _) in moved) WIDGET_FIELDS.forEach { changes["widget.$from.$it"] = null }
+        for (id in old + new) WIDGET_FIELDS.forEach { changes["widget.$id.$it"] = null }
         for ((from, to) in moved) WIDGET_FIELDS.forEach { changes["widget.$to.$it"] = settings.get("widget.$from.$it") }
-        val kept = widgets() - moved.map { it.first }.toSet() + moved.map { it.second }
+        val kept = widgets() - (old + new).toSet() + moved.map { it.second }
         settings.edit(changes + listed(kept))
     }
 

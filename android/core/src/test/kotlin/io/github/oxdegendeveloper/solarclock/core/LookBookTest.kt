@@ -114,6 +114,14 @@ class LookBookTest {
         assertEquals(b.id, book.showing(12).look.id)
     }
 
+    /** 10 was never tapped, so has nothing kept; the old 12 wasn't restored. */
+    @Test fun restoredWidgetsDontInheritAnothersLook() {
+        val b = book.copy(1)
+        book.assign(12, b.id)
+        book.restore(intArrayOf(10), intArrayOf(12))
+        assertEquals(1, book.showing(12).look.id)
+    }
+
     @Test fun forgottenWidgetsStartOver() {
         val b = book.copy(1)
         book.assign(10, b.id)

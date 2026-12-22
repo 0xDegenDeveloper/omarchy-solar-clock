@@ -65,6 +65,9 @@ class MainActivity : Activity() {
     private var searchSeq = 0
     private var drawSeq = 0
 
+    /** The look the page was last filled in for. */
+    private var shown = 0
+
     /** Re-marks each setting's choices, when another look is opened. */
     private val marks = mutableListOf<() -> Unit>()
 
@@ -192,6 +195,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // The page must name the look that edits go to.
+        if (shown != look.id) showLook()
         main.post(tick)
     }
 
@@ -202,6 +207,7 @@ class MainActivity : Activity() {
 
     /** Fills the page in for the look being edited. */
     private fun showLook() {
+        shown = look.id
         showLookRow()
         marks.forEach { it() }
         deleteButton.isEnabled = book.looks().size > 1
@@ -225,6 +231,8 @@ class MainActivity : Activity() {
             }
             mark(chip, on)
             lookRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+            // Once it's laid out, bring the open look into view.
+            if (on) chip.post { (lookRow.parent as HorizontalScrollView).scrollTo(chip.left - dp(24), 0) }
         }
         for (l in book.looks()) add(l.name, l.id == open) { edit(l.id) }
         add("+ New", false) {

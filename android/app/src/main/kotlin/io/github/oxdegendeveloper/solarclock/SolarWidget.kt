@@ -103,8 +103,11 @@ class SolarWidget : AppWidgetProvider() {
             context.sendBroadcast(Intent(context, SolarWidget::class.java).setAction(ACTION_TICK))
         }
 
-        fun allIds(context: Context): IntArray =
-            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, SolarWidget::class.java))
+        /** None on a device without widgets, which has no manager either. */
+        fun allIds(context: Context): IntArray {
+            val manager: AppWidgetManager? = AppWidgetManager.getInstance(context)
+            return manager?.getAppWidgetIds(ComponentName(context, SolarWidget::class.java)) ?: IntArray(0)
+        }
 
         private fun views(context: Context, manager: AppWidgetManager, id: Int): RemoteViews {
             val density = context.resources.displayMetrics.density
