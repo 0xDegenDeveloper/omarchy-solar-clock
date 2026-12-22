@@ -61,9 +61,15 @@ data class Snapshot(
  * be dragged, so it asks for only the days it draws, which is much faster.
  */
 class Clock(private val engine: Engine, private val scrubbable: Boolean = false) {
-    private var cacheKey = ""
-    private var cachedMoonEvents: Any? = null
+    // Good for the hour they were computed in. The moon's rises and sets are
+    // kept per place, since each widget can show a different one.
+    private var cachedHour = Double.NaN
+    private val cachedMoonEvents = mutableMapOf<String, Any?>()
     private var cachedPhases: Any? = null
+
+    /** How often the moon's events were computed, for the tests. */
+    internal var moonEventRuns = 0
+        private set
 
     fun offsetSeconds(zone: String, nowMs: Double): Double {
         val id = runCatching { if (zone.isBlank()) ZoneId.systemDefault() else ZoneId.of(zone) }
@@ -95,10 +101,9 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         val sunCurve = engine.call("daylightCurve", report, nowMs, shift * span)
         val noon = engine.call("nextNoon", lat, lon, nowMs, offset)
         val hour = floor(nowMs / 3_600_000) * 3_600_000
-        val key = "$lat|$lon|$hour"
-        if (key != cacheKey) {
-            cacheKey = key
-            cachedMoonEvents = null
+        if (hour != cachedHour) {
+            cachedHour = hour
+            cachedMoonEvents.clear()
             cachedPhases = null
         }
 
@@ -114,8 +119,10 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
 
         if (view == "moon") {
             val pad = if (scrubbable) engine.eventPadMs else 3 * 86_400_000.0
-            val events = cachedMoonEvents
-                ?: engine.call("moonEvents", lat, lon, hour - pad, hour + pad).also { cachedMoonEvents = it }
+            val events = cachedMoonEvents.getOrPut("$lat|$lon") {
+                moonEventRuns++
+                engine.call("moonEvents", lat, lon, hour - pad, hour + pad)
+            }
             val start = sunCurve.num("windowStart") ?: 0.0
             val end = sunCurve.num("windowEnd") ?: 0.0
             val clock = engine.call("makeClock", offset)

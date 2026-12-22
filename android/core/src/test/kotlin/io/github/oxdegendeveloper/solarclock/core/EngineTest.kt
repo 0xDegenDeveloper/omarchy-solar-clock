@@ -29,6 +29,17 @@ class EngineTest {
         assertTrue(clock.searchCities("tok").first().name == "Tokyo")
     }
 
+    @Test fun placesKeepTheirOwnMoon() {
+        val tokyo = Place("Tokyo", "", 35.6895, 139.69171, "Asia/Tokyo")
+        val shared = Clock(engine)
+        val a = shared.snapshot(home, "moon", 0, false, now)
+        val b = shared.snapshot(tokyo, "moon", 0, false, now)
+        assertEquals(a, shared.snapshot(home, "moon", 0, false, now))
+        assertEquals(b, shared.snapshot(tokyo, "moon", 0, false, now))
+        assertEquals(b, Clock(engine).snapshot(tokyo, "moon", 0, false, now))
+        assertEquals(2, shared.moonEventRuns)
+    }
+
     @Test fun sunMatchesNode() {
         val report = engine.call("localReport", lat, lon, now, off)
         val curve = engine.call("daylightCurve", report, now, 0.0)
