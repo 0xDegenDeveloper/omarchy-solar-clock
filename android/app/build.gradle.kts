@@ -14,8 +14,8 @@ android {
         applicationId = "io.github.oxdegendeveloper.solarclock"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.1.4"
+        versionCode = 6
+        versionName = "0.1.5"
     }
 
     // One debug key for every build, so each APK installs over the last.

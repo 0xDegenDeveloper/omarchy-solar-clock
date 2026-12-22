@@ -17,6 +17,8 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -118,7 +120,9 @@ class MainActivity : Activity() {
             alpha = 0.6f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
 
-        setContentView(ScrollView(this).apply { addView(column) })
+        val page = ScrollView(this).apply { addView(column) }
+        setContentView(page)
+        keepClearOfBars(page)
         showPlace()
     }
 
@@ -130,6 +134,22 @@ class MainActivity : Activity() {
     override fun onPause() {
         super.onPause()
         main.removeCallbacks(tick)
+    }
+
+    /** Android 15 draws apps under the system bars, so the page is padded by
+     *  them (and the keyboard), with dark icons to show on its light ground. */
+    private fun keepClearOfBars(page: View) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+        page.setOnApplyWindowInsetsListener { v, insets ->
+            val i = insets.getInsets(
+                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime(),
+            )
+            v.setPadding(i.left, i.top, i.right, i.bottom)
+            WindowInsets.CONSUMED
+        }
+        val dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(dark, dark)
     }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
