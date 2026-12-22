@@ -89,7 +89,7 @@ class SolarWidget : AppWidgetProvider() {
             val snapshot = runCatching {
                 SolarApp.withClock(context) { it.snapshot(place, view, store.mode, store.alt, System.currentTimeMillis().toDouble()) }
             }.getOrNull()
-            val night = (res.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+            val style = store.style
             val bitmap = Renderer.draw(
                 snapshot ?: io.github.oxdegendeveloper.solarclock.core.Snapshot.EMPTY,
                 (place?.name?.takeIf { it.isNotBlank() } ?: "Set location").uppercase(),
@@ -98,7 +98,8 @@ class SolarWidget : AppWidgetProvider() {
                 (hDp * density).roundToInt(),
                 density,
                 density * res.configuration.fontScale,
-                if (night) Renderer.DARK else Renderer.LIGHT,
+                style.resolveInk(context),
+                style,
                 message = when {
                     place == null -> "Tap the place to choose one"
                     snapshot == null -> "Couldn't compute the sky"

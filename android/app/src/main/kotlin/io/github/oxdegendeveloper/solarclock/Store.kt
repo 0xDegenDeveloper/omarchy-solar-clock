@@ -47,6 +47,26 @@ class Store(context: Context) {
     val mode: Int get() = if (state == 2) 1 else 0
     val alt: Boolean get() = state == 1
 
+    /** The look. Unknown or missing values fall back to the defaults. */
+    var style: Style
+        get() {
+            val d = Style()
+            return Style(
+                choice("background", d.background), choice("font", d.font), choice("size", d.size),
+                choice("ink", d.ink), choice("shading", d.shading),
+            )
+        }
+        set(value) = prefs.edit()
+            .putString("background", value.background.name)
+            .putString("font", value.font.name)
+            .putString("size", value.size.name)
+            .putString("ink", value.ink.name)
+            .putString("shading", value.shading.name)
+            .apply()
+
+    private inline fun <reified T : Enum<T>> choice(key: String, default: T): T =
+        enumValues<T>().firstOrNull { it.name == prefs.getString(key, null) } ?: default
+
     /** Switch body; the view starts over. Tapping the one showing switches
      *  to the other, as the ☀ ☾ icons do in Omarchy and on the Mac. */
     fun pickView(name: String) {

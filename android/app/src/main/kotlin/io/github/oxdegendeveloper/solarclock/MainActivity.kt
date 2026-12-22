@@ -3,8 +3,9 @@ package io.github.oxdegendeveloper.solarclock
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
-import android.content.res.Configuration
+import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.location.Location
 import android.location.LocationManager
 import android.os.Build
@@ -78,6 +79,17 @@ class MainActivity : Activity() {
             alpha = 0.7f
         })
 
+        column.addView(TextView(this).apply {
+            text = "Look"
+            textSize = 16f
+            typeface = Typeface.MONOSPACE
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
+        addChoices(column, "Background", Background.entries, { it.background }) { s, v -> s.copy(background = v) }
+        addChoices(column, "Font", TextFont.entries, { it.font }) { s, v -> s.copy(font = v) }
+        addChoices(column, "Text size", TextScale.entries, { it.size }) { s, v -> s.copy(size = v) }
+        addChoices(column, "Colour", InkColor.entries, { it.ink }) { s, v -> s.copy(ink = v) }
+        addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
+
         placeText = TextView(this).apply {
             textSize = 16f
             typeface = Typeface.MONOSPACE
@@ -127,6 +139,58 @@ class MainActivity : Activity() {
             (if (place.detail.isNotBlank()) ", ${place.detail}" else "")
     }
 
+    /** One look setting: its name, and a row of choices with the current one
+     *  filled in. Picking one redraws the preview and the widgets. */
+    private fun <T : Choice> addChoices(
+        column: LinearLayout, name: String, options: List<T>, current: (Style) -> T, with: (Style, T) -> Style,
+    ) {
+        column.addView(TextView(this).apply {
+            text = name
+            alpha = 0.7f
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        val row = LinearLayout(this)
+        val chips = options.map { option ->
+            TextView(this).apply {
+                text = option.label
+                gravity = Gravity.CENTER
+                minHeight = dp(44)
+                contentDescription = "$name: ${option.label}"
+            }
+        }
+        fun mark() = chips.forEachIndexed { i, chip ->
+            val on = options[i] == current(store.style)
+            chip.isSelected = on
+            chip.setTextColor(if (on) Color.WHITE else Color.BLACK)
+            chip.background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(if (on) Color.BLACK else Color.TRANSPARENT)
+                setStroke(dp(1), Color.BLACK)
+            }
+        }
+        chips.forEachIndexed { i, chip ->
+            chip.setOnClickListener {
+                store.style = with(store.style, options[i])
+                mark()
+                redraw()
+                SolarWidget.refreshAll(this)
+            }
+            row.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = dp(6) })
+        }
+        mark()
+        column.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+    }
+
+    /** Stands in for the wallpaper behind a see-through preview: its main
+     *  colours, or a mid grey when the system won't say. */
+    private fun backdrop(): GradientDrawable {
+        val colors = Style.wallpaperColors(this)
+        val main = colors?.primaryColor?.toArgb() ?: Color.DKGRAY
+        val second = colors?.secondaryColor?.toArgb() ?: main
+        return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(main, second)).apply {
+            cornerRadius = dp(16).toFloat()
+        }
+    }
+
     private fun redraw() {
         val width = preview.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(48))
         val height = dp(260)
@@ -134,7 +198,7 @@ class MainActivity : Activity() {
         val view = store.view
         val mode = store.mode
         val alt = store.alt
-        val night = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        val style = store.style
         val density = resources.displayMetrics.density
         val fontScale = resources.configuration.fontScale
         thread(name = "solar-clock-preview") {
@@ -145,10 +209,14 @@ class MainActivity : Activity() {
                 snapshot ?: Snapshot.EMPTY,
                 (place?.name?.takeIf { it.isNotBlank() } ?: "Set location").uppercase(),
                 view, width, height, density, density * fontScale,
-                if (night) Renderer.DARK else Renderer.LIGHT,
+                style.resolveInk(this), style,
                 message = if (place == null) "Choose a place below" else if (snapshot == null) "Couldn't compute the sky" else null,
             )
-            main.post { preview.setImageBitmap(bitmap) }
+            val backdrop = if (style.background == Background.SOLID) null else backdrop()
+            main.post {
+                preview.setImageBitmap(bitmap)
+                preview.background = backdrop
+            }
         }
     }
 
