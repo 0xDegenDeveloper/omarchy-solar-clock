@@ -17,8 +17,6 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
-import android.view.WindowInsets
-import android.view.WindowInsetsController
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -40,7 +38,6 @@ import io.github.oxdegendeveloper.solarclock.core.TextScale
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
-import kotlin.math.roundToInt
 
 /**
  * The app's one screen: the clock, full width, working like the widget (tap
@@ -150,24 +147,6 @@ class MainActivity : Activity() {
         main.removeCallbacks(tick)
     }
 
-    /** Android 15 draws apps under the system bars, so the page is padded by
-     *  them (and the keyboard), with dark icons to show on its light ground. */
-    private fun keepClearOfBars(page: View) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
-        page.setOnApplyWindowInsetsListener { v, insets ->
-            val i = insets.getInsets(
-                WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime(),
-            )
-            v.setPadding(i.left, i.top, i.right, i.bottom)
-            WindowInsets.CONSUMED
-        }
-        val dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
-            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-        window.insetsController?.setSystemBarsAppearance(dark, dark)
-    }
-
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
-
     private fun showPlace() {
         val place = look.place
         placeText.text = if (place == null) "No place yet" else "Place: ${place.name}" +
@@ -213,17 +192,6 @@ class MainActivity : Activity() {
         column.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
     }
 
-    /** Stands in for the wallpaper behind a see-through preview: its main
-     *  colours, or a mid grey when the system won't say. */
-    private fun backdrop(): GradientDrawable {
-        val colors = wallpaperColors(this)
-        val main = colors?.primaryColor?.toArgb() ?: Color.DKGRAY
-        val second = colors?.secondaryColor?.toArgb() ?: main
-        return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(main, second)).apply {
-            cornerRadius = dp(16).toFloat()
-        }
-    }
-
     private fun redraw() {
         val width = preview.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(48))
         val showing = look.opening()
@@ -231,7 +199,7 @@ class MainActivity : Activity() {
         val seq = ++drawSeq
         thread(name = "solar-clock-preview") {
             val bitmap = drawShowing(this, showing, width, dp(260), noPlace = "Choose a place below")
-            val backdrop = if (showing.look.style.background == Background.SOLID) null else backdrop()
+            val backdrop = backdrop(showing.look)
             main.post {
                 if (seq != drawSeq) return@post
                 preview.setImageBitmap(bitmap)

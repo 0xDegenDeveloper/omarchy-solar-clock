@@ -23,6 +23,15 @@
             </intent-filter>
         </activity>
 
+        <!-- Chooses a widget's look; the launcher opens it. -->
+        <activity
+            android:name=".PickLookActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
         <receiver
             android:name=".SolarWidget"
             android:exported="true"
