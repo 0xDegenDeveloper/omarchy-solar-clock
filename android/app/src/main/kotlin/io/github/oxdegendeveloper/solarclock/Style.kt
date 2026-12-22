@@ -32,6 +32,11 @@ enum class Shading(override val label: String) : Choice {
     FILLED("Shaded"), LINE("Line only")
 }
 
+/** The line under the wave: the time now and the next noon, and so on. */
+enum class BottomLine(override val label: String) : Choice {
+    SHOWN("Shown"), HIDDEN("Hidden")
+}
+
 /** The look, as chosen in the app; every widget and the preview share it. */
 data class Style(
     val background: Background = Background.SOLID,
@@ -39,6 +44,7 @@ data class Style(
     val size: TextScale = TextScale.SMALL,
     val ink: InkColor = InkColor.AUTO,
     val shading: Shading = Shading.FILLED,
+    val bottomLine: BottomLine = BottomLine.SHOWN,
 ) {
     /** Auto follows dark mode on a solid card, which brings its own paper,
      *  and the wallpaper on anything the wallpaper shows through. */

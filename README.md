@@ -106,7 +106,7 @@ A home-screen widget and a small app, running the same `engine/` scripts in Rhin
 
 On the widget, tap the wave to step through the views (a widget has no right click, so the first view's ago/until line is the second tap), tap ☀ or ☾ to switch between the sun and the moon, and tap the place to open the app. It redraws every 15 minutes, on each tap, and when the clock or time zone changes. It does not scrub.
 
-The app's Look section sets how the widget is drawn, and the widget follows each tap: background (solid, smoked, glass or none), font, text size, colour and whether the wave is shaded. Auto colour follows dark mode on a solid card, and the wallpaper on a see-through one. The look is shared by every Solar Clock widget on the device.
+The app's Look section sets how the widget is drawn, and the widget follows each tap: background (solid, smoked, glass or none), font, text size, colour, whether the wave is shaded, and whether the line under it shows. Auto colour follows dark mode on a solid card, and the wallpaper on a see-through one. The look is shared by every Solar Clock widget on the device.
 
 GitHub Actions builds the APK (`.github/workflows/android.yml`): Android's resource compiler has no ARM Linux build, so it can't be built on an Asahi machine. Each push touching `android/` or `engine/` runs the core tests and uploads `solar-clock-debug-apk`. Builds are signed with one debug key from the `ANDROID_DEBUG_KEYSTORE` secret, so each installs over the last; the log prints the certificate.
 

@@ -87,10 +87,11 @@ object Renderer {
         drawSun(c, iconsLeft + dp(TOGGLE_DP) / 2, headerH / 2, dp(5f), withAlpha(if (view == "sun") 0.9f else 0.3f), dp(1.5f))
         drawMoon(c, iconsLeft + dp(TOGGLE_DP) * 1.5f, headerH / 2, dp(6f), withAlpha(if (view == "moon") 0.9f else 0.3f))
 
-        // The line under the wave.
+        // The line under the wave. Hiding it leaves the messages, which say
+        // what to do when there is no wave.
         val lineH = text.descent() - text.ascent()
         val lineTop = h - dp(14f) - lineH
-        val bottomText = message ?: snapshot.line
+        val bottomText = message ?: if (style.bottomLine == BottomLine.SHOWN) snapshot.line else ""
         if (bottomText.isNotEmpty()) {
             text.color = quiet(0.72f)
             // Shrink a little before cutting the end off, on the same baseline.
@@ -103,8 +104,9 @@ object Renderer {
             text.textSize = full
         }
 
-        // The wave, between the header and the line.
-        val plot = RectF(dp(PLOT_INSET_DP), headerH, w - dp(PLOT_INSET_DP), lineTop - dp(6f))
+        // The wave, between the header and the line, or the card's edge.
+        val plotBottom = if (bottomText.isNotEmpty()) lineTop - dp(6f) else h - dp(PLOT_INSET_DP)
+        val plot = RectF(dp(PLOT_INSET_DP), headerH, w - dp(PLOT_INSET_DP), plotBottom)
         if (snapshot.hasCurve && plot.height() > dp(30f)) {
             drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shading == Shading.FILLED, density)
         }

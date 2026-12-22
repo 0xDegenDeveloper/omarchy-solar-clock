@@ -89,6 +89,7 @@ class MainActivity : Activity() {
         addChoices(column, "Text size", TextScale.entries, { it.size }) { s, v -> s.copy(size = v) }
         addChoices(column, "Colour", InkColor.entries, { it.ink }) { s, v -> s.copy(ink = v) }
         addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
+        addChoices(column, "Bottom line", BottomLine.entries, { it.bottomLine }) { s, v -> s.copy(bottomLine = v) }
 
         placeText = TextView(this).apply {
             textSize = 16f

@@ -54,6 +54,7 @@ class Store(context: Context) {
             return Style(
                 choice("background", d.background), choice("font", d.font), choice("size", d.size),
                 choice("ink", d.ink), choice("shading", d.shading),
+                choice("bottomLine", d.bottomLine),
             )
         }
         set(value) = prefs.edit()
@@ -62,6 +63,7 @@ class Store(context: Context) {
             .putString("size", value.size.name)
             .putString("ink", value.ink.name)
             .putString("shading", value.shading.name)
+            .putString("bottomLine", value.bottomLine.name)
             .apply()
 
     private inline fun <reified T : Enum<T>> choice(key: String, default: T): T =
