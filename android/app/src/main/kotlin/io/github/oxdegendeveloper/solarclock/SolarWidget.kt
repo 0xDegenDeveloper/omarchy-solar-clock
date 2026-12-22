@@ -8,6 +8,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.widget.RemoteViews
@@ -18,6 +19,7 @@ import kotlin.math.roundToInt
  * The home-screen widget. A launcher shows a picture the app hands it, so the
  * card is drawn into a bitmap (Renderer) with transparent tap areas over it:
  * the wave steps through the views, ☀ ☾ switch body, the place opens the app.
+ * Each widget draws the look it was given and keeps its own taps (LookBook).
  * Everything is computed on the device; it refreshes every 15 minutes, on
  * each tap, and when the clock or time zone changes.
  */
@@ -38,12 +40,29 @@ class SolarWidget : AppWidgetProvider() {
         context.getSystemService(AlarmManager::class.java)?.cancel(tickIntent(context))
     }
 
+    override fun onDeleted(context: Context, ids: IntArray) {
+        val book = lookBook(context)
+        ids.forEach { book.forget(it) }
+    }
+
+    /** The system then calls onUpdate with the new ids, which draws them. */
+    override fun onRestored(context: Context, oldIds: IntArray, newIds: IntArray) =
+        lookBook(context).restore(oldIds, newIds)
+
     override fun onReceive(context: Context, intent: Intent) {
-        val store = Store(context)
+        val id = intent.getIntExtra(EXTRA_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
+        val known = id != AppWidgetManager.INVALID_APPWIDGET_ID
         when (intent.action) {
-            ACTION_WAVE -> { store.state = store.state + 1; renderAsync(context, allIds(context)) }
-            ACTION_VIEW -> { store.pickView(intent.getStringExtra(EXTRA_VIEW) ?: "sun"); renderAsync(context, allIds(context)) }
-            ACTION_TICK, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED ->
+            ACTION_WAVE -> if (known) {
+                lookBook(context).tapWave(id)
+                renderAsync(context, intArrayOf(id))
+            }
+            ACTION_VIEW -> if (known) {
+                lookBook(context).tapView(id, intent.getStringExtra(EXTRA_VIEW) ?: "sun")
+                renderAsync(context, intArrayOf(id))
+            }
+            ACTION_TICK -> renderAsync(context, if (known) intArrayOf(id) else allIds(context))
+            Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED ->
                 renderAsync(context, allIds(context))
             else -> super.onReceive(context, intent)
         }
@@ -70,54 +89,37 @@ class SolarWidget : AppWidgetProvider() {
         const val ACTION_VIEW = "io.github.oxdegendeveloper.solarclock.VIEW"
         const val ACTION_TICK = "io.github.oxdegendeveloper.solarclock.TICK"
         const val EXTRA_VIEW = "view"
+        const val EXTRA_WIDGET = "widget"
 
-        /** Redraws every widget, e.g. after the place changes in the app. */
+        /** Redraws one widget. */
+        fun refresh(context: Context, id: Int) {
+            context.sendBroadcast(
+                Intent(context, SolarWidget::class.java).setAction(ACTION_TICK).putExtra(EXTRA_WIDGET, id),
+            )
+        }
+
+        /** Redraws every widget, e.g. after a look changes in the app. */
         fun refreshAll(context: Context) {
             context.sendBroadcast(Intent(context, SolarWidget::class.java).setAction(ACTION_TICK))
         }
 
-        private fun allIds(context: Context): IntArray =
+        fun allIds(context: Context): IntArray =
             AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, SolarWidget::class.java))
 
         private fun views(context: Context, manager: AppWidgetManager, id: Int): RemoteViews {
-            val store = Store(context)
-            val res = context.resources
-            val density = res.displayMetrics.density
-            val (wDp, hDp) = sizeDp(res.configuration, manager.getAppWidgetOptions(id))
-            val place = store.place
-            val view = store.view
-            val snapshot = runCatching {
-                SolarApp.withClock(context) { it.snapshot(place, view, store.mode, store.alt, System.currentTimeMillis().toDouble()) }
-            }.getOrNull()
-            val style = store.style
-            val bitmap = Renderer.draw(
-                snapshot ?: io.github.oxdegendeveloper.solarclock.core.Snapshot.EMPTY,
-                (place?.name?.takeIf { it.isNotBlank() } ?: "Set location").uppercase(),
-                view,
-                (wDp * density).roundToInt(),
-                (hDp * density).roundToInt(),
-                density,
-                density * res.configuration.fontScale,
-                style.resolveInk(context),
-                style,
-                message = when {
-                    place == null -> "Tap the place to choose one"
-                    snapshot == null -> "Couldn't compute the sky"
-                    else -> null
-                },
+            val density = context.resources.displayMetrics.density
+            val (wDp, hDp) = sizeDp(context.resources.configuration, manager.getAppWidgetOptions(id))
+            val bitmap = drawShowing(
+                context, lookBook(context).showing(id),
+                (wDp * density).roundToInt(), (hDp * density).roundToInt(),
+                noPlace = "Tap the place to choose one",
             )
             return RemoteViews(context.packageName, R.layout.widget).apply {
                 setImageViewBitmap(R.id.picture, bitmap)
-                setOnClickPendingIntent(R.id.tap_wave, broadcast(context, ACTION_WAVE, null, 1))
-                setOnClickPendingIntent(R.id.tap_sun, broadcast(context, ACTION_VIEW, "sun", 2))
-                setOnClickPendingIntent(R.id.tap_moon, broadcast(context, ACTION_VIEW, "moon", 3))
-                setOnClickPendingIntent(
-                    R.id.tap_place,
-                    PendingIntent.getActivity(
-                        context, 4, Intent(context, MainActivity::class.java),
-                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-                    ),
-                )
+                setOnClickPendingIntent(R.id.tap_wave, tap(context, id, ACTION_WAVE, null))
+                setOnClickPendingIntent(R.id.tap_sun, tap(context, id, ACTION_VIEW, "sun"))
+                setOnClickPendingIntent(R.id.tap_moon, tap(context, id, ACTION_VIEW, "moon"))
+                setOnClickPendingIntent(R.id.tap_place, openApp(context, id))
             }
         }
 
@@ -134,13 +136,32 @@ class SolarWidget : AppWidgetProvider() {
             return w to h
         }
 
-        private fun broadcast(context: Context, action: String, view: String?, code: Int): PendingIntent {
+        /** Android counts intents that differ only in their extras as one, so
+         *  each widget's taps get an address of their own. Without it, every
+         *  tap would go to the widget drawn last. */
+        private fun address(id: Int, what: String): Uri = Uri.parse("solarclock://widget/$id/$what")
+
+        private fun tap(context: Context, id: Int, action: String, view: String?): PendingIntent {
             val intent = Intent(context, SolarWidget::class.java).setAction(action)
+                .setData(address(id, view ?: "wave"))
+                .putExtra(EXTRA_WIDGET, id)
             if (view != null) intent.putExtra(EXTRA_VIEW, view)
-            return PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            return PendingIntent.getBroadcast(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         }
 
-        private fun tickIntent(context: Context): PendingIntent = broadcast(context, ACTION_TICK, null, 5)
+        /** Opens the app on this widget's look, whether or not it's running. */
+        private fun openApp(context: Context, id: Int): PendingIntent {
+            val intent = Intent(context, MainActivity::class.java)
+                .setData(address(id, "place"))
+                .putExtra(EXTRA_WIDGET, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            return PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        }
+
+        private fun tickIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+            context, 5, Intent(context, SolarWidget::class.java).setAction(ACTION_TICK),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 
         /** Every 15 minutes, inexact so the system can batch it with other
          *  wake-ups; the clock itself needs no network. */

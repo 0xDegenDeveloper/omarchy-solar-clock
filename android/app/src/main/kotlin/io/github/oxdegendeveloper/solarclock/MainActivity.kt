@@ -25,8 +25,18 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import io.github.oxdegendeveloper.solarclock.core.Background
+import io.github.oxdegendeveloper.solarclock.core.BottomLine
+import io.github.oxdegendeveloper.solarclock.core.Choice
+import io.github.oxdegendeveloper.solarclock.core.InkColor
+import io.github.oxdegendeveloper.solarclock.core.Look
+import io.github.oxdegendeveloper.solarclock.core.LookBook
 import io.github.oxdegendeveloper.solarclock.core.Place
-import io.github.oxdegendeveloper.solarclock.core.Snapshot
+import io.github.oxdegendeveloper.solarclock.core.Shading
+import io.github.oxdegendeveloper.solarclock.core.Showing
+import io.github.oxdegendeveloper.solarclock.core.Style
+import io.github.oxdegendeveloper.solarclock.core.TextFont
+import io.github.oxdegendeveloper.solarclock.core.TextScale
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -39,12 +49,16 @@ import kotlin.math.roundToInt
  */
 class MainActivity : Activity() {
     private val main = Handler(Looper.getMainLooper())
-    private lateinit var store: Store
+    private lateinit var book: LookBook
+
+    /** The look shown and edited. */
+    private val look: Look get() = book.look(book.editing)
     private lateinit var preview: ImageView
     private lateinit var placeText: TextView
     private lateinit var search: EditText
     private lateinit var results: LinearLayout
     private var searchSeq = 0
+    private var drawSeq = 0
     private val tick = object : Runnable {
         override fun run() {
             redraw()
@@ -54,7 +68,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        store = Store(this)
+        book = lookBook(this)
         val pad = dp(24)
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -155,7 +169,7 @@ class MainActivity : Activity() {
     private fun dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
 
     private fun showPlace() {
-        val place = store.place
+        val place = look.place
         placeText.text = if (place == null) "No place yet" else "Place: ${place.name}" +
             (if (place.detail.isNotBlank()) ", ${place.detail}" else "")
     }
@@ -179,7 +193,7 @@ class MainActivity : Activity() {
             }
         }
         fun mark() = chips.forEachIndexed { i, chip ->
-            val on = options[i] == current(store.style)
+            val on = options[i] == current(look.style)
             chip.isSelected = on
             chip.setTextColor(if (on) Color.WHITE else Color.BLACK)
             chip.background = GradientDrawable().apply {
@@ -190,10 +204,8 @@ class MainActivity : Activity() {
         }
         chips.forEachIndexed { i, chip ->
             chip.setOnClickListener {
-                store.style = with(store.style, options[i])
+                keep(look.copy(style = with(look.style, options[i])))
                 mark()
-                redraw()
-                SolarWidget.refreshAll(this)
             }
             row.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = dp(6) })
         }
@@ -204,7 +216,7 @@ class MainActivity : Activity() {
     /** Stands in for the wallpaper behind a see-through preview: its main
      *  colours, or a mid grey when the system won't say. */
     private fun backdrop(): GradientDrawable {
-        val colors = Style.wallpaperColors(this)
+        val colors = wallpaperColors(this)
         val main = colors?.primaryColor?.toArgb() ?: Color.DKGRAY
         val second = colors?.secondaryColor?.toArgb() ?: main
         return GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(main, second)).apply {
@@ -214,27 +226,14 @@ class MainActivity : Activity() {
 
     private fun redraw() {
         val width = preview.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(48))
-        val height = dp(260)
-        val place = store.place
-        val view = store.view
-        val mode = store.mode
-        val alt = store.alt
-        val style = store.style
-        val density = resources.displayMetrics.density
-        val fontScale = resources.configuration.fontScale
+        val showing = look.opening()
+        // A slow drawing of an earlier look mustn't land on top of this one.
+        val seq = ++drawSeq
         thread(name = "solar-clock-preview") {
-            val snapshot = runCatching {
-                SolarApp.withClock(this) { it.snapshot(place, view, mode, alt, System.currentTimeMillis().toDouble()) }
-            }.getOrNull()
-            val bitmap = Renderer.draw(
-                snapshot ?: Snapshot.EMPTY,
-                (place?.name?.takeIf { it.isNotBlank() } ?: "Set location").uppercase(),
-                view, width, height, density, density * fontScale,
-                style.resolveInk(this), style,
-                message = if (place == null) "Choose a place below" else if (snapshot == null) "Couldn't compute the sky" else null,
-            )
-            val backdrop = if (style.background == Background.SOLID) null else backdrop()
+            val bitmap = drawShowing(this, showing, width, dp(260), noPlace = "Choose a place below")
+            val backdrop = if (showing.look.style.background == Background.SOLID) null else backdrop()
             main.post {
+                if (seq != drawSeq) return@post
                 preview.setImageBitmap(bitmap)
                 preview.background = backdrop
             }
@@ -250,14 +249,22 @@ class MainActivity : Activity() {
         val right = v.width - Renderer.RIGHT_DP * density
         val toggle = Renderer.TOGGLE_DP * density
         when {
-            e.y < header && e.x in (right - 2 * toggle)..(right - toggle) -> store.pickView("sun")
-            e.y < header && e.x in (right - toggle)..right -> store.pickView("moon")
-            e.y >= header -> store.state = store.state + 1
+            e.y < header && e.x in (right - 2 * toggle)..(right - toggle) -> open(look.opening().viewTapped("sun"))
+            e.y < header && e.x in (right - toggle)..right -> open(look.opening().viewTapped("moon"))
+            e.y >= header -> open(look.opening().waveTapped())
             else -> search.requestFocus()
         }
+        return true
+    }
+
+    /** What the preview shows is what the look opens on. */
+    private fun open(showing: Showing) = keep(showing.look.copy(view = showing.view, state = showing.state))
+
+    /** Saves an edited look, and redraws the preview and the widgets. */
+    private fun keep(edited: Look) {
+        book.save(edited)
         redraw()
         SolarWidget.refreshAll(this)
-        return true
     }
 
     private fun onQuery(query: String) {
@@ -318,14 +325,11 @@ class MainActivity : Activity() {
     }
 
     private fun pick(place: Place) {
-        store.place = place
-        store.state = 0
+        keep(look.copy(place = place))
         searchSeq++
         search.setText("")
         showResults(emptyList())
         showPlace()
-        redraw()
-        SolarWidget.refreshAll(this)
     }
 
     private fun useDeviceLocation() {

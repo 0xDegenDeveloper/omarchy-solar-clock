@@ -7,8 +7,12 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
+import io.github.oxdegendeveloper.solarclock.core.Background
+import io.github.oxdegendeveloper.solarclock.core.BottomLine
 import io.github.oxdegendeveloper.solarclock.core.LabelMode
+import io.github.oxdegendeveloper.solarclock.core.Shading
 import io.github.oxdegendeveloper.solarclock.core.Snapshot
+import io.github.oxdegendeveloper.solarclock.core.Style
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
