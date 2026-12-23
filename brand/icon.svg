@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+<!-- Made by tools/update-icon from sun.svg. Change it there. -->
+<rect width="108" height="108" rx="25" fill="#17595C"/>
+<g transform="translate(7.6304 7.6304) scale(0.8587)">
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(0.00 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(25.71 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(51.43 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(77.14 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(102.86 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(128.57 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(154.29 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(180.00 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(205.71 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(231.43 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(257.14 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(282.86 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(308.57 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(334.29 54 54)"/>
+<path d="M28,54 a26,26 0 1,0 52,0 a26,26 0 1,0 -52,0 Z" fill="#F7C548"/>
+<path d="M29.5,45.2 Q54,34 78.5,45.2 L80,40 Q77,36 74.2,37.6 Q54,28.5 33.8,37.6 Q31,40 29.5,45.2 Z" fill="#C93F17"/>
+<path d="M31.9,42.1 L34.8,40.9" fill="none" stroke="#FFF1CF" stroke-width="2"/>
+<path d="M37.7,39.8 L40.5,39.0" fill="none" stroke="#FFF1CF" stroke-width="2"/>
+<path d="M43.4,38.3 L46.3,37.8" fill="none" stroke="#FFF1CF" stroke-width="2"/>
+<path d="M49.2,37.4 L52.0,37.2" fill="none" stroke="#FFF1CF" stroke-width="2"/>
+<path d="M54.9,37.2 L57.8,37.3" fill="none" stroke="#FFF1CF" stroke-width="2"/>
+<path d="M60.7,37.6 L63.5,38.1" fill="none" stroke="#FFF1CF" stroke-width="2"/>
+<path d="M66.4,38.7 L69.3,39.5" fill="none" stroke="#FFF1CF" stroke-width="2"/>
+<path d="M72.2,40.5 L75.0,41.6" fill="none" stroke="#FFF1CF" stroke-width="2"/>
+<path d="M77,41 q10,5 8,20 l-6,-4 q0,-9 -5,-13 z" fill="#C93F17"/>
+<path d="M78,40 q14,1 16,13 l-7,-1 q-3,-7 -10,-8 z" fill="#EF7B26"/>
+<path d="M74,41.5 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0 Z" fill="#C93F17"/>
+<path d="M36,52 l-8,-2 M72,52 l8,-2 M51,53 q3,-3 6,0" fill="none" stroke="#2B120A" stroke-width="2.6"/>
+<path d="M34.7,54.5 a8.8,8.8 0 1,0 17.6,0 a8.8,8.8 0 1,0 -17.6,0 Z" fill="#2B120A" stroke="#2B120A" stroke-width="2.6"/>
+<path d="M55.7,54.5 a8.8,8.8 0 1,0 17.6,0 a8.8,8.8 0 1,0 -17.6,0 Z" fill="#2B120A" stroke="#2B120A" stroke-width="2.6"/>
+<path d="M39,53 a5,5 0 0 1 4,-4 M60,53 a5,5 0 0 1 4,-4" fill="none" stroke="#FFF1CF" stroke-width="2" stroke-linecap="round"/>
+<path d="M48,70 h12" fill="none" stroke="#2B120A" stroke-width="3" stroke-linecap="round"/>
+</g>
+</svg>

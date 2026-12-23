@@ -1,8 +1,10 @@
+<img src="brand/icon.svg" width="112" alt="A sun in a headband and dark glasses, not smiling">
+
 # Hippie Widgets
 
-The sun and the moon as a wave crossing the horizon, on Android and the Mac. For Omarchy, see [hippie-widgets-omarchy](https://github.com/NovemberFork/hippie-widgets-omarchy).
+The sun and the moon as a wave crossing the horizon, on Android and the Mac. For Omarchy, see [hippie-widgets-omarchy](https://github.com/NovemberFork/hippie-widgets-omarchy). See it at [hippie-widgets.novemberfork.io](https://hippie-widgets.novemberfork.io).
 
-`engine/` is the astronomy (sun, moon, places), shared by every version. `android/` is the Android home-screen widget and its app. `apple/` is the Mac menu bar app.
+`engine/` is the astronomy (sun, moon, places), shared by every version. `android/` is the Android home-screen widget and its app. `apple/` is the Mac menu bar app. `brand/` is the icon, and how to replace it.
 
 ## Android
 

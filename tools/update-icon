@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Makes every version of the icon from brand/sun.svg.
+
+To change the icon, replace brand/sun.svg and run tools/update-icon. The
+drawing needs a square viewBox and a see-through background, and can use
+paths and circles, with fills, strokes and rotate(). Android's drawings can't
+do much more, so anything else stops here with a message.
+
+The color behind it is van_teal in the Android app's colors.xml. The PNGs need
+rsvg-convert (librsvg).
+"""
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+root = Path(__file__).resolve().parent.parent
+brand = root / "brand"
+res = root / "android/app/src/main/res"
+SVG = "{http://www.w3.org/2000/svg}"
+ATTRIBUTES = {
+    "fill": "fillColor", "stroke": "strokeColor", "stroke-width": "strokeWidth",
+    "stroke-linecap": "strokeLineCap", "stroke-linejoin": "strokeLineJoin", "fill-rule": "fillType",
+}
+
+
+def number(n):
+    return f"{n:.4f}".rstrip("0").rstrip(".")
+
+
+def android_path(shape, indent):
+    a = dict(shape.attrib)
+    turn = a.pop("transform", None)
+    if shape.tag == SVG + "path":
+        d = a.pop("d")
+    elif shape.tag == SVG + "circle":
+        x, y, r = (float(a.pop(k, 0)) for k in ("cx", "cy", "r"))
+        d = f"M{number(x - r)},{number(y)} a{number(r)},{number(r)} 0 1,0 {number(2 * r)},0 a{number(r)},{number(r)} 0 1,0 {number(-2 * r)},0 Z"
+    else:
+        sys.exit(f"brand/sun.svg: can't turn <{shape.tag.replace(SVG, '')}> into an Android drawing; use paths and circles")
+    # SVG fills with black unless told not to; Android doesn't fill.
+    a.setdefault("fill", "#000000")
+    out = f'<path android:pathData="{d}"'
+    for name, value in a.items():
+        if name not in ATTRIBUTES:
+            sys.exit(f"brand/sun.svg: can't turn {name}=\"{value}\" into an Android drawing")
+        if value == "none":
+            continue
+        if name in ("fill", "stroke") and not re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value):
+            sys.exit(f"brand/sun.svg: write {name}=\"{value}\" as #RRGGBB")
+        out += f' android:{ATTRIBUTES[name]}="{"evenOdd" if value == "evenodd" else value}"'
+    out += " />"
+    if turn:
+        m = re.fullmatch(r"rotate\(([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)\)", turn.strip())
+        if not m:
+            sys.exit(f"brand/sun.svg: can't use transform=\"{turn}\"; only rotate(angle x y)")
+        out = f'<group android:rotation="{m[1]}" android:pivotX="{m[2]}" android:pivotY="{m[3]}">{out}</group>'
+    return indent + out
+
+
+source = (brand / "sun.svg").read_text()
+sun = ET.fromstring(source)
+x, y, w, h = map(float, sun.get("viewBox").replace(",", " ").split())
+if w != h:
+    sys.exit("brand/sun.svg: the viewBox needs to be square")
+teal = re.search(r'name="van_teal">(#\w{6})<', (res / "values/colors.xml").read_text())[1]
+
+
+def fit(size, canvas=108):
+    """The scale and the shift that put the drawing in the middle."""
+    s = size / w
+    return s, canvas / 2 - s * (x + w / 2), canvas / 2 - s * (y + h / 2)
+
+
+# Launchers show the middle 72 of 108, in a circle or a square of their own.
+s, dx, dy = fit(61.3333)
+shapes = "\n".join(android_path(e, " " * 8) for e in sun)
+(res / "drawable/ic_launcher_foreground.xml").write_text(f'''<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/update-icon from brand/sun.svg. Change it there. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group android:scaleX="{number(s)}" android:scaleY="{number(s)}" android:translateX="{number(dx)}" android:translateY="{number(dy)}">
+{shapes}
+    </group>
+</vector>
+''')
+
+s, dx, dy = fit(79)
+body = source[source.index(">", source.index("<svg")) + 1:source.rindex("</svg>")].strip()
+(brand / "icon.svg").write_text(f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+<!-- Made by tools/update-icon from sun.svg. Change it there. -->
+<rect width="108" height="108" rx="25" fill="{teal}"/>
+<g transform="translate({number(dx)} {number(dy)}) scale({number(s)})">
+{body}
+</g>
+</svg>
+''')
+for size in (180, 512):
+    subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), "-o", brand / f"icon-{size}.png", brand / "icon.svg"], check=True)
+print("Icon updated. The site has its own copy: run tools/update-icon there once this is pushed.")
