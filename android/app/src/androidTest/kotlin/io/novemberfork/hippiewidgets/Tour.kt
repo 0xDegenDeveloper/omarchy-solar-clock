@@ -257,11 +257,11 @@ class Tour : Instrumentation() {
         val book = lookBook(app)
         val before = book.look(1)
         val activity = open(DayNight.DAY)
-        fun said() = nodes().mapNotNull { it.contentDescription?.toString() }.first { d -> Sky.entries.any { d.startsWith("${it.label}, ") } }
+        fun said() = nodes().mapNotNull { it.contentDescription?.toString() }.first { it.startsWith("Woodstock. ") }.removePrefix("Woodstock. ")
         fun still(after: String) = check("still on the moon's countdown after $after", said().startsWith("Moon, Countdown."))
         fun wave(right: Float) {
             // The switch is in the corner; the rest of the wave steps through.
-            val on = Rect().also { r -> nodes().first { n -> n.contentDescription?.toString() == said() }.getBoundsInScreen(r) }
+            val on = Rect().also { r -> nodes().first { n -> n.contentDescription?.toString() == "Woodstock. ${said()}" }.getBoundsInScreen(r) }
             if (right > 0) touch(on.right - right * density, on.top + 14 * density) else touch(on.exactCenterX(), on.exactCenterY())
             settle()
         }
