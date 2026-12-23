@@ -13,6 +13,7 @@ import io.novemberfork.hippiewidgets.core.LabelMode
 import io.novemberfork.hippiewidgets.core.Shading
 import io.novemberfork.hippiewidgets.core.Snapshot
 import io.novemberfork.hippiewidgets.core.Style
+import io.novemberfork.hippiewidgets.core.placeWave
 import kotlin.math.PI
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -132,14 +133,15 @@ object Renderer {
         val width = plot.width()
         val height = plot.height()
         val pad = dp(6f)
-        val mid = height / 2
-        val amp = max(1f, mid - pad)
+        // Room for two lines of labels, which can stack.
+        val place = placeWave(s.heights, height, pad, 2 * (text.descent() - text.ascent()) + dp(4f))
+        val mid = place.horizon
         c.save()
         c.translate(plot.left, plot.top)
 
         val n = s.heights.size - 1
         fun xAt(f: Double) = (f * width).toFloat()
-        fun yAt(h: Double) = (mid - h * amp).toFloat()
+        fun yAt(h: Double) = (mid - h * place.scale).toFloat()
         val xs = (0..n).map { xAt(it.toDouble() / n) }
         val ys = s.heights.map { yAt(it) }
 
@@ -186,7 +188,7 @@ object Renderer {
 
         // Labels, placed as the Omarchy chart places them.
         text.color = alpha(1f)
-        val labels = layout(s, width, height, pad, text, density, ys)
+        val labels = layout(s, width, mid, text, density, ys)
         val measure = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = max(1f, dp(1f))
@@ -229,8 +231,7 @@ object Renderer {
      *  the card; lengths centred between measuring lines; the lunar cycle's
      *  dates under a peak or over a trough, clear of the wave. Overlaps stack away from the
      *  horizon. */
-    private fun layout(s: Snapshot, width: Float, height: Float, pad: Float, text: Paint, density: Float, ys: List<Float>): List<Label> {
-        val mid = height / 2
+    private fun layout(s: Snapshot, width: Float, mid: Float, text: Paint, density: Float, ys: List<Float>): List<Label> {
         val gapX = 5 * density
         val gapY = 3 * density
         val h = text.descent() - text.ascent()
