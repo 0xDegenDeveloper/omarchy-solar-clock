@@ -50,7 +50,6 @@ class Shop(context: Context, private val changed: () -> Unit) {
     private val client = BillingClient.newBuilder(app)
         .setListener { result, purchases -> if (result.ok) settle(purchases.orEmpty(), all = false) }
         .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
-        .enableAutoServiceReconnection()
         .build()
 
     /** Asks what it costs, and whether it has been bought. */
@@ -59,9 +58,12 @@ class Shop(context: Context, private val changed: () -> Unit) {
         // Asking to connect twice is answered with an error.
         if (connecting) return
         connecting = true
+        // It doesn't always answer, and a later try might.
+        val slow = Runnable { connecting = false; if (open == null) tell { open = false } }
+        main.postDelayed(slow, 10_000)
         client.startConnection(object : BillingClientStateListener {
             override fun onBillingSetupFinished(result: BillingResult) {
-                main.post { connecting = false }
+                main.post { connecting = false; main.removeCallbacks(slow) }
                 if (result.ok) query() else tell { open = false }
             }
             override fun onBillingServiceDisconnected() { main.post { connecting = false } }
@@ -87,7 +89,10 @@ class Shop(context: Context, private val changed: () -> Unit) {
     fun buy(activity: Activity): Boolean {
         val product = product ?: return false
         val item = ProductDetailsParams.newBuilder().setProductDetails(product).apply { offer()?.offerToken?.let { setOfferToken(it) } }.build()
-        return client.launchBillingFlow(activity, BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(item)).build()).ok
+        val opened = client.launchBillingFlow(activity, BillingFlowParams.newBuilder().setProductDetailsParamsList(listOf(item)).build()).ok
+        // Most likely the connection went; have it back for the next try.
+        if (!opened) ask()
+        return opened
     }
 
     /** `all` says these are all there are, so a missing one was refunded. */
