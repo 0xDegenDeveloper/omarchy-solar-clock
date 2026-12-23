@@ -23,7 +23,7 @@ enum class InkColor(override val label: String) : Choice {
 }
 
 enum class Shading(override val label: String) : Choice {
-    FILLED("Shaded"), LINE("Line only")
+    FILLED("On"), LINE("Off")
 }
 
 enum class LineKind(override val label: String) : Choice {
@@ -35,9 +35,10 @@ enum class Fade(override val label: String) : Choice {
     NONE("Off"), WAVE("Follow the sky")
 }
 
-/** What marks now: a plain dot, or the sun from the icon in one of its glasses. */
+/** What marks now: a plain dot, or a face in glasses. It's the sun's face on the
+ *  sun's wave, the moon's on the moon's, and a daisy for the seasons. */
 enum class Dot(override val label: String) : Choice {
-    PLAIN("Plain"), SUNSET("Sunset glasses"), SUNRISE("Sunrise glasses"), SUNSET_VAN("Van glasses"), CLASSIC("Dark glasses")
+    PLAIN("Plain"), SUNSET("Sunset glasses"), SUNRISE("Sunrise glasses"), SUNSET_VAN("Van glasses")
 }
 
 /** How a look is drawn. */
@@ -53,6 +54,8 @@ data class Style(
     val dot: Dot = Dot.PLAIN,
     /** Kept while the look has another theme, for coming back to. */
     val custom: Custom? = null,
+    /** Whether the card follows the day; null leaves it to the theme. */
+    val daily: Boolean? = null,
 ) {
     private val own: Custom? get() = custom.takeIf { theme == Theme.CUSTOM }
 
@@ -63,10 +66,16 @@ data class Style(
     val shades: Boolean get() = own?.let { it.colors.fill != null } ?: theme.shades
 
     /** Whether the whole card changes with the time of day. */
-    val changes: Boolean get() = own?.changes ?: theme.changes
+    val changes: Boolean get() = own?.changes ?: (colors != null && daily ?: theme.changes)
 
-    /** The moon keeps its plain dot: a sun has no business there. */
-    fun dotOn(sky: Sky): Dot = if (sky == Sky.MOON) Dot.PLAIN else dot
+    /** The same, with the card following the day or not. */
+    fun following(on: Boolean): Style =
+        if (theme == Theme.CUSTOM) copy(custom = custom?.copy(changes = on)) else copy(daily = on.takeIf { it != theme.changes })
+
+    /** In another theme, which starts with its own text colour. A card told to
+     *  follow the day still does; one told not to was another theme's. */
+    fun wearing(theme: Theme): Style =
+        copy(theme = theme, ink = if (theme == Theme.PLAIN) ink else InkColor.AUTO, daily = daily.takeIf { it == true })
 
     /** Whether the wave's colors change along it, whatever the card does. */
     val fades: Boolean get() = fade == Fade.WAVE

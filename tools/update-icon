@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Makes every version of the icon from the drawings in brand/icons.
 
-DEFAULT below is the one used where nobody can choose. Each drawing also
-becomes an app icon and a dot people can choose, and all but PLAIN_ONLY an app
-icon coming up over brand/stripes.svg. After changing any, run
+DEFAULT below is the one used where nobody can choose. The lists after it say
+which drawings are also app icons people can choose, on their own or coming up
+over brand/stripes.svg, and which are dots. After changing any, run
 tools/update-icon. Each needs a square viewBox and a see-through background, and can use
 paths and circles, with fills, strokes and rotate(). Android's drawings can't
 do much more, so anything else stops here with a message.
@@ -18,7 +18,11 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 DEFAULT = "sunset_bare"
-PLAIN_ONLY = {"classic"}
+# Drawings the app offers as its icon, with the stripes and without, and as dots.
+STRIPED = {"sunset_bare", "sunrise_bare", "sunset_van_bare", "moon_sunset", "daisy_sunset"}
+ICONS = STRIPED | {"sunset", "classic"}
+GLASSES = ("sunset", "sunrise", "sunset_van")
+DOTS = {f"{g}_bare" for g in GLASSES} | {f"{who}_{g}" for who in ("moon", "daisy") for g in GLASSES}
 
 root = Path(__file__).resolve().parent.parent
 brand = root / "brand"
@@ -153,21 +157,28 @@ for size in (180, 512):
 # Google rounds the corners itself.
 png(icon(default, teal, sun.svg(79), corners=False), 512, root / "store/pictures/icon-512.png")
 
-# The ones people can choose.
+# The ones people can choose. Android's are all made here, so any left over from
+# a drawing that isn't offered now can go.
+for old in [*res.glob("drawable/dot_*.xml"), *res.glob("drawable/ic_launcher_*_foreground.xml"), *res.glob("mipmap-anydpi-v26/ic_launcher_*.xml")]:
+    if "Made by tools/update-icon" in old.read_text():
+        old.unlink()
 (brand / "made").mkdir(exist_ok=True)
 for file in sorted((brand / "icons").glob("*.svg")):
     name, note = file.stem, f"icons/{file.name}"
     if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
         sys.exit(f"brand/{note}: Android needs a name of small letters, digits and _")
     one = Drawing(note)
-    vector(f"dot_{name}", note, one.android(100, 100), 24, 100)
-    vector(f"ic_launcher_{name}_foreground", note, one.android(LAUNCHER))
-    launcher(name, "van_teal")
+    if name in DOTS:
+        vector(f"dot_{name}", note, one.android(100, 100), 24, 100)
+    if name in ICONS:
+        vector(f"ic_launcher_{name}_foreground", note, one.android(LAUNCHER))
+        launcher(name, "van_teal")
     (brand / f"made/{name}.svg").write_text(icon(note, teal, one.svg(79)))
-    if name in PLAIN_ONLY:
+    if name == "classic":
         continue
-    vector(f"ic_launcher_{name}_stripes_foreground", note, one.android(LAUNCHER) + "\n" + stripes.android(108))
-    launcher(f"{name}_stripes", "van_dusk")
+    if name in STRIPED:
+        vector(f"ic_launcher_{name}_stripes_foreground", note, one.android(LAUNCHER) + "\n" + stripes.android(108))
+        launcher(f"{name}_stripes", "van_dusk")
     # The stripes are placed for launchers, so show what a launcher would.
     whole = f'<g transform="translate(-27 -27) scale(1.5)">\n{one.svg(LAUNCHER)}\n{stripes.svg(108)}\n</g>'
     (brand / f"made/{name}-stripes.svg").write_text(icon(note, dusk, whole))

@@ -407,7 +407,7 @@ class LooksActivity : Screen() {
         column.addView(skies)
 
         val more = Rows<Sky>(this)
-        more.add("Style", look.style.run { "${background.label}, ${font.label}, ${size.label}" }, open = { go(Shown.STYLE) })
+        more.add("Style", about(look.style), open = { go(Shown.STYLE) })
         more.add(
             "Place", look.place?.let { p -> listOf(p.name, p.detail).filter { it.isNotBlank() }.joinToString(", ") }
                 ?: "Not chosen yet. The sun is somewhere.",
@@ -582,46 +582,67 @@ class LooksActivity : Screen() {
     }
 
     private fun fillStyle() {
+        heading("Card")
         addChoices(column, "Background", Background.entries, { it.background }) { s, v -> s.copy(background = v) }
+
+        heading("Text")
         val colour = addChoices(column, "Text color", InkColor.entries, { it.ink }) { s, v -> s.copy(ink = v) }
-        // A theme's own card has its own text; off it, the wallpaper decides.
-        marks += {
-            val themed = look.style.colors != null && look.style.background == Background.SOLID
-            colour.visibility = if (themed) View.GONE else View.VISIBLE
-        }
         addChoices(column, "Font", TextFont.entries, { it.font }) { s, v -> s.copy(font = v) }
         addChoices(column, "Text size", TextScale.entries, { it.size }) { s, v -> s.copy(size = v) }
-        val wave = addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
+
+        heading("Wave")
         addChoices(column, "Line", LineKind.entries, { it.line }) { s, v -> s.copy(line = v) }
-        addChoices(column, "Color fade", Fade.entries, { it.fade }) { s, v -> s.copy(fade = v) }
-        column.addView(TextView(this).apply {
-            text = "Dot"
-            alpha = 0.85f
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        val suns = Dot.entries.map { it.picture?.let { p -> getDrawable(p) } }
+        val shading = addChoices(column, "Shading", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
+
+        heading("Through the day")
+        val days = Rows<Sky>(this)
+        fun follow(on: Boolean, was: Boolean, with: Style): Boolean {
+            if (on != was) { keep(look.copy(style = with)); marks.forEach { it() } }
+            return true
+        }
+        days.add("Wave follows the sky", "Sunrise and sunset colors where they happen, night colors below the line", on = look.style.fades) { on ->
+            follow(on, look.style.fades, look.style.copy(fade = if (on) Fade.WAVE else Fade.NONE))
+        }
+        column.addView(days, LinearLayout.LayoutParams(-1, -2))
+        val card = Rows<Sky>(this)
+        card.add("Card follows the day", "Its own color by day, others at sunrise, sunset and night", on = look.style.changes) { on ->
+            follow(on, look.style.changes, look.style.following(on))
+        }
+        column.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        heading("Dot")
+        val seen = (tried ?: look.opening()).sky
         pictures(column, "Dot", Dot.entries, 36, { dot ->
             // On the look's own card, where it's going.
             val ink = look.style.resolveInk(applicationContext)
-            (suns[dot.ordinal] ?: InsetDrawable(GradientDrawable().apply {
+            (dot.picture(seen)?.let { getDrawable(it) } ?: InsetDrawable(GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
                 setColor(ink.theme?.dot ?: ink.ink)
             }, dp(13))) to ink.paper
-        }, { look.style.dot }) { dot ->
-            keep(look.copy(style = look.style.copy(dot = dot)))
-            // The moon's wave would show no difference.
-            if ((tried ?: look.opening()).sky == Sky.MOON) listOf(Sky.SUN, Sky.SEASONS).firstOrNull { look.of(it).on }?.let {
-                tried = look.open(it)
-                redraw()
-            }
-        }
+        }, { look.style.dot }) { dot -> keep(look.copy(style = look.style.copy(dot = dot))) }
         column.addView(TextView(this).apply {
-            text = "For the sun and the seasons. The moon keeps its plain dot."
+            text = "Pick the glasses. The sun, the moon and the seasons\u2019 daisy share them."
             alpha = 0.85f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
         marks += {
-            wave.visibility = if (look.style.shades) View.VISIBLE else View.GONE
+            val s = look.style
+            // A theme's own card has its own text; off it, the wallpaper decides.
+            colour.visibility = if (s.colors != null && s.background == Background.SOLID) View.GONE else View.VISIBLE
+            shading.visibility = if (s.shades) View.VISIBLE else View.GONE
+            // Plain has no card color to change, and None no card.
+            card.visibility = if (s.colors == null || (s.background == Background.NONE && !s.changes)) View.GONE else View.VISIBLE
         }
     }
+
+    /** What sets a style apart, or else the plain facts. */
+    private fun about(s: Style): String = listOfNotNull(
+        s.background.label.takeIf { s.background != Background.SOLID }?.let { "$it background" },
+        "dotted".takeIf { s.line == LineKind.DOTTED },
+        "wave follows the sky".takeIf { s.fades },
+        "card follows the day".takeIf { s.changes },
+        s.dot.label.takeIf { s.dot != Dot.PLAIN }?.lowercase(),
+    ).ifEmpty { listOf(s.background.label, s.font.label, s.size.label) }.joinToString(", ").replaceFirstChar { it.uppercase() }
 
     /** Every colour of the look's own theme. The preview stays in sight. */
     private fun fillCustom() {
@@ -633,6 +654,8 @@ class LooksActivity : Screen() {
         fun wall() = wallpaper?.let { Custom.Wall(it, look.style.background.opacity) }?.takeIf { it.opacity < 1f }
         // The text as it's drawn: Style can have set another colour for it.
         fun drawn() = custom().let { if (look.style.background == Background.SOLID || look.style.ink == InkColor.AUTO) it else it.copy(ink = look.style.resolveInk(this).ink) }
+            // A face has colours of its own.
+            .let { if (look.style.dot == Dot.PLAIN) it else it.copy(dot = it.ink) }
         fun ownText() = keep(look.copy(style = look.style.copy(ink = InkColor.AUTO)), widgets = false)
 
         heading("Start from")
@@ -690,9 +713,7 @@ class LooksActivity : Screen() {
         trouble.addView(button("Fix it for me") {}, LinearLayout.LayoutParams(-2, dp(56)).apply { marginStart = dp(8) })
         picker.under.addView(trouble)
 
-        val days = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(days, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
-        note("Dotted lines, color fades and suns for the dot are under Style. They go with any colors.")
+        note("Dotted lines, faces for the dot and colors that follow the day are under Style. They go with any theme.")
 
         fun swatch(row: LinearLayout, at: Int, words: String, p: Custom.Part, color: Int) = row.addView(TextView(this).apply {
             text = words
@@ -720,7 +741,8 @@ class LooksActivity : Screen() {
                 for (i in few) swatch(row, i, if (c.layers.size > 1 && i >= FIRST_LAYER) "${i - FIRST_LAYER + 1}" else parts[i].label, parts[i], parts[i].color(c))
                 swatches.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             }
-            name.text = parts[part].label
+            val faced = look.style.dot != Dot.PLAIN
+            name.text = if (part == DOT && faced) "Dot. It has a face at the moment, which covers this color. Plain is under Style." else parts[part].label
             picker.show(parts[part].color(c))
             val picked = part >= FIRST_LAYER && c.layers.size > 1
             allow(add, c.layers.size < Custom.MOST)
@@ -737,33 +759,24 @@ class LooksActivity : Screen() {
             trouble.visibility = if (problems.isEmpty()) View.GONE else View.VISIBLE
             problems.joinToString(" ").let { if (what.text.toString() != it) what.text = it }
         }
-        fun daysRow() {
-            days.removeAllViews()
-            days.visibility = if (look.style.background == Background.NONE && !custom().changes) View.GONE else View.VISIBLE
-            days.addView(Rows<Sky>(this).apply {
-                add("Card follows the day", "Its own color by day, others at sunrise, sunset and night", on = custom().changes) { on ->
-                    if (custom().changes != on) { wear(custom().copy(changes = on)); paint() }
-                    true
-                }
-            })
-        }
-        clear.getChildAt(1).setOnClickListener { keep(look.copy(style = look.style.copy(background = Background.SOLID))); paint(); daysRow() }
+        clear.getChildAt(1).setOnClickListener { keep(look.copy(style = look.style.copy(background = Background.SOLID))); paint() }
         // What fixing or starting over changes has a switch to put right too.
         trouble.getChildAt(1).setOnClickListener {
             val c = drawn()
-            val fixed = c.fixed(wall())
+            val fixed = c.fixed(wall()).let { if (look.style.dot == Dot.PLAIN) it else it.copy(dot = custom().dot) }
             val stops = if (c.changes && !fixed.changes) " The card will stop following the day." else ""
-            val what = c.fixes(wall()).joinToString(" and ") { it.lowercase() }
+            val what = c.fixes(wall()).filter { it != "Dot" || look.style.dot == Dot.PLAIN }.joinToString(" and ") { it.lowercase() }
             val gets = if (what.isEmpty()) "" else " This picks a new color for the $what."
-            ask(true, "Fix it?$gets$stops", "Fix it") { ownText(); wear(fixed); paint(); daysRow() }
+            ask(true, "Fix it?$gets$stops", "Fix it") { ownText(); wear(fixed); paint() }
         }
         starts.forEach { (theme, chip) -> chip.setOnClickListener {
             ask(custom().handMade, "Start over from ${theme.label}? The colors you made here will be gone. To keep them, duplicate this look first.", "Start over") {
-                wear(Custom.of(theme)); part = 0; paint(); daysRow()
+                // The card goes on following the day, unless that was only Whole Day's doing.
+                val follows = custom().changes && custom() != Custom.of(Theme.WHOLE_DAY)
+                wear(Custom.of(theme).let { it.copy(changes = it.changes || follows) }); part = 0; paint()
             }
         } }
         paint()
-        daysRow()
     }
 
     private fun fillPlace() {
@@ -953,9 +966,7 @@ class LooksActivity : Screen() {
         val (chips, scroller) = themeRow(Theme.entries, "Theme")
         for ((theme, chip) in chips) chip.setOnClickListener {
             if (theme == Theme.CUSTOM) { openCustom(); return@setOnClickListener }
-            // Start with the theme's own text colour.
-            val ink = if (theme == Theme.PLAIN) look.style.ink else InkColor.AUTO
-            keep(look.copy(style = look.style.copy(theme = theme, ink = ink)))
+            keep(look.copy(style = look.style.wearing(theme)))
             marks.forEach { it() }
         }
         marks += {
@@ -974,7 +985,7 @@ class LooksActivity : Screen() {
     /** The first time, it starts as whatever the look has on. */
     private fun openCustom() {
         val s = look.style
-        keep(look.copy(style = s.copy(theme = Theme.CUSTOM, ink = InkColor.AUTO, custom = s.custom ?: Custom.of(s.theme))))
+        keep(look.copy(style = s.copy(theme = Theme.CUSTOM, ink = InkColor.AUTO, custom = s.custom ?: Custom.of(s.theme).copy(changes = s.changes))))
         go(Shown.CUSTOM)
     }
 
@@ -1232,6 +1243,7 @@ class LooksActivity : Screen() {
     }
 }
 
-/** Where the text's colour is among a Custom's parts, and where the wave's start. */
+/** Where the text's and dot's colours are among a Custom's parts, and where the wave's start. */
 private const val TEXT = 1
+private const val DOT = 2
 private const val FIRST_LAYER = 3

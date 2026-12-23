@@ -32,7 +32,7 @@ data class Custom(
     fun withShading(): Custom = copy(fill = mix(paper, layers[0], 0.25)).fixed()
 
     /** Whether these are nobody else's: no theme has them to start from again. */
-    val handMade: Boolean get() = Theme.entries.none { of(it) == this }
+    val handMade: Boolean get() = Theme.entries.none { of(it).copy(changes = changes) == this }
 
     /** Whether adding one back wouldn't bring back what removing it took. */
     fun losesLayer(layer: Int): Boolean = layers.size > 1 && without(layer).withLayer() != this
@@ -42,7 +42,9 @@ data class Custom(
     fun fixes(wall: Wall? = null): List<String> = fixed(wall).let { f -> parts().filter { it.color(this) != it.color(f) }.map { it.label } }
 
     /** Its colours at every time of day, or the one way it always is. */
-    private fun ways(): List<ThemeColors> = if (!changes) listOf(colors) else TIMES.map { colors.at(it) }
+    private fun ways(wall: Wall?): List<ThemeColors> = // As picked, too: text that turns to suit the time would hide that it
+        // can't be read on its own card.
+        listOf(colors) + if (!changes) emptyList() else TIMES.map { colors.at(it, card = wall?.opacity != 0f) }
 
     /** The wallpaper's main colour, and how much of the card covers it. */
     data class Wall(val color: Int, val opacity: Float)
@@ -52,7 +54,7 @@ data class Custom(
     /** What would be hard to see, in words. With a wall, there's no solid card,
      *  and only the text needs one. */
     fun problems(wall: Wall? = null): List<String> {
-        val ways = ways()
+        val ways = ways(wall)
         val when_ = if (changes) ", at least some of the day" else ""
         val text = ways.any { !it.textShows(wall) }
         val shade = "The text is hard to read on the shading$when_.".takeIf { ways.any { w -> w.fill?.let { contrast(w.ink, it) < READABLE } == true } }
@@ -69,11 +71,11 @@ data class Custom(
     /** The same with whatever is hard to see put right, and nothing else. */
     fun fixed(wall: Wall? = null): Custom {
         var c = this
-        if (c.ways().any { !it.textShows(wall) }) {
+        if (c.ways(wall).any { !it.textShows(wall) }) {
             val texts = listOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt())
-            val works = { d: Custom -> d.ways().all { it.textShows(wall) } }
+            val works = { d: Custom -> d.ways(wall).all { it.textShows(wall) } }
             // Light text can't suit a pale card by day, nor dark text the night.
-            c = texts.map { c.copy(ink = it) }.firstOrNull(works) ?: texts.map { c.copy(ink = it, changes = false) }.maxBy { it.ways().minOf { w -> contrast(w.quiet(wall), wall.behind(w.paper)) } }
+            c = texts.map { c.copy(ink = it) }.firstOrNull(works) ?: texts.map { c.copy(ink = it, changes = false) }.maxBy { it.ways(wall).minOf { w -> contrast(w.quiet(wall), wall.behind(w.paper)) } }
         }
         c.fill?.let { shade ->
             if (contrast(c.ink, shade) < READABLE) c = c.copy(fill = (1..20).map { mix(shade, wall.behind(c.paper), it / 20.0) }.first { contrast(c.ink, it) >= READABLE })
@@ -82,7 +84,7 @@ data class Custom(
         if (wall != null) return if (c.changes && c.problems(wall).isNotEmpty()) copy(changes = false).fixed(wall) else c
         if (contrast(c.layers[0], c.paper) < SHOWS) c = c.copy(layers = listOf(apart(c.layers[0], c.paper)) + c.layers.drop(1))
         // The text shows, so the dot will in its colour.
-        if (c.ways().any { contrast(it.dot, it.paper) < DOT_SHOWS }) c = c.copy(dot = c.ink)
+        if (c.ways(wall).any { contrast(it.dot, it.paper) < DOT_SHOWS }) c = c.copy(dot = c.ink)
         return c
     }
 
@@ -97,9 +99,6 @@ data class Custom(
     companion object {
         const val MOST = 7
 
-        /** Every card has black or white text at least this clear, even drawn
-         *  a little faint; the middle greys have no better. */
-        private const val READABLE = 3.5
         private const val SHOWS = 3.0
 
         /** A dot is solid and stands alone, so it needs less. */

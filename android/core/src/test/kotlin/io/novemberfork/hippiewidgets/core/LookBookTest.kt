@@ -57,9 +57,27 @@ class LookBookTest {
             book.save(book.look(1).copy(style = Style(dot = dot)))
             assertEquals(dot, book.look(1).style.dot)
         }
-        // A sun doesn't ride the moon's wave.
-        val style = Style(dot = Dot.SUNSET)
-        assertEquals(listOf(Dot.SUNSET, Dot.PLAIN, Dot.SUNSET), listOf(Sky.SUN, Sky.MOON, Sky.SEASONS).map { style.dotOn(it) })
+        // One there used to be, which is now an app icon only.
+        assertEquals(Dot.SUNSET, book("looks" to "1", "look.1.dot" to "CLASSIC").look(1).style.dot)
+    }
+
+    /** Any theme's card can follow the day, and only Whole Day's does unasked. */
+    @Test fun theCardFollowingTheDayIsKept() {
+        fun kept(s: Style): Style { book.save(book.look(1).copy(style = s)); return book.look(1).style }
+        assertEquals(false, kept(Style(theme = Theme.RAINBOW)).changes)
+        assertEquals(true, kept(Style(theme = Theme.WHOLE_DAY)).changes)
+        val rainbow = kept(Style(theme = Theme.RAINBOW).following(true))
+        assertEquals(true, rainbow.changes)
+        assertEquals(true, kept(rainbow.wearing(Theme.ALMANAC)).changes)
+        val still = kept(Style(theme = Theme.WHOLE_DAY).following(false))
+        assertEquals(false, still.changes)
+        // Whole Day is itself again when it's picked again.
+        assertEquals(true, kept(still.wearing(Theme.RAINBOW).wearing(Theme.WHOLE_DAY)).changes)
+        // A look's own colours keep it with them, as they always have.
+        val own = kept(Style(theme = Theme.CUSTOM, custom = Custom.of(Theme.RAINBOW)).following(true))
+        assertEquals(true, own.changes && own.custom!!.changes)
+        // Plain has no card of its own to change.
+        assertEquals(false, kept(Style().following(true)).changes)
     }
 
     /** Someone's own colours stay with the look, even while it wears a theme. */

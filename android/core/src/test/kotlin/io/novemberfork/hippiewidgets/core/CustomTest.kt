@@ -64,9 +64,8 @@ class CustomTest {
         assertEquals(1, van.copy(layers = listOf(van.paper) + van.layers).problems().size)
         // The dot has a ring of the card's colour round it.
         assertEquals(1, van.copy(dot = van.paper).problems().size)
-        // Dark text is fine by day and gone by night.
-        val oats = Custom.of(Theme.PLAIN_OATS)
-        assertTrue(oats.copy(changes = true).problems().isNotEmpty())
+        // Dark text turns light for the night.
+        assertEquals(emptyList(), Custom.of(Theme.PLAIN_OATS).copy(changes = true).problems())
         val shaded = Custom.of(Theme.ALMANAC)
         assertEquals(1, shaded.copy(fill = shaded.ink).problems().size)
     }
@@ -76,7 +75,8 @@ class CustomTest {
         for (t in Theme.entries) assertEquals(false, Custom.of(t).handMade, t.label)
         val rainbow = Custom.of(Theme.RAINBOW)
         assertTrue(rainbow.without(1).handMade)
-        assertTrue(rainbow.copy(changes = true).handMade)
+        // Following the day is a switch, not a colour.
+        assertEquals(false, rainbow.copy(changes = true).handMade)
         // A layer just added comes back the same; one with its own colour doesn't.
         val more = rainbow.without(1).withLayer()
         assertEquals(false, more.losesLayer(6))
@@ -106,9 +106,7 @@ class CustomTest {
         assertEquals(1, almanac.problems(Custom.Wall(night, 0f)).size)
         assertEquals(emptyList(), almanac.problems(Custom.Wall(noon, 0f)))
         // There's no card for the time of day to change.
-        assertEquals(emptyList(), almanac.copy(fill = null, changes = true).problems(Custom.Wall(noon, 0f)))
-        // But its shading still changes.
-        assertEquals(listOf("The text is hard to read on the shading, at least some of the day."), almanac.copy(changes = true).problems(Custom.Wall(noon, 0f)))
+        assertEquals(emptyList(), almanac.copy(changes = true).problems(Custom.Wall(noon, 0f)))
         // Enough of a pale card makes up for a dark wallpaper.
         assertEquals(emptyList(), almanac.problems(Custom.Wall(night, 0.9f)))
         assertTrue(listOf("Text", "Shading").containsAll(almanac.fixes(Custom.Wall(night, 0f))))

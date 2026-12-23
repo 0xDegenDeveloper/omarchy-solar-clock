@@ -59,16 +59,23 @@ internal fun heightTones(heights: List<Double>): List<Tone> {
     }
 }
 
-/** The whole theme at a moment, card and all. */
-fun ThemeColors.at(tone: Tone): ThemeColors {
-    fun card(name: String) = skyOf(name)?.paper ?: paper
-    val now = mix(card(tone.from), card(tone.to), tone.amount)
+/** The whole theme at a moment, card and all. Its text turns light or dark if
+ *  the card then calls for it, unless there's no `card` to be seen. */
+fun ThemeColors.at(tone: Tone, card: Boolean = true): ThemeColors {
+    fun paper(name: String) = skyOf(name)?.paper ?: paper
+    val now = mix(paper(tone.from), paper(tone.to), tone.amount)
     fun hex(c: Int) = c.toLong() and 0xFFFFFF
     val layers = layersAt(tone, now)
-    if (stripes.isNotEmpty()) return ThemeColors(hex(now), hex(ink), dot = hex(dot), stripes = layers.map(::hex))
+    fun reads(c: Int) = contrast(mix(now, c, QUIET), now) >= READABLE
+    val text = if (!card || reads(ink)) ink else listOf(paper, WHITE, BLACK).firstOrNull(::reads) ?: listOf(WHITE, BLACK).maxBy { contrast(it, now) }
+    val mark = if (dot == ink || contrast(dot, now) < 1.5) text else dot
+    if (stripes.isNotEmpty()) return ThemeColors(hex(now), hex(text), dot = hex(mark), stripes = layers.map(::hex))
+    val away = if (contrast(text, WHITE) < contrast(text, BLACK)) BLACK else WHITE
     // Shading is the theme's own by day, and away from the text's colour otherwise.
-    fun shade(name: String) = if (skyOf(name) == null) fill ?: card(name) else mix(card(name), if (dark) BLACK else WHITE, 0.3)
-    return ThemeColors(hex(now), hex(ink), hex(layers.first()), fill?.let { hex(mix(shade(tone.from), shade(tone.to), tone.amount)) }, hex(dot))
+    fun shade(name: String) = if (skyOf(name) == null) fill ?: paper(name) else mix(paper(name), away, 0.3)
+    val shading = fill?.let { mix(shade(tone.from), shade(tone.to), tone.amount) }
+        ?.let { s -> (0..20).map { mix(s, away, it / 20.0) }.first { contrast(text, it) >= READABLE } }
+    return ThemeColors(hex(now), hex(text), hex(layers.first()), shading?.let(::hex), hex(mark))
 }
 
 /** The one colour a season or a stretch between two has on a bar. */
@@ -87,6 +94,9 @@ internal fun apart(color: Int, behind: Int): Int {
     return (0..20).map { mix(color, end, it / 20.0) }.firstOrNull { contrast(it, behind) >= 3 } ?: end
 }
 
+/** Every card has black or white text at least this clear, even drawn a little
+ *  faint; the middle greys have no better. */
+internal const val READABLE = 3.5
 private const val GOLD = 0xFFFFC83D.toInt()
 private const val WHITE = -1
 private const val BLACK = 0xFF000000.toInt()

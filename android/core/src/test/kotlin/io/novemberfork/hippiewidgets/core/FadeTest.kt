@@ -99,6 +99,25 @@ class FadeTest {
         assertEquals(true, Style(fade = Fade.WAVE).fades)
     }
 
+    /** Every theme's card can, so its text and shading have to keep up. */
+    @Test fun anyCardCanFollowTheDay() {
+        for (t in Theme.entries) for (from in listOf("rise", "set")) for (to in listOf("day", "night")) for (i in 0..20) {
+            val c = t.colors ?: continue
+            val now = c.at(Tone(from, to, i / 20.0))
+            val about = "$t $from $to $i"
+            assertTrue(contrast(mix(now.paper, now.ink, QUIET), now.paper) >= 3.5, "$about text")
+            now.fill?.let { assertTrue(contrast(now.ink, it) >= 3.5, "$about shading") }
+            assertTrue(contrast(now.stripes.firstOrNull() ?: now.line, now.paper) >= 2.95, "$about line")
+            assertTrue(contrast(now.dot, now.paper) >= 1.5, "$about dot")
+        }
+        // By day it's the theme itself.
+        val oats = Theme.PLAIN_OATS.colors!!
+        val noon = oats.at(Tone("rise", "day", 1.0))
+        assertEquals(listOf(oats.paper, oats.ink, oats.fill, oats.dot), listOf(noon.paper, noon.ink, noon.fill, noon.dot))
+        // With no card behind it, nothing calls for other text.
+        assertEquals(oats.ink, oats.at(Tone("set", "night", 1.0), card = false).ink)
+    }
+
     @Test fun timeOfYear() {
         val s = shown(Sky.SEASONS, Face.SEASON)
         assertEquals(Triple("Winter", "Day 3 of 89", 0), s.steps?.let { Triple(it.big, it.small, it.count) })

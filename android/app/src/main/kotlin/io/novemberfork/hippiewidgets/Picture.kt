@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.text.format.DateFormat
 import android.util.Log
+import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.Showing
 import io.novemberfork.hippiewidgets.core.Snapshot
 import io.novemberfork.hippiewidgets.core.at
@@ -33,7 +34,7 @@ fun drawShowing(context: Context, showing: Showing, sizes: List<Pair<Int, Int>>,
     }.onFailure { Log.e("HippieWidgets", "No sky", it) }.getOrNull()
     val colors = style.colors
     val tone = snapshot?.tone
-    val ink = style.resolveInk(context, if (style.changes && tone != null) colors?.at(tone) else colors)
+    val ink = style.resolveInk(context, if (style.changes && tone != null) colors?.at(tone, card = style.background != Background.NONE) else colors)
     val message = when {
         place == null -> noPlace
         snapshot == null -> "Couldn't work out the sky. It's still up there."
@@ -46,7 +47,7 @@ fun drawShowing(context: Context, showing: Showing, sizes: List<Pair<Int, Int>>,
             width, height, density, density * res.configuration.fontScale,
             ink, showing,
             message = message,
-            face = style.dotOn(showing.sky).picture?.let { context.getDrawable(it) },
+            face = style.dot.picture(showing.sky)?.let { context.getDrawable(it) },
         )
     }
     return Drawn(pictures, showing.spoken(snapshot ?: Snapshot.EMPTY, message))
