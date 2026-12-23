@@ -167,7 +167,8 @@ object Renderer {
         if (snapshot.hasCurve && plot.height() > leastPlot) {
             val fade = if (!style.fades) emptyList() else {
                 // Without a theme, the line is the text's colour.
-                val own = ink.theme?.takeIf { it.stripes.isNotEmpty() || it.line != it.ink } ?: ThemeColors(ink.paper.toLong(), ink.ink.toLong())
+                // Not `ink.theme`, which can have the time's colours in it already.
+                val own = style.colors?.takeIf { it.stripes.isNotEmpty() || it.line != it.ink } ?: ThemeColors(ink.paper.toLong(), ink.ink.toLong())
                 snapshot.tones.map { own.layersAt(it, ink.halo) }
             }
             drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shaded, style.line == LineKind.DOTTED, fade, density, ink.theme, face, behindFace)

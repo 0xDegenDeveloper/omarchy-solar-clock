@@ -68,8 +68,8 @@ data class Style(
     /** The moon keeps its plain dot: a sun has no business there. */
     fun dotOn(sky: Sky): Dot = if (sky == Sky.MOON) Dot.PLAIN else dot
 
-    /** Whether the wave's colors change along it. One theme has its own way. */
-    val fades: Boolean get() = fade == Fade.WAVE && !changes
+    /** Whether the wave's colors change along it, whatever the card does. */
+    val fades: Boolean get() = fade == Fade.WAVE
 
     /** Whether to shade the wave: the look asks for it, and its theme can. */
     val shaded: Boolean get() = shading == Shading.FILLED && shades

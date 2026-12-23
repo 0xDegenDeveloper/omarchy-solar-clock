@@ -93,8 +93,9 @@ class FadeTest {
         }
         assertEquals(c.paper, c.at(Tone("set", "day", 1.0)).paper)
         assertEquals(Theme.SUNSET.colors!!.paper, c.at(Tone("set", "day", 0.0)).paper)
-        // It has its own way of changing, so the other isn't offered.
-        assertEquals(false, Style(theme = Theme.WHOLE_DAY, fade = Fade.WAVE).fades)
+        // The card changing doesn't stop the wave from fading along itself.
+        assertEquals(true, Style(theme = Theme.WHOLE_DAY, fade = Fade.WAVE).fades)
+        assertEquals(true, Style(theme = Theme.CUSTOM, custom = Custom.of(Theme.RAINBOW).copy(changes = true), fade = Fade.WAVE).fades)
         assertEquals(true, Style(fade = Fade.WAVE).fades)
     }
 

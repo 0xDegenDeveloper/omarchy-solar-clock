@@ -10,6 +10,7 @@ import android.os.Build
 import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.InkColor
 import io.novemberfork.hippiewidgets.core.Style
+import io.novemberfork.hippiewidgets.core.Theme
 import io.novemberfork.hippiewidgets.core.ThemeColors
 
 /** A theme brings its own colours. Otherwise, Auto follows dark mode on a solid card, which brings its own paper, and
@@ -34,7 +35,8 @@ fun Style.resolveInk(context: Context, colors: ThemeColors? = this.colors): Rend
 private fun Style.themeInk(context: Context, colors: ThemeColors): Renderer.Ink {
     if (background == Background.SOLID) return Renderer.Ink(colors.ink, colors.paper, colors)
     val darkWallpaper = !wallpaperIsBright(wallpaperColors(context))
-    val own = colors.textOn(background, darkWallpaper)
+    // Text of someone's own choosing is left alone.
+    val own = if (theme == Theme.CUSTOM) colors.ink else colors.textOn(background, darkWallpaper)
     val text = when {
         ink == InkColor.WHITE -> Renderer.DARK
         ink == InkColor.BLACK -> Renderer.LIGHT

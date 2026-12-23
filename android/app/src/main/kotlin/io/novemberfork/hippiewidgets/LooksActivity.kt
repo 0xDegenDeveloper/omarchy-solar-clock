@@ -580,7 +580,7 @@ class LooksActivity : Screen() {
         addChoices(column, "Text size", TextScale.entries, { it.size }) { s, v -> s.copy(size = v) }
         val wave = addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
         addChoices(column, "Line", LineKind.entries, { it.line }) { s, v -> s.copy(line = v) }
-        val fade = addChoices(column, "Color fade", Fade.entries, { it.fade }) { s, v -> s.copy(fade = v) }
+        addChoices(column, "Color fade", Fade.entries, { it.fade }) { s, v -> s.copy(fade = v) }
         column.addView(TextView(this).apply {
             text = "Dot"
             alpha = 0.85f
@@ -607,7 +607,6 @@ class LooksActivity : Screen() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         marks += {
             wave.visibility = if (look.style.shades) View.VISIBLE else View.GONE
-            fade.visibility = if (look.style.changes) View.GONE else View.VISIBLE
         }
     }
 
@@ -647,8 +646,20 @@ class LooksActivity : Screen() {
             part = if (custom().fill == null) FIRST_LAYER else FIRST_LAYER + 1
             paint()
         }
-        for (b in listOf(add, remove, shade)) layers.addView(b, LinearLayout.LayoutParams(0, dp(56), 1f))
+        for (b in listOf(add, remove)) layers.addView(b, LinearLayout.LayoutParams(0, dp(56), 1f))
         column.addView(layers, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        column.addView(shade, LinearLayout.LayoutParams(-1, dp(56)))
+        fun allow(b: Button, on: Boolean) {
+            b.isEnabled = on
+            b.alpha = if (on) 1f else 0.4f
+        }
+
+        // A see-through look shows little of its card, or none.
+        val clear = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        val why = TextView(this)
+        clear.addView(why, LinearLayout.LayoutParams(0, -2, 1f))
+        clear.addView(button("Show the card") {}, LinearLayout.LayoutParams(-2, dp(56)).apply { marginStart = dp(8) })
+        picker.under.addView(clear)
 
         val trouble = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val what = TextView(this).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE; setTypeface(typeface, Typeface.BOLD) }
@@ -688,19 +699,24 @@ class LooksActivity : Screen() {
             }
             name.text = parts[part].label
             picker.show(parts[part].color(c))
-            add.visibility = if (c.layers.size < Custom.MOST) View.VISIBLE else View.GONE
-            remove.visibility = if (c.layers.size > 1) View.VISIBLE else View.GONE
-            remove.text = "Remove layer ${part - FIRST_LAYER + 1}"
-            remove.isEnabled = part >= FIRST_LAYER
-            if (part < FIRST_LAYER) remove.text = "Remove a layer"
+            val picked = part >= FIRST_LAYER && c.layers.size > 1
+            allow(add, c.layers.size < Custom.MOST)
+            allow(remove, picked)
+            remove.text = if (picked) "Remove layer ${part - FIRST_LAYER + 1}" else "Remove a layer"
+            val behind = look.style.background
+            clear.visibility = if (part == 0 && behind != Background.SOLID) View.VISIBLE else View.GONE
+            why.text = if (behind == Background.NONE) "This look's background is None, so its card doesn't show. That's your wallpaper's color behind it."
+                else "This look's background is ${behind.label}, so your wallpaper shows through the card."
             shade.visibility = if (c.layers.size == 1) View.VISIBLE else View.GONE
             shade.text = if (c.fill == null) "Add shading" else "Remove shading"
-            val problems = c.problems()
+            // With no card, nothing is on it.
+            val problems = if (behind == Background.NONE) emptyList() else c.problems()
             trouble.visibility = if (problems.isEmpty()) View.GONE else View.VISIBLE
             problems.joinToString(" ").let { if (what.text.toString() != it) what.text = it }
         }
         fun daysRow() {
             days.removeAllViews()
+            days.visibility = if (look.style.background == Background.NONE && !custom().changes) View.GONE else View.VISIBLE
             days.addView(Rows<Sky>(this).apply {
                 add("Card follows the day", "Its own color by day, others at sunrise, sunset and night", on = custom().changes) { on ->
                     if (custom().changes != on) { wear(custom().copy(changes = on)); paint() }
@@ -708,6 +724,7 @@ class LooksActivity : Screen() {
                 }
             })
         }
+        clear.getChildAt(1).setOnClickListener { keep(look.copy(style = look.style.copy(background = Background.SOLID))); paint(); daysRow() }
         // What fixing or starting over changes has a switch to put right too.
         trouble.getChildAt(1).setOnClickListener { wear(custom().fixed()); paint(); daysRow() }
         starts.forEach { (theme, chip) -> chip.setOnClickListener { wear(Custom.of(theme)); part = 0; paint(); daysRow() } }
