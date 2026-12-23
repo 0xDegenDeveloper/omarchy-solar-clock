@@ -8,7 +8,10 @@ tools/update-icon
 
 | Drawing | What it is |
 |---|---|
-| `sunset.svg` | **The default**, used wherever nobody can choose. The Sunset theme's colors in the glasses |
+| `sunset_bare.svg` | **The default**, used wherever nobody can choose. The Sunset theme's colors in the glasses |
+| `sunrise_bare.svg`, `sunset_van_bare.svg` | The same with the Sunrise and Sunset Van themes' colors |
+| `moon_*.svg`, `daisy_*.svg` | A moon and a daisy, in each of those glasses |
+| `sunset.svg` | The first of these again, with a headband |
 | `sunrise.svg` | The Sunrise theme's colors in the glasses |
 | `sunset_van.svg` | The Sunset Van theme's colors in the glasses |
 | `classic.svg` | The first icon: dark glasses |

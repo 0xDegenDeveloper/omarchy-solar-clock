@@ -17,7 +17,7 @@ import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-DEFAULT = "sunset"
+DEFAULT = "sunset_bare"
 PLAIN_ONLY = {"classic"}
 
 root = Path(__file__).resolve().parent.parent
