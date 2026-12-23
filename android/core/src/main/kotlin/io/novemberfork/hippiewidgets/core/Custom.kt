@@ -28,6 +28,19 @@ data class Custom(
 
     fun without(layer: Int): Custom = if (layers.size == 1) this else copy(layers = layers.filterIndexed { i, _ -> i != layer })
 
+    /** With shading between the line and the card, nearer the card. */
+    fun withShading(): Custom = copy(fill = mix(paper, layers[0], 0.25)).fixed()
+
+    /** Whether these are nobody else's: no theme has them to start from again. */
+    val handMade: Boolean get() = Theme.entries.none { of(it) == this }
+
+    /** Whether adding one back wouldn't bring back what removing it took. */
+    fun losesLayer(layer: Int): Boolean = layers.size > 1 && without(layer).withLayer() != this
+    val losesShading: Boolean get() = fill != null && copy(fill = null).withShading() != this
+
+    /** The parts that fixing it gives another colour. */
+    fun fixes(): List<String> = fixed().let { f -> parts().filter { it.color(this) != it.color(f) }.map { it.label } }
+
     /** Its colours at every time of day, or the one way it always is. */
     private fun ways(): List<ThemeColors> = if (!changes) listOf(colors) else TIMES.map { colors.at(it) }
 
@@ -102,8 +115,6 @@ data class Custom(
 
         /** Black or white, whichever reads better on it. */
         fun textFor(color: Int): Int = listOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt()).maxBy { contrast(it, color) }
-
-        fun mixed(a: Int, b: Int, amount: Double): Int = mix(a, b, amount)
 
         fun hex(color: Int): String = "%06X".format(java.util.Locale.ROOT, color and 0xFFFFFF)
         private fun rgb(color: Int): Long = color.toLong() and 0xFFFFFF

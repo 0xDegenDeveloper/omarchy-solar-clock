@@ -71,6 +71,33 @@ class CustomTest {
         assertEquals(1, shaded.copy(fill = shaded.ink).problems().size)
     }
 
+    /** Only colours that can't be had again with a tap are worth asking about. */
+    @Test fun itKnowsWhatWouldBeLost() {
+        for (t in Theme.entries) assertEquals(false, Custom.of(t).handMade, t.label)
+        val rainbow = Custom.of(Theme.RAINBOW)
+        assertTrue(rainbow.without(1).handMade)
+        assertTrue(rainbow.copy(changes = true).handMade)
+        // A layer just added comes back the same; one with its own colour doesn't.
+        val more = rainbow.without(1).withLayer()
+        assertEquals(false, more.losesLayer(6))
+        assertTrue(more.losesLayer(0))
+        assertTrue(rainbow.losesLayer(1))
+        assertEquals(false, Custom.of(Theme.ALMANAC).losesLayer(0))
+        // Shading, the same way.
+        val line = Custom.of(Theme.ALMANAC).copy(fill = null)
+        assertEquals(false, line.losesShading)
+        assertEquals(false, line.withShading().losesShading)
+        assertTrue(line.withShading().copy(fill = 0xFF123456.toInt()).losesShading)
+        assertEquals(emptyList(), line.withShading().problems())
+    }
+
+    @Test fun fixingSaysWhatItChanges() {
+        val van = Custom.of(Theme.SUNSET_VAN)
+        assertEquals(emptyList(), van.fixes())
+        assertEquals(listOf("Text"), van.copy(ink = van.paper).fixes())
+        assertEquals(listOf("Text", "Dot"), van.copy(ink = van.paper, dot = van.paper).fixes())
+    }
+
     /** And can put it right, whatever was picked. */
     @Test fun anythingCanBeFixed() {
         val dice = Random(7)

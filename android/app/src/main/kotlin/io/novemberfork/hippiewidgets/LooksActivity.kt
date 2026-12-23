@@ -122,6 +122,9 @@ class LooksActivity : Screen() {
     /** The app icon picked, until it's put on. */
     private var icon: AppIcon? = null
 
+    /** The colors there were when their page was opened. */
+    private var opened: Custom? = null
+
     /** The look waiting for the location permission. */
     private var locating = 0
     private val tick = object : Runnable {
@@ -284,11 +287,21 @@ class LooksActivity : Screen() {
 
     private fun say(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
-    private fun back() = go(when {
-        screen == Shown.SEARCH && look.place != null -> Shown.PLACE
-        screen == Shown.CREDITS -> Shown.SETTINGS
-        else -> Shown.LOOK
-    })
+    private fun back() {
+        // There's no Save button, so it says that nothing was lost.
+        val saved = screen == Shown.CUSTOM && look.style.custom != opened
+        go(when {
+            screen == Shown.SEARCH && look.place != null -> Shown.PLACE
+            screen == Shown.CREDITS -> Shown.SETTINGS
+            else -> Shown.LOOK
+        }, if (saved) "Your colors are saved." else "")
+    }
+
+    /** Asks before a tap that takes something away, if it does. */
+    private fun ask(loses: Boolean, message: String, yes: String, then: () -> Unit) {
+        if (!loses) return then()
+        AlertDialog.Builder(this).setMessage(message).setPositiveButton(yes) { _, _ -> then() }.setNegativeButton("Cancel", null).show()
+    }
 
     /** The place that is set, or straight to the search if none is. */
     private fun openPlace() = if (look.place != null) go(Shown.PLACE) else openSearch()
@@ -615,6 +628,7 @@ class LooksActivity : Screen() {
         fun custom() = look.style.custom ?: Custom.of(Theme.PLAIN)
         fun wear(c: Custom, widgets: Boolean = true) = keep(look.copy(style = look.style.copy(theme = Theme.CUSTOM, custom = c)), widgets)
         var part = 0
+        opened = custom()
 
         heading("Start from")
         val (starts, _) = themeRow(Theme.entries.filter { it != Theme.CUSTOM }, "Start from")
@@ -635,16 +649,19 @@ class LooksActivity : Screen() {
         val layers = LinearLayout(this)
         val add = button("Add a layer") { wear(custom().withLayer()); part = custom().parts().indexOfLast { it.label.startsWith("Layer") }; paint() }
         val remove = button("Remove layer") {
-            wear(custom().without(part - FIRST_LAYER))
-            part = part.coerceAtMost(FIRST_LAYER + custom().layers.size - 1)
-            paint()
+            val layer = part - FIRST_LAYER
+            ask(custom().losesLayer(layer), "Remove layer ${layer + 1}? Its color goes with it.", "Remove") {
+                wear(custom().without(layer))
+                part = part.coerceAtMost(FIRST_LAYER + custom().layers.size - 1)
+                paint()
+            }
         }
         val shade = button("Shading") {
-            val c = custom()
-            // Between the line and the card, nearer the card.
-            wear(c.copy(fill = if (c.fill == null) Custom.mixed(c.paper, c.layers[0], 0.25) else null).let { if (it.fill == null) it else it.fixed() })
-            part = if (custom().fill == null) FIRST_LAYER else FIRST_LAYER + 1
-            paint()
+            ask(custom().losesShading, "Remove the shading? Its color goes with it.", "Remove") {
+                wear(custom().let { if (it.fill == null) it.withShading() else it.copy(fill = null) })
+                part = if (custom().fill == null) FIRST_LAYER else FIRST_LAYER + 1
+                paint()
+            }
         }
         for (b in listOf(add, remove)) layers.addView(b, LinearLayout.LayoutParams(0, dp(56), 1f))
         column.addView(layers, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -726,8 +743,18 @@ class LooksActivity : Screen() {
         }
         clear.getChildAt(1).setOnClickListener { keep(look.copy(style = look.style.copy(background = Background.SOLID))); paint(); daysRow() }
         // What fixing or starting over changes has a switch to put right too.
-        trouble.getChildAt(1).setOnClickListener { wear(custom().fixed()); paint(); daysRow() }
-        starts.forEach { (theme, chip) -> chip.setOnClickListener { wear(Custom.of(theme)); part = 0; paint(); daysRow() } }
+        trouble.getChildAt(1).setOnClickListener {
+            val c = custom()
+            val stops = if (c.changes && !c.fixed().changes) " The card will stop following the day." else ""
+            val what = c.fixes().joinToString(" and ") { it.lowercase() }
+            val gets = if (what.isEmpty()) "" else " This picks a new color for the $what."
+            ask(true, "Fix it?$gets$stops", "Fix it") { wear(custom().fixed()); paint(); daysRow() }
+        }
+        starts.forEach { (theme, chip) -> chip.setOnClickListener {
+            ask(custom().handMade, "Start over from ${theme.label}? The colors you made here will be gone. To keep them, duplicate this look first.", "Start over") {
+                wear(Custom.of(theme)); part = 0; paint(); daysRow()
+            }
+        } }
         paint()
         daysRow()
     }
@@ -803,6 +830,8 @@ class LooksActivity : Screen() {
             }
             .setNegativeButton("Cancel", null)
             .show()
+            // A stray tap beside it would lose the name.
+            .setCanceledOnTouchOutside(false)
     }
 
     private fun askDelete() {
