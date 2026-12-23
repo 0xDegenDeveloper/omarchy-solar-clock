@@ -3,6 +3,7 @@
 <resources>
     <color name="van">#F4B93A</color>
     <color name="van_ink">#3A190C</color>
+    <color name="van_night">#2A1209</color>
     <color name="van_cream">#FFF1CF</color>
     <!-- Also behind the icon, day and night. -->
     <color name="van_teal">#17595C</color>

@@ -1,6 +1,5 @@
 package io.novemberfork.hippiewidgets
 
-import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Typeface
@@ -19,7 +18,7 @@ import kotlin.concurrent.thread
  * it too. Leaving without choosing changes nothing, and on placing, adds
  * nothing.
  */
-class PickLookActivity : Activity() {
+class PickLookActivity : Screen() {
     @Volatile private var closed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -80,7 +79,7 @@ class PickLookActivity : Activity() {
         thread(name = "hippie-widgets-looks") {
             for ((look, picture) in rows) {
                 if (closed) return@thread
-                val drawn = drawShowing(this, look.opening(), width, dp(160), noPlace = "Choose a place in the app")
+                val drawn = drawShowing(applicationContext, look.opening(), width, dp(160), noPlace = "Choose a place in the app")
                 val backdrop = backdrop(look)
                 runOnUiThread {
                     picture.setImageBitmap(drawn.pictures.first())

@@ -7,4 +7,13 @@
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/van_teal</item>
     </style>
+
+    <!-- The same, for someone who chose day or night in Settings. These
+         can't use the page's color, which follows the device. -->
+    <style name="Splash.Day" parent="App">
+        <item name="android:windowSplashScreenBackground">@color/van</item>
+    </style>
+    <style name="Splash.Night" parent="App">
+        <item name="android:windowSplashScreenBackground">@color/van_night</item>
+    </style>
 </resources>

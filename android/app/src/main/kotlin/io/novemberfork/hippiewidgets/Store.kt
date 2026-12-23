@@ -1,12 +1,19 @@
 package io.novemberfork.hippiewidgets
 
 import android.content.Context
+import android.content.SharedPreferences
+import io.novemberfork.hippiewidgets.core.DayNight
 import io.novemberfork.hippiewidgets.core.LookBook
 import io.novemberfork.hippiewidgets.core.Settings
 
+private const val DAY_NIGHT = "dayNight"
+
+private fun prefs(context: Context): SharedPreferences =
+    (context.applicationContext ?: context).getSharedPreferences("hippie-widgets", Context.MODE_PRIVATE)
+
 /** The saved looks and each widget's own state, kept in the app's preferences. */
 fun lookBook(context: Context): LookBook {
-    val prefs = context.applicationContext.getSharedPreferences("hippie-widgets", Context.MODE_PRIVATE)
+    val prefs = prefs(context)
     return LookBook(object : Settings {
         // Not getString: earlier versions kept one of these as a number.
         override fun get(key: String): String? = prefs.all[key]?.toString()
@@ -16,3 +23,8 @@ fun lookBook(context: Context): LookBook {
         }.apply()
     })
 }
+
+/** The colors chosen for the app's own screens. */
+fun dayNight(context: Context) = DayNight.of(prefs(context).getString(DAY_NIGHT, null))
+
+fun keepDayNight(context: Context, choice: DayNight) = prefs(context).edit().putString(DAY_NIGHT, choice.name).apply()

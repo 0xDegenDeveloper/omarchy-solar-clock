@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The van after dark. -->
 <resources>
-    <color name="page">#2A1209</color>
+    <color name="page">@color/van_night</color>
     <color name="card">@color/van_teal</color>
     <color name="held">#1D6A6E</color>
     <color name="ink">@color/van_cream</color>

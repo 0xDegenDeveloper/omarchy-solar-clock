@@ -1,7 +1,6 @@
 package io.novemberfork.hippiewidgets
 
 import android.Manifest
-import android.app.Activity
 import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
@@ -38,6 +37,7 @@ import android.widget.TextView
 import android.widget.Toast
 import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.Choice
+import io.novemberfork.hippiewidgets.core.DayNight
 import io.novemberfork.hippiewidgets.core.Face
 import io.novemberfork.hippiewidgets.core.InkColor
 import io.novemberfork.hippiewidgets.core.Look
@@ -62,8 +62,8 @@ import kotlin.math.floor
  * as they are made, and reach its widgets. If a launcher can't hold widgets,
  * this is the clock.
  */
-class MainActivity : Activity() {
-    private enum class Screen { LOOK, SKY, STYLE, PLACE, SEARCH, CREDITS }
+class MainActivity : Screen() {
+    private enum class Shown { LOOK, SKY, STYLE, PLACE, SEARCH, SETTINGS, CREDITS }
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var book: LookBook
@@ -71,7 +71,7 @@ class MainActivity : Activity() {
     /** The look shown and edited. */
     private val look: Look get() = book.look(book.editing)
 
-    private var screen = Screen.LOOK
+    private var screen = Shown.LOOK
 
     /** The one whose settings are open, on the SKY screen. */
     private var sky = Sky.SUN
@@ -139,7 +139,7 @@ class MainActivity : Activity() {
         keepClearOfBars(all)
         // After a rotation, stay on the look and the screen that were open.
         if (savedInstanceState != null) {
-            screen = Screen.entries.firstOrNull { it.name == savedInstanceState.getString("screen") } ?: Screen.LOOK
+            screen = Shown.entries.firstOrNull { it.name == savedInstanceState.getString("screen") } ?: Shown.LOOK
             sky = Sky.of(savedInstanceState.getString("sky")) ?: Sky.SUN
         }
         openedFrom(intent, choose = savedInstanceState == null)
@@ -157,13 +157,13 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
-        if (screen == Screen.LOOK) super.onBackPressed() else back()
+        if (screen == Shown.LOOK) super.onBackPressed() else back()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        screen = Screen.LOOK
+        screen = Shown.LOOK
         openedFrom(intent, choose = true)
     }
 
@@ -177,9 +177,9 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         // The page must name the look that edits go to.
-        if (shown != look.id) go(Screen.LOOK)
+        if (shown != look.id) go(Shown.LOOK)
         // Its examples are written in the phone's 12 or 24 hours.
-        else if (screen == Screen.SKY && hours24 != DateFormat.is24HourFormat(this)) go(Screen.SKY)
+        else if (screen == Shown.SKY && hours24 != DateFormat.is24HourFormat(this)) go(Shown.SKY)
         main.post(tick)
     }
 
@@ -195,10 +195,10 @@ class MainActivity : Activity() {
     }
 
     /** Fills the page in for the look being edited. */
-    private fun go(to: Screen, message: String = "") {
+    private fun go(to: Shown, message: String = "") {
         screen = to
         shown = look.id
-        tried = if (to == Screen.SKY && look.of(sky).on) look.open(sky) else null
+        tried = if (to == Shown.SKY && look.of(sky).on) look.open(sky) else null
         // Also drops any search still running.
         leaveSearch()
         searchSeq++
@@ -208,15 +208,16 @@ class MainActivity : Activity() {
         marks.clear()
         header.removeAllViews()
         column.removeAllViews()
-        // The keyboard needs the room, and the credits have nothing to preview.
-        preview.visibility = if (to == Screen.SEARCH || to == Screen.CREDITS) View.GONE else View.VISIBLE
+        // The keyboard needs the room, and the rest aren't about a look.
+        preview.visibility = if (to in listOf(Shown.SEARCH, Shown.SETTINGS, Shown.CREDITS)) View.GONE else View.VISIBLE
         when (to) {
-            Screen.LOOK -> { showTabs(); fillLook() }
-            Screen.SKY -> { showBack(sky.label); fillSky() }
-            Screen.STYLE -> { showBack("Style"); fillStyle() }
-            Screen.PLACE -> { showBack("Place"); fillPlace() }
-            Screen.SEARCH -> { showBack(if (look.place == null) "Choose a place" else "Change place"); fillSearch() }
-            Screen.CREDITS -> { showBack("Credits"); fillCredits() }
+            Shown.LOOK -> { showTabs(); fillLook() }
+            Shown.SKY -> { showBack(sky.label); fillSky() }
+            Shown.STYLE -> { showBack("Style"); fillStyle() }
+            Shown.PLACE -> { showBack("Place"); fillPlace() }
+            Shown.SEARCH -> { showBack(if (look.place == null) "Choose a place" else "Change place"); fillSearch() }
+            Shown.SETTINGS -> { showBack("Settings"); fillSettings() }
+            Shown.CREDITS -> { showBack("Credits"); fillCredits() }
         }
         marks.forEach { it() }
         page.scrollTo(0, 0)
@@ -226,13 +227,17 @@ class MainActivity : Activity() {
 
     private fun say(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
-    private fun back() = go(if (screen == Screen.SEARCH && look.place != null) Screen.PLACE else Screen.LOOK)
+    private fun back() = go(when {
+        screen == Shown.SEARCH && look.place != null -> Shown.PLACE
+        screen == Shown.CREDITS -> Shown.SETTINGS
+        else -> Shown.LOOK
+    })
 
     /** The place that is set, or straight to the search if none is. */
-    private fun openPlace() = if (look.place != null) go(Screen.PLACE) else openSearch()
+    private fun openPlace() = if (look.place != null) go(Shown.PLACE) else openSearch()
 
     private fun openSearch() {
-        go(Screen.SEARCH)
+        go(Shown.SEARCH)
         val box = search ?: return
         box.requestFocus()
         box.post { getSystemService(InputMethodManager::class.java).showSoftInput(box, 0) }
@@ -309,7 +314,7 @@ class MainActivity : Activity() {
         for (s in look.skies.map { it.sky }) {
             val row = skies.add(
                 s.label, item = s, on = look.of(s).on,
-                open = { sky = s; go(Screen.SKY) },
+                open = { sky = s; go(Shown.SKY) },
                 flip = { on -> look.of(s).on == on || accept(look.toggled(s)) },
             )
             marks += {
@@ -324,7 +329,7 @@ class MainActivity : Activity() {
         column.addView(skies)
 
         val more = Rows<Sky>(this)
-        more.add("Style", look.style.run { "${background.label}, ${font.label}, ${size.label}" }, open = { go(Screen.STYLE) })
+        more.add("Style", look.style.run { "${background.label}, ${font.label}, ${size.label}" }, open = { go(Shown.STYLE) })
         more.add(
             "Place", look.place?.let { p -> listOf(p.name, p.detail).filter { it.isNotBlank() }.joinToString(", ") }
                 ?: "Not chosen yet. The sun is somewhere.",
@@ -343,7 +348,31 @@ class MainActivity : Activity() {
             "To add the widget, long-press your home screen and choose Widgets, then Hippie Widgets, then a look. " +
                 "Everything is worked out on this device. The app has no internet access. We prefer it out here.",
         )
-        column.addView(link("Credits and licenses") { go(Screen.CREDITS) }, LinearLayout.LayoutParams(-2, -2))
+        val app = Rows<Sky>(this)
+        app.add("Settings", "Day and night, membership, credits", open = { go(Shown.SETTINGS) })
+        column.addView(app, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
+    }
+
+    /** What belongs to the app and not to any one look. */
+    private fun fillSettings() {
+        heading("Day and night")
+        choices(column, "This app's colors", DayNight.entries, { dayNight(this) }) { choose(it) }
+        column.addView(TextView(this).apply {
+            text = "Widgets keep their own themes."
+            alpha = 0.85f
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+        heading("Membership")
+        val card = Rows<Sky>(this)
+        card.add("Free", "Everything is included for now.")
+        card.add("Upgrade", "Coming soon. Nothing to buy yet, so relax.")
+        column.addView(card)
+
+        heading("About")
+        val about = Rows<Sky>(this)
+        about.add("Credits and licenses", "Whose work this is built on", open = { go(Shown.CREDITS) })
+        about.add("Version", packageManager.getPackageInfo(packageName, 0).versionName.orEmpty())
+        column.addView(about)
     }
 
     /** Words to tap, underlined, tall enough for a thumb. */
@@ -452,7 +481,7 @@ class MainActivity : Activity() {
                 s.faces.associateWith { f -> SolarApp.withClock(this) { it.snapshot(place, s, f, now, hours24 = clock24) } }
             }.getOrNull() ?: return@thread
             main.post {
-                if (screen != Screen.SKY || sky != s || look.id != id) return@post
+                if (screen != Shown.SKY || sky != s || look.id != id) return@post
                 examples += found
                 marks.forEach { it() }
             }
@@ -519,7 +548,7 @@ class MainActivity : Activity() {
 
     private fun edit(id: Int, message: String = "") {
         book.editing = id
-        go(Screen.LOOK, message)
+        go(Shown.LOOK, message)
     }
 
     private fun askName() {
@@ -539,7 +568,7 @@ class MainActivity : Activity() {
             .setView(box)
             .setPositiveButton("Save") { _, _ ->
                 book.save(book.look(named.id).copy(name = field.text.toString()))
-                go(Screen.LOOK)
+                go(Shown.LOOK)
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -577,6 +606,11 @@ class MainActivity : Activity() {
      *  filled in. Picking one redraws the preview and the widgets. */
     private fun <T : Choice> addChoices(
         column: LinearLayout, name: String, options: List<T>, current: (Style) -> T, with: (Style, T) -> Style,
+    ): View = choices(column, name, options, { current(look.style) }) { keep(look.copy(style = with(look.style, it))) }
+
+    /** The same for anything that is one of a few. */
+    private fun <T : Choice> choices(
+        column: LinearLayout, name: String, options: List<T>, current: () -> T, pick: (T) -> Unit,
     ): View {
         val setting = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(setting, LinearLayout.LayoutParams(-1, -2))
@@ -593,11 +627,11 @@ class MainActivity : Activity() {
                 contentDescription = "$name: ${option.label}"
             }
         }
-        fun markAll() = chips.forEachIndexed { i, chip -> mark(chip, options[i] == current(look.style)) }
+        fun markAll() = chips.forEachIndexed { i, chip -> mark(chip, options[i] == current()) }
         marks += ::markAll
         chips.forEachIndexed { i, chip ->
             chip.setOnClickListener {
-                keep(look.copy(style = with(look.style, options[i])))
+                pick(options[i])
                 marks.forEach { it() }
             }
             row.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = dp(6) })
@@ -657,7 +691,7 @@ class MainActivity : Activity() {
         // A slow drawing of an earlier look mustn't land on top of this one.
         val seq = ++drawSeq
         thread(name = "hippie-widgets-preview") {
-            val drawn = drawShowing(this, showing, width, height, noPlace = "Tap Place below to choose a town")
+            val drawn = drawShowing(applicationContext, showing, width, height, noPlace = "Tap Place below to choose a town")
             val backdrop = backdrop(showing.look)
             main.post {
                 if (seq != drawSeq) return@post
@@ -729,7 +763,7 @@ class MainActivity : Activity() {
         val kept = tried?.takeIf { before.skies == edited.skies }
         tried = when {
             kept != null -> kept.copy(look = look)
-            screen == Screen.SKY && look.of(sky).on -> look.open(sky)
+            screen == Shown.SKY && look.of(sky).on -> look.open(sky)
             else -> null
         }
         redraw()
@@ -777,7 +811,7 @@ class MainActivity : Activity() {
         val target = book.looks().firstOrNull { it.id == id } ?: return
         keep(target.copy(place = place))
         if (id != look.id) return
-        if (screen == Screen.SEARCH || screen == Screen.PLACE) go(Screen.PLACE)
+        if (screen == Shown.SEARCH || screen == Shown.PLACE) go(Shown.PLACE)
     }
 
     private fun useDeviceLocation(id: Int) {
