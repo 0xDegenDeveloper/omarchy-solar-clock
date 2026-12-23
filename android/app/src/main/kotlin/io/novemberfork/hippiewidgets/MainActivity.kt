@@ -134,9 +134,12 @@ class MainActivity : Activity() {
         addChoices(column, "Background", Background.entries, { it.background }) { s, v -> s.copy(background = v) }
         addChoices(column, "Font", TextFont.entries, { it.font }) { s, v -> s.copy(font = v) }
         addChoices(column, "Text size", TextScale.entries, { it.size }) { s, v -> s.copy(size = v) }
-        val colour = addChoices(column, "Colour", InkColor.entries, { it.ink }) { s, v -> s.copy(ink = v) }
-        // A theme brings its own colours.
-        marks += { colour.visibility = if (look.style.theme == Theme.PLAIN) View.VISIBLE else View.GONE }
+        val colour = addChoices(column, "Text color", InkColor.entries, { it.ink }) { s, v -> s.copy(ink = v) }
+        // A theme's own card has its own text; off it, the wallpaper decides.
+        marks += {
+            val themed = look.style.theme != Theme.PLAIN && look.style.background == Background.SOLID
+            colour.visibility = if (themed) View.GONE else View.VISIBLE
+        }
         addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
         addChoices(column, "Bottom line", BottomLine.entries, { it.bottomLine }) { s, v -> s.copy(bottomLine = v) }
 
@@ -331,7 +334,7 @@ class MainActivity : Activity() {
         chips.forEachIndexed { i, chip ->
             chip.setOnClickListener {
                 keep(look.copy(style = with(look.style, options[i])))
-                markAll()
+                marks.forEach { it() }
             }
             row.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = dp(6) })
         }
@@ -359,10 +362,9 @@ class MainActivity : Activity() {
                 contentDescription = "Theme: ${theme.label}"
                 setTextColor(theme.colors?.ink ?: getColor(R.color.van_ink))
                 setOnClickListener {
-                    // A theme's text is made for its own card, so bring one.
-                    val bare = look.style.background == Background.NONE && theme != Theme.PLAIN
-                    val background = if (bare) Background.SOLID else look.style.background
-                    keep(look.copy(style = look.style.copy(theme = theme, background = background)))
+                    // Start with the theme's own text colour.
+                    val ink = if (theme == Theme.PLAIN) look.style.ink else InkColor.AUTO
+                    keep(look.copy(style = look.style.copy(theme = theme, ink = ink)))
                     marks.forEach { it() }
                 }
                 row.addView(this, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })

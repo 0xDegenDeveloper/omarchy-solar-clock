@@ -10,13 +10,14 @@ import android.os.Build
 import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.InkColor
 import io.novemberfork.hippiewidgets.core.Style
+import io.novemberfork.hippiewidgets.core.ThemeColors
 
 /** A theme brings its own colours. Otherwise, Auto follows dark mode on a solid card, which brings its own paper, and
  *  the wallpaper on anything the wallpaper shows through. Phone does the
  *  same in the phone's own colours, which came with Android 12; before that
  *  it is the same as Auto. */
 fun Style.resolveInk(context: Context): Renderer.Ink {
-    theme.colors?.let { return Renderer.Ink(it.ink, it.paper, it) }
+    theme.colors?.let { return themeInk(context, it) }
     val light = when (ink) {
         InkColor.WHITE -> true
         InkColor.BLACK -> false
@@ -26,6 +27,22 @@ fun Style.resolveInk(context: Context): Renderer.Ink {
     }
     if (ink == InkColor.PHONE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return phoneInk(context, light)
     return if (light) Renderer.DARK else Renderer.LIGHT
+}
+
+/** A theme's text on its solid card is its own. When the wallpaper shows, the
+ *  colour setting counts too, since only the owner knows the lock screen's. */
+private fun Style.themeInk(context: Context, colors: ThemeColors): Renderer.Ink {
+    if (background == Background.SOLID) return Renderer.Ink(colors.ink, colors.paper, colors)
+    val darkWallpaper = !wallpaperIsBright(wallpaperColors(context))
+    val own = colors.textOn(background, darkWallpaper)
+    val text = when {
+        ink == InkColor.WHITE -> Renderer.DARK
+        ink == InkColor.BLACK -> Renderer.LIGHT
+        ink == InkColor.PHONE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            phoneInk(context, colors.darkBehind(background, darkWallpaper))
+        else -> Renderer.Ink(own, if (own == colors.ink) colors.paper else colors.ink)
+    }
+    return Renderer.Ink(text.ink, colors.paper, colors, halo = text.paper)
 }
 
 /** The phone's own accent, light on dark or dark on light. The shades are far

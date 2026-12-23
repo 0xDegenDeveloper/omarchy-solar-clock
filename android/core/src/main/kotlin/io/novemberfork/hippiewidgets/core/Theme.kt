@@ -18,6 +18,22 @@ class ThemeColors(
     val dot = opaque(dot)
     val stripes = stripes.map(::opaque)
 
+    /** Whether the card is darker than its text. */
+    val dark: Boolean = weight(this.paper) < weight(this.ink)
+
+    /** Whether what the text sits on is dark: the theme's own card, or the
+     *  wallpaper when most of it shows. */
+    fun darkBehind(background: Background, darkWallpaper: Boolean): Boolean =
+        if (background == Background.SOLID || background == Background.SMOKED) dark else darkWallpaper
+
+    /** The text's colour. Off its card, the theme's text and card colours
+     *  trade places if the wallpaper calls for it. */
+    fun textOn(background: Background, darkWallpaper: Boolean): Int =
+        if (darkBehind(background, darkWallpaper) == dark) ink else paper
+
+    /** Roughly how light a colour looks. */
+    private fun weight(c: Int) = 3 * (c shr 16 and 255) + 6 * (c shr 8 and 255) + (c and 255)
+
     private fun opaque(rgb: Long) = (rgb or 0xFF000000).toInt()
 }
 

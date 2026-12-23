@@ -20,6 +20,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -41,7 +42,8 @@ object Renderer {
     private const val SIDE_DP = 16f
     private const val PLOT_INSET_DP = 8f
 
-    class Ink(val ink: Int, val paper: Int, val theme: ThemeColors? = null)
+    /** `halo` is the soft shadow behind text on a see-through card. */
+    class Ink(val ink: Int, val paper: Int, val theme: ThemeColors? = null, val halo: Int = paper)
 
     val LIGHT = Ink(0xFF111111.toInt(), 0xFFFFFFFF.toInt())
     val DARK = Ink(0xFFEEEEEE.toInt(), 0xFF111111.toInt())
@@ -77,7 +79,7 @@ object Renderer {
         // Quiet text needs more ink when the wallpaper is behind it.
         fun quiet(a: Float) = withAlpha(if (ink.theme != null) max(a, QUIET.toFloat()) else if (seeThrough) a + 0.18f else a)
         val shadow: (Paint) -> Unit = { p ->
-            if (seeThrough) p.setShadowLayer(dp(2.5f), 0f, dp(0.5f), tint(ink.paper, 0.45f))
+            if (seeThrough) p.setShadowLayer(dp(2.5f), 0f, dp(0.5f), tint(ink.halo, 0.45f))
         }
         val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = Typeface.create(style.font.family, Typeface.NORMAL)
@@ -188,13 +190,16 @@ object Renderer {
             for (i in 1..n) lineTo(xs[i], ys[i])
         }
         line.pathEffect = null
-        if (stripes.isNotEmpty()) drawStripes(c, xs, ys, height, stripes, stripe)
-        else shadow(line)
-        line.strokeWidth = dp(2f)
-        line.strokeCap = Paint.Cap.ROUND
-        line.strokeJoin = Paint.Join.ROUND
-        line.color = stripes.firstOrNull() ?: theme?.line ?: alpha(0.9f)
-        c.drawPath(wave, line)
+        if (stripes.isNotEmpty()) drawStripes(c, xs, ys, height, stripes, stripe, dp(1.5f))
+        else {
+            shadow(line)
+            line.strokeWidth = dp(2f)
+            line.strokeCap = Paint.Cap.ROUND
+            line.strokeJoin = Paint.Join.ROUND
+            // A theme whose wave matches its text keeps them matching.
+            line.color = theme?.line?.takeIf { it != theme.ink } ?: alpha(0.9f)
+            c.drawPath(wave, line)
+        }
 
         // Labels, placed as the Omarchy chart places them.
         text.color = alpha(1f)
@@ -237,7 +242,7 @@ object Renderer {
     /** Bands of colour following the wave's lower side. Each is a stroke
      *  centred on the wave, widest first, with the upper half cut away: that
      *  keeps them even around tight bends. */
-    private fun drawStripes(c: Canvas, xs: List<Float>, ys: List<Float>, height: Float, colors: List<Int>, stripe: Float) {
+    private fun drawStripes(c: Canvas, xs: List<Float>, ys: List<Float>, height: Float, colors: List<Int>, stripe: Float, edge: Float) {
         val n = xs.size - 1
         val reach = stripe * colors.size * 2
         fun beyond(end: Int, next: Int): Pair<Float, Float> {
@@ -259,14 +264,21 @@ object Renderer {
             close()
         }
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+        // Every band stops at the same upright line, on a whole pixel.
         c.save()
-        c.clipRect(xs[0], -reach, xs[n], height + reach)
+        c.clipRect(ceil(xs[0]), -reach, floor(xs[n]), height + reach)
+        c.save()
         c.clipPath(below)
         for (i in colors.indices.reversed()) {
             paint.color = colors[i]
             paint.strokeWidth = 2 * stripe * (i + 1)
             c.drawPath(path, paint)
         }
+        c.restore()
+        // Smooths the top, which the cutting away leaves jagged.
+        paint.color = colors[0]
+        paint.strokeWidth = edge
+        c.drawPath(path, paint)
         c.restore()
     }
 

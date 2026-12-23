@@ -43,5 +43,22 @@ class ThemeTest {
         assertEquals(emptyList(), faults)
     }
 
+    @Test fun textSuitsWhatIsBehindIt() {
+        for (theme in Theme.entries) {
+            val c = theme.colors ?: continue
+            // Its own card: its own text, whatever the wallpaper.
+            for (own in listOf(Background.SOLID, Background.SMOKED)) for (dark in listOf(true, false)) {
+                assertEquals(c.ink, c.textOn(own, dark), theme.label)
+            }
+            // The wallpaper shows: light text on dark, dark on light.
+            for (bare in listOf(Background.GLASS, Background.NONE)) {
+                val onDark = c.textOn(bare, true)
+                val onLight = c.textOn(bare, false)
+                assertEquals(setOf(c.ink, c.paper), setOf(onDark, onLight), theme.label)
+                assertTrue(light(channels(onDark).map { it.toDouble() }) > light(channels(onLight).map { it.toDouble() }), theme.label)
+            }
+        }
+    }
+
     @Test fun labelsAreDifferent() = assertTrue(Theme.entries.map { it.label }.toSet().size == Theme.entries.size)
 }
