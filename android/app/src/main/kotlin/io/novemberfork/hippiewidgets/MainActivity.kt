@@ -349,7 +349,7 @@ class MainActivity : Screen() {
                 "Everything is worked out on this device. The app has no internet access. We prefer it out here.",
         )
         val app = Rows<Sky>(this)
-        app.add("Settings", "Day and night, membership, credits", open = { go(Shown.SETTINGS) })
+        app.add("Settings", "Day and night, full version, credits", open = { go(Shown.SETTINGS) })
         column.addView(app, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18) })
     }
 
@@ -362,10 +362,9 @@ class MainActivity : Screen() {
             alpha = 0.85f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
-        heading("Membership")
+        heading("Full version")
         val card = Rows<Sky>(this)
-        card.add("Free", "Everything is included for now.")
-        card.add("Upgrade", "Coming soon. Nothing to buy yet, so relax.")
+        card.add("Coming soon", "Everything is free for now. Nothing to buy yet, so relax.")
         column.addView(card)
 
         heading("About")
