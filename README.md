@@ -28,6 +28,13 @@ gh run download "$run" -n hippie-widgets-debug-apk -D /tmp/hippie-widgets-apk
 adb install -r /tmp/hippie-widgets-apk/app-debug.apk
 ```
 
+`.github/workflows/emulator.yml` walks through the app on Android 8 and 15 emulators, on GitHub: every screen by day and night, the loading screen, and real widgets, bound and tapped as a launcher would. It fails if anything crashes or a tap doesn't do its job, and keeps the pictures, with what a screen reader finds on each. The walk is `android/app/src/androidTest`, a separate app that never ships. It wipes the app's settings, so it's only for emulators.
+
+```bash
+run=$(gh run list --workflow emulator.yml --limit 1 --json databaseId --jq '.[0].databaseId')
+gh run download "$run" -n tour-api35 -D /tmp/hippie-widgets-tour
+```
+
 The core tests run anywhere with Java 17 or later, no Android SDK needed:
 
 ```bash

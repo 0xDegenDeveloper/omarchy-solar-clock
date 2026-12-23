@@ -157,10 +157,16 @@ class Tour : Instrumentation() {
                 leftMargin = (x * density).toInt()
                 topMargin = (y * density).toInt()
             })
-            @Suppress("DEPRECATION")
-            view.updateAppWidgetSize(null, w, h, w, h)
             hosted[id] = view
         }
+        // What a launcher reports. The view's own way of saying it takes off
+        // padding this one doesn't have.
+        manager.updateAppWidgetOptions(id, Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, w)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, w)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, h)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, h)
+        })
         until("widget $id drew") { words(id).isNotEmpty() }
         return id
     }
@@ -268,6 +274,8 @@ class Tour : Instrumentation() {
     /** The screen the launcher opens when a widget is placed. */
     private fun choosing() {
         val id = host.allocateAppWidgetId()
+        // As a launcher does before opening it. Android 8 fails without.
+        check("widget $id bound", AppWidgetManager.getInstance(app).bindAppWidgetIdIfAllowed(id, ComponentName(app, SolarWidget::class.java)))
         val intent = Intent(app, PickLookActivity::class.java)
             .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         startActivitySync(intent)
