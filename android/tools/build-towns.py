@@ -25,6 +25,9 @@ import zipfile
 OTHER_NAMES_FROM = 100000
 # Gone, abandoned, or destroyed.
 SKIP = {"PPLH", "PPLQ", "PPLW", "PPLCH"}
+# Towns GeoNames has on a neighbor's clock, by their numbers there: two parts of
+# Auckland, one of Brunei's capital, and a border town that keeps Texas's time.
+CLOCKS = {"13631316": "Pacific/Auckland", "13631317": "Pacific/Auckland", "13535832": "Asia/Brunei", "3514868": "America/Matamoros"}
 LETTERS = str.maketrans({"ß": "ss", "ø": "o", "đ": "d", "ł": "l", "æ": "ae", "œ": "oe", "ı": "i", "ð": "d", "þ": "th",
                          "-": " ", ".": "", "'": "", "’": "", "‘": "", "`": "", "ʻ": "", "ʼ": ""})
 
@@ -59,7 +62,7 @@ def main(source, target):
         population = int(r[14] or 0)
         line = "\t".join((
             name, str(int(float(f"{population:.1e}"))), f"{float(r[4]):.2f}", f"{float(r[5]):.2f}",
-            str(region_ids.setdefault(region, len(region_ids))), str(zone_ids.setdefault(r[17], len(zone_ids))),
+            str(region_ids.setdefault(region, len(region_ids))), str(zone_ids.setdefault(CLOCKS.get(r[0], r[17]), len(zone_ids))),
         )).encode() + b"\n"
         keys = {fold(ascii_name)}
         if population >= OTHER_NAMES_FROM:

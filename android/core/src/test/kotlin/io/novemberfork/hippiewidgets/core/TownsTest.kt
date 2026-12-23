@@ -47,6 +47,15 @@ class TownsTest {
         assertTrue(towns.search("Talkeetna").any { it.detail == "Alaska, United States" })
     }
 
+    /** GeoNames has these on a neighbor's clock. */
+    @Test fun wrongClocksArePutRight() {
+        fun zones(name: String, country: String) = towns.all().filter { it.name == name && it.detail.endsWith(country) }.map { it.zone }.toSet()
+        assertEquals(setOf("Pacific/Auckland"), zones("Windsor Park", "New Zealand"))
+        assertEquals(setOf("Pacific/Auckland"), zones("Wairau Valley", "New Zealand"))
+        assertEquals(setOf("Asia/Brunei"), zones("Kampong Ayer", "Brunei"))
+        assertTrue("America/Matamoros" in zones("Valle Hermoso", "Mexico"))
+    }
+
     @Test fun nothingForNothing() {
         assertEquals(emptyList(), towns.search("  "))
         assertEquals(emptyList(), towns.search(","))
