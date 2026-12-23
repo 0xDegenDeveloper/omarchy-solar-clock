@@ -8,7 +8,11 @@ import io.novemberfork.hippiewidgets.core.Snapshot
 /** Draws a look as a widget shows it now. Runs the engine, which can take a
  *  moment, so call it off the main thread. `noPlace` says what to do when
  *  the look has no place yet. */
-fun drawShowing(context: Context, showing: Showing, widthPx: Int, heightPx: Int, noPlace: String): Bitmap {
+fun drawShowing(context: Context, showing: Showing, widthPx: Int, heightPx: Int, noPlace: String): Bitmap =
+    drawShowing(context, showing, listOf(widthPx to heightPx), noPlace).first()
+
+/** The same at several sizes, in pixels, computing the sky once. */
+fun drawShowing(context: Context, showing: Showing, sizes: List<Pair<Int, Int>>, noPlace: String): List<Bitmap> {
     val res = context.resources
     val density = res.displayMetrics.density
     val place = showing.look.place
@@ -18,15 +22,18 @@ fun drawShowing(context: Context, showing: Showing, widthPx: Int, heightPx: Int,
             it.snapshot(place, showing.view, showing.mode, showing.alt, System.currentTimeMillis().toDouble())
         }
     }.getOrNull()
-    return Renderer.draw(
-        snapshot ?: Snapshot.EMPTY,
-        (place?.name?.takeIf { it.isNotBlank() } ?: "Set location").uppercase(),
-        showing.view, widthPx, heightPx, density, density * res.configuration.fontScale,
-        style.resolveInk(context), style,
-        message = when {
-            place == null -> noPlace
-            snapshot == null -> "Couldn't compute the sky"
-            else -> null
-        },
-    )
+    val ink = style.resolveInk(context)
+    return sizes.map { (width, height) ->
+        Renderer.draw(
+            snapshot ?: Snapshot.EMPTY,
+            (place?.name?.takeIf { it.isNotBlank() } ?: "Set location").uppercase(),
+            showing.view, width, height, density, density * res.configuration.fontScale,
+            ink, style,
+            message = when {
+                place == null -> noPlace
+                snapshot == null -> "Couldn't compute the sky"
+                else -> null
+            },
+        )
+    }
 }

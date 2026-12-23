@@ -8,10 +8,16 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.util.SizeF
+import android.util.TypedValue
 import android.widget.RemoteViews
+import io.novemberfork.hippiewidgets.core.WidgetSize
+import io.novemberfork.hippiewidgets.core.guessSizes
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
@@ -77,7 +83,9 @@ class SolarWidget : AppWidgetProvider() {
         thread(name = "hippie-widgets-widget") {
             try {
                 val manager = AppWidgetManager.getInstance(app)
-                for (id in ids) manager.updateAppWidget(id, views(app, manager, id))
+                // One at a time, so the last to draw is the last to have read
+                // the widget's look and size.
+                for (id in ids) synchronized(drawing) { manager.updateAppWidget(id, views(app, manager, id)) }
             } finally {
                 pending.finish()
             }
@@ -85,6 +93,8 @@ class SolarWidget : AppWidgetProvider() {
     }
 
     companion object {
+        private val drawing = Any()
+
         const val ACTION_WAVE = "io.novemberfork.hippiewidgets.WAVE"
         const val ACTION_VIEW = "io.novemberfork.hippiewidgets.VIEW"
         const val ACTION_TICK = "io.novemberfork.hippiewidgets.TICK"
@@ -110,33 +120,50 @@ class SolarWidget : AppWidgetProvider() {
         }
 
         private fun views(context: Context, manager: AppWidgetManager, id: Int): RemoteViews {
-            val density = context.resources.displayMetrics.density
-            val (wDp, hDp) = sizeDp(context.resources.configuration, manager.getAppWidgetOptions(id))
-            val bitmap = drawShowing(
-                context, lookBook(context).showing(id),
-                (wDp * density).roundToInt(), (hDp * density).roundToInt(),
-                noPlace = "Tap the place to choose one",
+            val showing = lookBook(context).showing(id)
+            val metrics = context.resources.displayMetrics
+            fun px(dp: Int) = (dp * metrics.density).roundToInt()
+            fun draw(sizes: List<WidgetSize>) = drawShowing(
+                context, showing, sizes.map { px(it.width) to px(it.height) }, noPlace = "Tap the place to choose one",
+            ).map { card(context, id, it) }
+
+            val told = size(context.resources.configuration, manager.getAppWidgetOptions(id))
+            if (told != null) return draw(listOf(told)).first()
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return draw(listOf(WidgetSize(300, 150))).first()
+
+            // The launcher hasn't said how big the widget is. Stretching one
+            // picture to fit would blur it, so offer several. Android picks
+            // one by the widget's real size, and it's shown as drawn.
+            val screen = WidgetSize((metrics.widthPixels / metrics.density).toInt(), (metrics.heightPixels / metrics.density).toInt())
+            val others = allIds(context).toList().mapNotNull { size(context.resources.configuration, manager.getAppWidgetOptions(it)) }
+            val sizes = guessSizes(screen, others)
+            return RemoteViews(
+                sizes.zip(draw(sizes)).associate { (size, views) ->
+                    views.setViewLayoutWidth(R.id.card, size.width.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    views.setViewLayoutHeight(R.id.card, size.height.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                    SizeF(size.width.toFloat(), size.height.toFloat()) to views
+                },
             )
-            return RemoteViews(context.packageName, R.layout.widget).apply {
-                setImageViewBitmap(R.id.picture, bitmap)
+        }
+
+        /** The picture, with its tap areas over it. */
+        private fun card(context: Context, id: Int, picture: Bitmap) =
+            RemoteViews(context.packageName, R.layout.widget).apply {
+                setImageViewBitmap(R.id.picture, picture)
                 setOnClickPendingIntent(R.id.tap_wave, tap(context, id, ACTION_WAVE, null))
                 setOnClickPendingIntent(R.id.tap_sun, tap(context, id, ACTION_VIEW, "sun"))
                 setOnClickPendingIntent(R.id.tap_moon, tap(context, id, ACTION_VIEW, "moon"))
                 setOnClickPendingIntent(R.id.tap_place, openApp(context, id))
             }
-        }
 
         /** The widget's size: launchers report a range; portrait uses the
-         *  narrow width and tall height, landscape the reverse. */
-        private fun sizeDp(config: Configuration, options: Bundle): Pair<Int, Int> {
-            val minW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
-            val maxW = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
-            val minH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
-            val maxH = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+         *  narrow width and tall height, landscape the reverse. Null until
+         *  the launcher has reported it. */
+        private fun size(config: Configuration, options: Bundle): WidgetSize? {
             val portrait = config.orientation != Configuration.ORIENTATION_LANDSCAPE
-            val w = (if (portrait) minW else maxW).takeIf { it > 0 } ?: 300
-            val h = (if (portrait) maxH else minH).takeIf { it > 0 } ?: 150
-            return w to h
+            val w = options.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
+            val h = options.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
+            return if (w > 0 && h > 0) WidgetSize(w, h) else null
         }
 
         /** Android counts intents that differ only in their extras as one, so
