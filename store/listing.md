@@ -45,7 +45,7 @@ To add it, long-press your home screen, choose Widgets, then Hippie Widgets.
 | | |
 |---|---|
 | Category | Tools (**Decide**: or Weather, where people look for sunrise apps, though it has no weather) |
-| Contact email | **Decide**: it will be public |
+| Contact email | hello@novemberfork.io |
 | Website | https://hippie-widgets.novemberfork.io |
 | Privacy policy | The page made from `privacy.md`; Google needs its web address |
 | Ads | None |
