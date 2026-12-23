@@ -7,6 +7,7 @@ import io.novemberfork.hippiewidgets.core.Clock
 import io.novemberfork.hippiewidgets.core.Engine
 import io.novemberfork.hippiewidgets.core.Towns
 import java.lang.ref.SoftReference
+import java.util.TimeZone
 
 /** Holds the engine: loading it takes a moment, so it is loaded once per
  *  process and shared by the widget and the screen. */
@@ -53,7 +54,7 @@ class SolarApp : Application() {
             ?: Towns(context.applicationContext.assets.open("towns.txt").use { it.readBytes() }).also { towns = SoftReference(it) }
 
         /** See LookBook.fillZones. Reads the towns only if a zone is missing. */
-        fun fillZones(context: Context) = lookBook(context).fillZones { lat, lon -> towns(context).at(lat, lon).zone }
+        fun fillZones(context: Context) = lookBook(context).fillZones { lat, lon -> towns(context).zoneAt(lat, lon, TimeZone.getDefault().id) }
 
         private var widgetClock: Clock? = null
         private var screenClock: Clock? = null

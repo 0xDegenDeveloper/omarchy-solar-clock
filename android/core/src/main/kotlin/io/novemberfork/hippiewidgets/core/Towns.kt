@@ -77,6 +77,27 @@ class Towns(private val file: ByteArray) {
         )
     }
 
+    /** The zone for a spot a phone found itself at. The nearest town can be
+     *  over a border, so the phone's own zone counts if a town close by keeps
+     *  it. If none does, the phone has been somewhere else since. */
+    fun zoneAt(latitude: Double, longitude: Double, device: String): String {
+        val zone = nearest(latitude, longitude).first.zone
+        if (zone == device || zone to device in TWO_TIMES) return device
+        val shrink = cos(latitude * PI / 180)
+        var at = townsAt
+        while (at < namesAt) {
+            val lat = field(at, 2)
+            val dy = number(lat, '\t') - latitude
+            if (Math.abs(dy) < NEARBY) {
+                val lon = field(lat, 1)
+                val dx = (number(lon, '\t') - longitude) * shrink
+                if (dx * dx + dy * dy < NEARBY * NEARBY && zones[number(field(at, 5), '\n').toInt()] == device) return device
+            }
+            at = next(at)
+        }
+        return zone
+    }
+
     /** The nearest town, and how far it is in km. */
     fun nearest(latitude: Double, longitude: Double): Pair<Place, Double> {
         val shrink = cos(latitude * PI / 180)
@@ -188,6 +209,12 @@ class Towns(private val file: ByteArray) {
 
     companion object {
         const val MAX_RESULTS = 8
+
+        /** 50 km, in degrees. */
+        private const val NEARBY = 0.45
+
+        /** Where people keep a second time the towns don't mention. */
+        private val TWO_TIMES = setOf("Asia/Urumqi" to "Asia/Shanghai")
         private const val TAB = '\t'.code.toByte()
         private const val NEWLINE = '\n'.code.toByte()
         private val MARKS = Regex("\\p{Mn}+")

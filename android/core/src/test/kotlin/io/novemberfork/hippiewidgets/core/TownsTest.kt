@@ -95,4 +95,19 @@ class TownsTest {
         assertEquals(-33.87 to 151.21, parseCoordinates("33.87S 151.21E"))
         for (bad in listOf("", "36.85", "91, 0", "0, 181", "a, b", "1, 2, 3")) assertNull(parseCoordinates(bad), bad)
     }
+
+    /** A phone on the spot knows its time better than the nearest town, if
+     *  that town is over a border. */
+    @Test fun aPhonesOwnZoneCountsNearABorder() {
+        // Dandong looks across the river at Sinuiju, half a kilometer away.
+        val river = 40.112 to 124.392
+        assertEquals("Asia/Shanghai", towns.zoneAt(river.first, river.second, "Asia/Shanghai"))
+        assertEquals("Asia/Pyongyang", towns.zoneAt(river.first, river.second, "Asia/Pyongyang"))
+        // Urumqi keeps two times. Phones there are mostly on Beijing's.
+        assertEquals("Asia/Shanghai", towns.zoneAt(43.80, 87.60, "Asia/Shanghai"))
+        assertEquals("Asia/Urumqi", towns.zoneAt(43.80, 87.60, "Asia/Urumqi"))
+        // Far from home, the place decides.
+        assertEquals("America/New_York", towns.zoneAt(40.71, -74.0, "Asia/Tokyo"))
+        assertEquals("America/New_York", towns.zoneAt(40.71, -74.0, "Asia/Shanghai"))
+    }
 }

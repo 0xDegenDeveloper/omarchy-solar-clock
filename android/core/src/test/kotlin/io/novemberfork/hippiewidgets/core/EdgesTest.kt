@@ -45,6 +45,19 @@ class EdgesTest {
         }
     }
 
+    /** The first and last days of polar night have a sunrise, and it's the
+     *  one people wait for. */
+    @Test fun aDayWithASunriseSaysSo() {
+        fun big(iso: String) = clock.snapshot(tromso, Sky.SUN, Face.TIMES, ms(iso)).steps
+        val back = big("2026-01-15T08:00:00Z")!!
+        assertTrue(Regex("Sunrise 11:\\d\\d AM").matches(back.big), "$back")
+        assertTrue(Regex("In 2h \\d+m").matches(back.small), "$back")
+        val last = big("2026-11-27T14:00:00Z")!!
+        assertTrue(Regex("Sunset 11:\\d\\d AM").matches(last.big), "$last")
+        assertTrue(Regex("3h \\d+m ago").matches(last.small), "$last")
+        assertEquals("No sunrise today", big("2026-12-10T11:00:00Z")?.big)
+    }
+
     @Test fun thereIsAlwaysSomethingToSee() {
         val places = listOf(
             tromso, Place("Reykjavík", "", 64.15, -21.94, "Atlantic/Reykjavik"), Place("Fairbanks", "", 64.84, -147.7, "America/Anchorage"),

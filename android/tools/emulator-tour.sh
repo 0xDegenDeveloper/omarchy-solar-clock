@@ -14,6 +14,8 @@ case $(adb shell getprop ro.kernel.qemu)$(adb shell getprop ro.boot.qemu) in *1*
 adb install -r -g "$here/app/build/outputs/apk/debug/app-debug.apk"
 adb install -r "$here/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 0; done
+# Slow emulators complain about themselves, over the app. The log still tells.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c || true
 
 result=0
@@ -22,7 +24,12 @@ grep -q "TOUR OK" "$out/tour.txt" || result=1
 
 # Before the app runs, the system draws the loading screen, so it is caught
 # from out here: several pictures while the app starts from nothing.
-adb root >/dev/null && sleep 2 && adb wait-for-device
+# Going root restarts the connection, which can take a few tries.
+for _ in 1 2 3 4 5 6; do
+  timeout 10 adb shell id 2>/dev/null | grep -q "uid=0" && break
+  timeout 10 adb root >/dev/null 2>&1 || true
+  sleep 3; timeout 30 adb wait-for-device || true
+done
 sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 adb pull "/data/data/$app/files/tour/." "$out" >/dev/null
 for dress in DAY NIGHT; do
