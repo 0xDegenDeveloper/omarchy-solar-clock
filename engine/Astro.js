@@ -1,80 +1,145 @@
-// Sunrise and sunset computed on this machine: no network, no API.
+// Where the sun is, and when it rises and sets, computed on this machine: no
+// network, no API.
 //
-// The solar position and sunrise maths are omarchy.elsewhen's (GlobeModel.js
-// subsolarPoint, Sun.js sunTimes; MIT, see LICENSE.omarchy): a low-precision solar
-// ephemeris good to about a minute, with the standard -0.833 degree horizon
-// for refraction and the sun's radius, the figure published tables use.
+// The position is the low-accuracy method of Jean Meeus, "Astronomical
+// Algorithms" (2nd ed.), chapter 25, good to a hundredth of a degree, turned
+// under the sky by the sidereal time of chapter 12. Rise and set are where the
+// height it gives crosses the horizon, found by search, so the sun's own
+// movement during the day counts. NOAA's solar calculator uses the same
+// chapter and the same horizon.
 //
 // localReport() answers in the shape of the Open-Meteo daily response Sun.js
 // was written against, so the rest of the widget reads it unchanged.
 
-var DEG = Math.PI / 180
-var AXIAL_TILT = 23.44
-var HORIZON = -0.833
+var RADIANS = Math.PI / 180
 var DAY_MS = 86400000
+var J2000_MS = Date.UTC(2000, 0, 1, 12)
+// The sun's center when its top edge shows: 34 minutes of arc of refraction
+// and 16 of radius, as almanacs have it, to NOAA's three places.
+var HORIZON = -0.833
 
-// Latitude and longitude where the sun is overhead at `ms`.
+// Any angle as the same one from -180 up to 180.
+function halfTurn(degrees) {
+  return degrees - 360 * Math.floor(degrees / 360 + 0.5)
+}
+
+// Latitude and longitude where the sun is overhead at `ms`: its declination,
+// and its right ascension less the sidereal time at Greenwich.
 function subsolarPoint(ms) {
-  var d = new Date(ms)
-  var jd = ms / DAY_MS + 2440587.5
-  var n = jd - 2451545.0
-  var L = (280.460 + 0.9856474 * n) % 360            // mean longitude
-  var g = ((357.528 + 0.9856003 * n) % 360) * DEG    // mean anomaly
-  var lambda = (L + 1.915 * Math.sin(g) + 0.020 * Math.sin(2 * g)) * DEG  // ecliptic longitude
-  var eps = (AXIAL_TILT - 0.0000004 * n) * DEG       // obliquity, slowly drifting
+  // Clocks run a minute or so behind the time orbits are reckoned in. The sun
+  // moves too little in that to matter here.
+  var days = (ms - J2000_MS) / DAY_MS
+  var T = days / 36525
+  var meanLongitude = 280.46646 + T * (36000.76983 + T * 0.0003032)
+  var anomaly = (357.52911 + T * (35999.05029 - T * 0.0001537)) * RADIANS
+  var center = (1.914602 - T * (0.004817 + T * 0.000014)) * Math.sin(anomaly)
+    + (0.019993 - T * 0.000101) * Math.sin(2 * anomaly)
+    + 0.000289 * Math.sin(3 * anomaly)
+  // The moon's node sets how far the Earth's axis nods.
+  var node = (125.04 - 1934.136 * T) * RADIANS
+  var nod = -0.00478 * Math.sin(node)
+  var longitude = (meanLongitude + center - 0.00569 + nod) * RADIANS
+  var tilt = (23.4392911 - 0.0130042 * T + 0.00256 * Math.cos(node)) * RADIANS
 
-  var decl = Math.asin(Math.sin(eps) * Math.sin(lambda)) / DEG
-
-  // Equation of time, then the subsolar meridian.
-  var alpha = Math.atan2(Math.cos(eps) * Math.sin(lambda), Math.cos(lambda)) / DEG
-  var eot = (L - alpha + 540) % 360 - 180
-  var utcHours = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600
-  var lon = -15 * (utcHours - 12) - eot
-  lon = ((lon + 540) % 360) - 180
-
-  return { lat: decl, lon: lon }
-}
-
-function wrap180(deg) {
-  return ((deg + 540) % 360) - 180
-}
-
-// Local solar noon nearest `nearMs`. The subsolar meridian moves 15 degrees
-// an hour, so three corrections take the residual below a second.
-function solarNoonMs(lon, nearMs) {
-  var t = nearMs
-  for (var i = 0; i < 3; i++) {
-    var sub = subsolarPoint(t)
-    t += wrap180(sub.lon - lon) / 15 * 3600000
+  var ascension = Math.atan2(Math.cos(tilt) * Math.sin(longitude), Math.cos(longitude)) / RADIANS
+  var sidereal = 280.46061837 + 360.98564736629 * days + 0.000387933 * T * T + nod * Math.cos(tilt)
+  return {
+    lat: Math.asin(Math.sin(tilt) * Math.sin(longitude)) / RADIANS,
+    lon: halfTurn(ascension - sidereal)
   }
-  return t
 }
 
-// Sunrise and sunset instants for the local day starting at `midnightMs`,
-// or with `horizonDeg` the instants the sun crosses that height.
-// null for either on a day the sun never crosses it.
+// When the sun crosses the meridian of `lon`, the time nearest `nearMs`. The
+// first step is out by seconds at most, the second by thousandths.
+function noonNear(lon, nearMs) {
+  var at = nearMs
+  for (var step = 0; step < 2; step++) at += halfTurn(subsolarPoint(at).lon - lon) / 360 * DAY_MS
+  return at
+}
+
+// Where `height` passes zero between `low`, where it is under, and `high`,
+// where it is over, by false position (the Illinois rule).
+function risesThrough(height, low, high) {
+  var under = height(low)
+  var over = height(high)
+  var side = 0
+  for (var tries = 0; tries < 60; tries++) {
+    var at = (low * over - high * under) / (over - under)
+    var here = height(at)
+    // A billionth is far less than a second, however slow the sun climbs.
+    if (Math.abs(here) < 1e-9) return at
+    if (here < 0) {
+      low = at
+      under = here
+      if (side < 0) over /= 2
+      side = -1
+    } else {
+      high = at
+      over = here
+      if (side > 0) under /= 2
+      side = 1
+    }
+  }
+  return (low + high) / 2
+}
+
+// The solar day around the noon nearest `nearMs`: { noonMs, riseMs, setMs,
+// lightMs }, by when the sun passes `level` degrees. null for a crossing that
+// isn't there: both when it stays over or under all day, and one of the two on
+// the day at each end of a midnight sun. `lightMs` is the time spent over it.
+function solarDay(lat, lon, nearMs, level) {
+  var noon = noonNear(lon, nearMs)
+  var half = DAY_MS / 2
+  var sinLat = Math.sin(lat * RADIANS)
+  var cosLat = Math.cos(lat * RADIANS)
+  var floor = Math.sin(level * RADIANS)
+
+  // Where the sun is at the midnight before, at noon and at the midnight
+  // after, and a curve through the three for any time between. `u` is in half
+  // days from noon; `late` is how far the sun is from having turned exactly
+  // 180 degrees in each.
+  var a = subsolarPoint(noon - half)
+  var b = subsolarPoint(noon)
+  var c = subsolarPoint(noon + half)
+  var lateA = halfTurn(lon - a.lon + 180)
+  var lateB = halfTurn(lon - b.lon)
+  var lateC = halfTurn(lon - c.lon - 180)
+  function through(before, middle, after, u) {
+    return middle + u * ((after - before) + u * (after + before - 2 * middle)) / 2
+  }
+  // The sine of the sun's height, less that of `level`.
+  function height(u) {
+    var north = through(a.lat, b.lat, c.lat, u) * RADIANS
+    var turned = (180 * u + through(lateA, lateB, lateC, u)) * RADIANS
+    return sinLat * Math.sin(north) + cosLat * Math.cos(north) * Math.cos(turned) - floor
+  }
+
+  if (height(0) <= 0) return { noonMs: noon, riseMs: null, setMs: null, lightMs: 0 }
+  var rise = height(-1) < 0 ? risesThrough(height, -1, 0) * half : null
+  var set = height(1) < 0 ? risesThrough(height, 1, 0) * half : null
+  return {
+    noonMs: noon,
+    riseMs: rise === null ? null : noon + rise,
+    setMs: set === null ? null : noon + set,
+    lightMs: (set === null ? half : set) - (rise === null ? -half : rise)
+  }
+}
+
+// solarDay for the local day starting at `midnightMs`, with the standard
+// horizon or `horizonDeg`. Either both riseMs and setMs or neither, so one
+// can be taken from the other.
 function sunTimes(lat, lon, midnightMs, horizonDeg) {
-  var noon = solarNoonMs(lon, midnightMs + DAY_MS / 2)
-  var dec = subsolarPoint(noon).lat
-  var h = typeof horizonDeg === "number" ? horizonDeg : HORIZON
-  var cosH = (Math.sin(h * DEG) - Math.sin(lat * DEG) * Math.sin(dec * DEG))
-           / (Math.cos(lat * DEG) * Math.cos(dec * DEG))
-  if (cosH <= -1 || cosH >= 1) return { riseMs: null, setMs: null, noonMs: noon }
-  var halfDayMs = Math.acos(cosH) / DEG / 15 * 3600000
-  return { riseMs: noon - halfDayMs, setMs: noon + halfDayMs, noonMs: noon }
-}
-
-function pad2(n) {
-  return (n < 10 ? "0" : "") + n
+  var level = typeof horizonDeg === "number" ? horizonDeg : HORIZON
+  var day = solarDay(lat, lon, midnightMs + DAY_MS / 2, level)
+  if (day.riseMs === null || day.setMs === null) day.riseMs = day.setMs = null
+  return day
 }
 
 // "2026-11-29T06:56" for `ms` in a zone `offsetSeconds` east of UTC,
 // rounded to the minute, as Open-Meteo writes it.
 function naiveIso(ms, offsetSeconds) {
   if (ms === null || !isFinite(ms)) return null
-  var d = new Date(Math.round((ms + offsetSeconds * 1000) / 60000) * 60000)
-  return d.getUTCFullYear() + "-" + pad2(d.getUTCMonth() + 1) + "-" + pad2(d.getUTCDate())
-    + "T" + pad2(d.getUTCHours()) + ":" + pad2(d.getUTCMinutes())
+  return new Date(Math.round((ms + offsetSeconds * 1000) / 60000) * 60000).toISOString().slice(0, 16)
 }
 
 // This machine's offset from UTC at `ms`, in seconds east.
@@ -100,7 +165,7 @@ function localReport(latitude, longitude, nowMs, offsetSeconds) {
   var daily = { time: [], sunrise: [], sunset: [] }
   for (var day = -7; day <= 7; day++) {
     var midnight = todayMidnight + day * DAY_MS
-    var times = sunTimes(lat, lon, midnight)
+    var times = solarDay(lat, lon, midnight + DAY_MS / 2, HORIZON)
     daily.time.push(naiveIso(midnight, offset).slice(0, 10))
     daily.sunrise.push(naiveIso(times.riseMs, offset))
     daily.sunset.push(naiveIso(times.setMs, offset))
@@ -119,10 +184,8 @@ function sunIsUp(latitude, longitude, nowMs) {
   var lon = parseFloat(String(longitude))
   if (!isFinite(lat) || !isFinite(lon)) return null
   // The day around the nearest noon, by the same reckoning as the wave's.
-  var t = sunTimes(lat, lon, solarNoonMs(lon, nowMs) - DAY_MS / 2)
-  if (t.riseMs !== null) return nowMs >= t.riseMs && nowMs < t.setMs
-  // No crossing: up all day if it is up at noon.
-  return 90 - Math.abs(lat - subsolarPoint(t.noonMs).lat) > HORIZON
+  var day = solarDay(lat, lon, nowMs, HORIZON)
+  return day.lightMs > 0 && (day.riseMs === null || nowMs >= day.riseMs) && (day.setMs === null || nowMs < day.setMs)
 }
 
 // The next solar noon after `nowMs` and that day's daylight, to the second:
@@ -144,15 +207,14 @@ function nextNoon(latitude, longitude, nowMs, offsetSeconds) {
       if (t.noonMs > nowMs) return null
       continue
     }
-    var noon = (t.riseMs + t.setMs) / 2
-    if (noon < nowMs) continue
+    if (t.noonMs < nowMs) continue
     var before = sunTimes(lat, lon, midnight - DAY_MS)
-    var length = t.setMs - t.riseMs
+    var length = t.lightMs
     return {
-      noonMs: noon,
+      noonMs: t.noonMs,
       tomorrow: day === 1,
       daylightMs: length,
-      changeMs: before.riseMs === null ? null : length - (before.setMs - before.riseMs)
+      changeMs: before.riseMs === null ? null : length - before.lightMs
     }
   }
   return null

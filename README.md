@@ -16,7 +16,7 @@ A look is a saved design: a name, a place, a style, and what it shows. That last
 
 A look's place comes from an offline list of about 238,000 towns, typed coordinates, or the device's location. The app has no internet permission. The towns are from [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cut down by `android/tools/build-towns.py`. Its style sets a theme (Plain, one of sixteen in `core/Theme.kt`, or Custom: colors of its own for the card, text, dot and one to seven layers, `core/Custom.kt`), the background (solid, smoked, glass or none), font, text size, text color (unless a theme is on its own solid card), whether the wave is shaded (for themes with a color for it), whether its line is dotted, and whether its colors follow the sky: the theme's own while the sun (or on its own wave, the moon) is up, blue while it's down, and sunrise's and sunset's between (`core/Fade.kt`). The dot on the wave can be the sun from the icon, in any of its glasses, except on the moon's. The app's own icon is chosen in Settings (`Icons.kt`); both sets of pictures are made by `tools/update-icon` (`brand/README.md`). Whole Day changes its card with the time as well. Phone colour uses the colours Android 12 and later make from the wallpaper. Auto colour follows dark mode on a solid card, and the home screen's wallpaper on a see-through one. Android doesn't say what is behind a widget on the lock screen, so for a see-through one there, choose White or Black.
 
-The app's own screens follow the phone's dark mode, in the van's brown and teal (`res/values-night`), unless Settings says day or night; widgets don't take part (`Screen.kt`). Its credits page says whose work it uses, with the full licenses: `core/build.gradle.kts` collects them from this repo's `LICENSE.omarchy`, the Rhino jar and `android/licenses`, so anything new the app ships needs adding there and in `fillCredits`.
+The app's own screens follow the phone's dark mode, in the van's brown and teal (`res/values-night`), unless Settings says day or night; widgets don't take part (`Screen.kt`). Its credits page says whose work it uses, with the full licenses: `core/build.gradle.kts` collects them from the Rhino jar and `android/licenses`, so anything new the app ships needs adding there and in `fillCredits`.
 
 The phone's widget list shows a picture of a new look, drawn by `tools/update-widget-preview`. On Android 15 and later it shows your first look instead, once you have opened and left the app with a place set.
 
@@ -67,12 +67,12 @@ A picked city is kept in `~/Library/Application Support/Hippie Widgets/`. While 
 
 Plain JavaScript with no dependencies, so each platform can run it as it is. Everything is computed on the device, and nothing is fetched to draw a wave. The Omarchy plugin keeps a copy, which its `tools/update-engine` brings up to date from here.
 
-- `engine/Astro.js`: the sun's position and each day's sunrise and sunset, to within a minute of published tables. The solar maths are from Omarchy's Elsewhen widget (MIT, see `LICENSE.omarchy`).
+- `engine/Astro.js`: the sun's position and each day's sunrise and sunset, to within about a minute of official tables, near the poles too. The method is from Jean Meeus's *Astronomical Algorithms*, as in NOAA's solar calculator.
 - `engine/Moon.js`: the moon's position, rises and sets, and phase, from Paul Schlyter's lunar orbit with its main perturbations. Against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
 - `engine/Sun.js`: sunrise and sunset instants in the place's zone, the wave's height, the labels.
 - `engine/Seasons.js`: the length of every day of the year, and how much of the year has gone. Only Android uses it so far.
 - `engine/Tones.js`: which colors suit a moment, by the sun's height or the season, and which season it is. Names and amounts only; the colors are each app's.
-- `engine/Places.js`, `engine/cities.json`: the Mac's and Omarchy's city search, offline and online, and zone offsets (`cities.json` is Elsewhen's, MIT). Android has its own offline list instead.
+- `engine/Places.js`, `engine/cities.json`: the Mac's and Omarchy's city search, offline and online, and zone offsets (`cities.json` is 800 cities from [GeoNames](https://www.geonames.org/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), chosen by `tools/build-cities.py`). Android has its own offline list instead.
 
 What each view shows:
 
@@ -92,7 +92,7 @@ Android also has the seasons, off until you turn them on:
 
 Near the equator the year is drawn nearly flat, because it is. Where the sun stays up or down for weeks, the date is the middle of them.
 
-Solar noon is the sun at its highest, midway between sunrise and sunset; lunar noon is the moon crossing the meridian, at its highest for the day.
+Solar noon is the sun crossing the meridian, at its highest for the day and all but midway between sunrise and sunset; lunar noon is the moon crossing the meridian, at its highest for the day.
 
 The moon's path is its real height in the sky, crossing the horizon at moonrise and moonset. It is all computed offline (`engine/Moon.js`, Paul Schlyter's lunar orbit with its main perturbations); against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
 
@@ -109,4 +109,4 @@ node engine/test/tones.js
 
 [PolyForm Shield 1.0.0](LICENSE). You can read, use and change it for anything, including at work, except to provide something that competes with Hippie Widgets, paid or free. That makes it source available, not open source. Versions from before December 23, 2026 were MIT and stay so.
 
-The sun's maths and the Mac's city list come from Omarchy, under the MIT license in `LICENSE.omarchy`. The app's credits page lists the rest.
+The towns and cities are from GeoNames, under CC BY 4.0. The Android app's credits page lists what else it is built on.
