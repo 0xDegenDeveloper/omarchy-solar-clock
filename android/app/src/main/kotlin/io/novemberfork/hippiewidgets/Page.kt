@@ -17,7 +17,8 @@ import kotlin.math.roundToInt
 fun Context.dp(v: Int) = (v * resources.displayMetrics.density).roundToInt()
 
 /** Android 15 draws apps under the system bars, so the page is padded by
- *  them (and the keyboard), with dark icons to show on its light ground. */
+ *  them (and the keyboard). The bars' icons are dark on the yellow page and
+ *  light on the night one. */
 fun Activity.keepClearOfBars(page: View) {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
     page.setOnApplyWindowInsetsListener { v, insets ->
@@ -27,9 +28,9 @@ fun Activity.keepClearOfBars(page: View) {
         v.setPadding(i.left, i.top, i.right, i.bottom)
         WindowInsets.CONSUMED
     }
-    val dark = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+    val darkIcons = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
         WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-    window.insetsController?.setSystemBarsAppearance(dark, dark)
+    window.insetsController?.setSystemBarsAppearance(if (isNight(this)) 0 else darkIcons, darkIcons)
 }
 
 /** Stands in for the wallpaper behind a see-through look: its main colours,

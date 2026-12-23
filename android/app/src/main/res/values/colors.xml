@@ -4,6 +4,18 @@
     <color name="van">#F4B93A</color>
     <color name="van_ink">#3A190C</color>
     <color name="van_cream">#FFF1CF</color>
-    <color name="van_held">#F7D98C</color>
+    <!-- Also behind the icon, day and night. -->
     <color name="van_teal">#17595C</color>
+
+    <!-- What the screens use. values-night has the same for dark mode. All
+         text on what it sits on is at least 4.5:1. -->
+    <color name="page">@color/van</color>
+    <color name="card">@color/van_cream</color>
+    <!-- A row being dragged. -->
+    <color name="held">#F7D98C</color>
+    <color name="ink">@color/van_ink</color>
+    <!-- Switches that are on, dialog buttons, the line under a text box. -->
+    <color name="accent">@color/van_teal</color>
+    <!-- An empty text box's prompt. -->
+    <color name="hint">#6A4413</color>
 </resources>

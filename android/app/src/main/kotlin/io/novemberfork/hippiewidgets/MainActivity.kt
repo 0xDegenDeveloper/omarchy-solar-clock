@@ -4,13 +4,16 @@ import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
 import android.appwidget.AppWidgetManager
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.location.Location
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -18,9 +21,12 @@ import android.os.Looper
 import android.text.Editable
 import android.text.InputFilter
 import android.text.TextWatcher
+import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
@@ -45,6 +51,7 @@ import io.novemberfork.hippiewidgets.core.Style
 import io.novemberfork.hippiewidgets.core.TextFont
 import io.novemberfork.hippiewidgets.core.TextScale
 import io.novemberfork.hippiewidgets.core.Theme
+import io.novemberfork.hippiewidgets.core.unwrapped
 import kotlin.concurrent.thread
 import kotlin.math.floor
 
@@ -56,7 +63,7 @@ import kotlin.math.floor
  * this is the clock.
  */
 class MainActivity : Activity() {
-    private enum class Screen { LOOK, SKY, STYLE, PLACE, SEARCH }
+    private enum class Screen { LOOK, SKY, STYLE, PLACE, SEARCH, CREDITS }
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var book: LookBook
@@ -68,6 +75,9 @@ class MainActivity : Activity() {
 
     /** The one whose settings are open, on the SKY screen. */
     private var sky = Sky.SUN
+
+    /** How the examples on it are written. */
+    private var hours24 = false
 
     /** Where taps on the preview have taken it. Null is where it opens. */
     private var tried: Showing? = null
@@ -106,6 +116,9 @@ class MainActivity : Activity() {
         preview = ImageView(this).apply {
             adjustViewBounds = true
             setOnTouchListener { v, e -> onPreviewTouch(v, e) }
+            // From a keyboard or a screen reader; fingers go to the line above.
+            setOnClickListener { tapWave(); redraw(aloud = true) }
+            accessibilityDelegate = previewReader
         }
         column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -165,6 +178,8 @@ class MainActivity : Activity() {
         super.onResume()
         // The page must name the look that edits go to.
         if (shown != look.id) go(Screen.LOOK)
+        // Its examples are written in the phone's 12 or 24 hours.
+        else if (screen == Screen.SKY && hours24 != DateFormat.is24HourFormat(this)) go(Screen.SKY)
         main.post(tick)
     }
 
@@ -176,6 +191,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         leaveSearch()
+        SolarWidget.updatePickerPreview(this)
     }
 
     /** Fills the page in for the look being edited. */
@@ -192,14 +208,15 @@ class MainActivity : Activity() {
         marks.clear()
         header.removeAllViews()
         column.removeAllViews()
-        // The keyboard needs the room.
-        preview.visibility = if (to == Screen.SEARCH) View.GONE else View.VISIBLE
+        // The keyboard needs the room, and the credits have nothing to preview.
+        preview.visibility = if (to == Screen.SEARCH || to == Screen.CREDITS) View.GONE else View.VISIBLE
         when (to) {
             Screen.LOOK -> { showTabs(); fillLook() }
             Screen.SKY -> { showBack(sky.label); fillSky() }
             Screen.STYLE -> { showBack("Style"); fillStyle() }
             Screen.PLACE -> { showBack("Place"); fillPlace() }
             Screen.SEARCH -> { showBack(if (look.place == null) "Choose a place" else "Change place"); fillSearch() }
+            Screen.CREDITS -> { showBack("Credits"); fillCredits() }
         }
         marks.forEach { it() }
         page.scrollTo(0, 0)
@@ -324,9 +341,71 @@ class MainActivity : Activity() {
 
         note(
             "To add the widget, long-press your home screen and choose Widgets, then Hippie Widgets, then a look. " +
-                "Everything is worked out on this device. The app has no internet access. We prefer it out here. " +
-                "Towns are from GeoNames (geonames.org), CC BY 4.0.",
+                "Everything is worked out on this device. The app has no internet access. We prefer it out here.",
         )
+        column.addView(link("Credits and licenses") { go(Screen.CREDITS) }, LinearLayout.LayoutParams(-2, -2))
+    }
+
+    /** Words to tap, underlined, tall enough for a thumb. */
+    private fun link(words: String, tapped: () -> Unit) = TextView(this).apply {
+        text = words
+        paintFlags = paintFlags or Paint.UNDERLINE_TEXT_FLAG
+        gravity = Gravity.CENTER_VERTICAL
+        minHeight = dp(48)
+        setOnClickListener { tapped() }
+    }
+
+    /** Whose work this is built on. The licenses are the files that came with
+     *  each, packed when the app is built. */
+    private fun fillCredits() {
+        fun credit(name: String, words: String, address: String? = null, vararg licenses: String) {
+            heading(name)
+            column.addView(TextView(this).apply { text = words })
+            if (address != null) column.addView(link(address) { browse("https://$address") }, LinearLayout.LayoutParams(-2, -2))
+            if (licenses.isEmpty()) return
+            val small = TextView(this).apply {
+                textSize = 12f
+                setTextIsSelectable(true)
+                visibility = View.GONE
+            }
+            column.addView(link("Read the license") {}.apply {
+                setOnClickListener {
+                    val opening = small.visibility != View.VISIBLE
+                    if (opening && small.text.isEmpty()) small.text = licenses.joinToString("\n\n\n") { file ->
+                        unwrapped(assets.open("licenses/$file.txt").bufferedReader().use { it.readText() })
+                    }
+                    small.visibility = if (opening) View.VISIBLE else View.GONE
+                    text = if (opening) "Put the license away" else "Read the license"
+                }
+            }, LinearLayout.LayoutParams(-2, -2))
+            column.addView(small)
+        }
+        column.addView(TextView(this).apply { text = "The sun and the moon did most of the work. These helped." })
+        credit(
+            "The sun", "The math for sunrise and sunset is from Omarchy, by David Heinemeier Hansson. MIT License.",
+            "omarchy.org", "omarchy",
+        )
+        credit("The moon", "Worked out by Paul Schlyter's method, from \"How to compute planetary positions\".", "stjarnhimlen.se/comp/ppcomp.html")
+        credit(
+            "The towns", "From GeoNames, under CC BY 4.0. We cut the list down to about 238,000. Sorry if yours is missing.",
+            "www.geonames.org",
+        )
+        column.addView(link("creativecommons.org/licenses/by/4.0") { browse("https://creativecommons.org/licenses/by/4.0/") }, LinearLayout.LayoutParams(-2, -2))
+        credit(
+            "The engine", "Rhino, by Mozilla, runs the astronomy. Mozilla Public License 2.0, with parts from Google's V8 and from Sun Microsystems " +
+                "(no relation) under their own. We haven't changed it. Its source is here:",
+            "github.com/mozilla/rhino/tree/Rhino1_7_15_Release", "rhino", "rhino-notice", "rhino-notice-tools",
+        )
+        credit("The rest", "Written in Kotlin, by JetBrains, whose standard library comes along. Apache License 2.0.", "kotlinlang.org", "apache")
+    }
+
+    /** The app can't go online, but a browser can. */
+    private fun browse(address: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
+        } catch (e: ActivityNotFoundException) {
+            say("No browser here to open it with.")
+        }
     }
 
     private fun fillSky() {
@@ -364,11 +443,13 @@ class MainActivity : Activity() {
 
         // What each says right now, once it's worked out.
         val place = look.place ?: return
+        val clock24 = DateFormat.is24HourFormat(this)
+        hours24 = clock24
         val id = look.id
         thread(name = "hippie-widgets-examples") {
             val now = System.currentTimeMillis().toDouble()
             val found = runCatching {
-                s.faces.associateWith { f -> SolarApp.withClock(this) { it.snapshot(place, s, f, now) } }
+                s.faces.associateWith { f -> SolarApp.withClock(this) { it.snapshot(place, s, f, now, hours24 = clock24) } }
             }.getOrNull() ?: return@thread
             main.post {
                 if (screen != Screen.SKY || sky != s || look.id != id) return@post
@@ -484,11 +565,11 @@ class MainActivity : Activity() {
 
     private fun mark(chip: TextView, on: Boolean) {
         chip.isSelected = on
-        chip.setTextColor(getColor(if (on) R.color.van_cream else R.color.van_ink))
+        chip.setTextColor(getColor(if (on) R.color.card else R.color.ink))
         chip.background = GradientDrawable().apply {
             cornerRadius = dp(10).toFloat()
-            setColor(if (on) getColor(R.color.van_ink) else Color.TRANSPARENT)
-            setStroke(dp(1), getColor(R.color.van_ink))
+            setColor(if (on) getColor(R.color.ink) else Color.TRANSPARENT)
+            setStroke(dp(1), getColor(R.color.ink))
         }
     }
 
@@ -539,7 +620,7 @@ class MainActivity : Activity() {
                 minHeight = dp(56)
                 setPadding(dp(16), 0, dp(16), 0)
                 contentDescription = "Theme: ${theme.label}"
-                setTextColor(theme.colors?.ink ?: getColor(R.color.van_ink))
+                setTextColor(theme.colors?.ink ?: getColor(R.color.ink))
                 setOnClickListener {
                     // Start with the theme's own text colour.
                     val ink = if (theme == Theme.PLAIN) look.style.ink else InkColor.AUTO
@@ -555,8 +636,8 @@ class MainActivity : Activity() {
                 chip.isSelected = on
                 chip.background = GradientDrawable().apply {
                     cornerRadius = dp(12).toFloat()
-                    setColor(Theme.entries[i].colors?.paper ?: getColor(R.color.van))
-                    setStroke(dp(if (on) 4 else 1), getColor(R.color.van_ink))
+                    setColor(Theme.entries[i].colors?.paper ?: getColor(R.color.page))
+                    setStroke(dp(if (on) 4 else 1), getColor(R.color.ink))
                 }
                 // Bring the look's theme into view, wherever it is in the row.
                 if (on) chip.post {
@@ -567,7 +648,8 @@ class MainActivity : Activity() {
         column.addView(scroller, LinearLayout.LayoutParams(-1, -2))
     }
 
-    private fun redraw() {
+    /** `aloud` tells a screen reader what it shows now. */
+    private fun redraw(aloud: Boolean = false) {
         val width = preview.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(48))
         if (preview.visibility != View.VISIBLE) return
         val height = previewHeight()
@@ -575,11 +657,13 @@ class MainActivity : Activity() {
         // A slow drawing of an earlier look mustn't land on top of this one.
         val seq = ++drawSeq
         thread(name = "hippie-widgets-preview") {
-            val bitmap = drawShowing(this, showing, width, height, noPlace = "Tap Place below to choose a town")
+            val drawn = drawShowing(this, showing, width, height, noPlace = "Tap Place below to choose a town")
             val backdrop = backdrop(showing.look)
             main.post {
                 if (seq != drawSeq) return@post
-                preview.setImageBitmap(bitmap)
+                preview.setImageBitmap(drawn.pictures.first())
+                preview.contentDescription = drawn.words
+                if (aloud) preview.announceForAccessibility(drawn.words)
                 preview.background = backdrop
             }
         }
@@ -597,15 +681,44 @@ class MainActivity : Activity() {
         val fromRight = floor((v.width - Renderer.RIGHT_DP * density - e.x) / toggle).toInt()
         val sky = now.buttons.asReversed().getOrNull(maxOf(0, fromRight))
         when {
-            e.y >= buttonsHigh -> now.waveTapped().let {
-                if (it == now) say("Only one view is on, so tapping does nothing. Restful.")
-                tried = it
-            }
+            e.y >= buttonsHigh -> tapWave()
             sky != null -> tried = now.skyTapped(sky)
             else -> { openPlace(); return true }
         }
         redraw()
         return true
+    }
+
+    private fun tapWave() {
+        val now = tried ?: look.opening()
+        val next = now.waveTapped()
+        if (next == now) say("Only one view is on, so tapping does nothing. Restful.")
+        tried = next
+    }
+
+    /** The preview's tap areas, as actions for a screen reader, which can't
+     *  tell parts of a picture apart. */
+    private val previewReader = object : View.AccessibilityDelegate() {
+        override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+            super.onInitializeAccessibilityNodeInfo(host, info)
+            val now = tried ?: look.opening()
+            if (now.waveTapped() != now) {
+                info.addAction(AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, "show ${now.waveTapped().face.label}"))
+            }
+            now.buttons.zip(SKY_ACTIONS).forEach { (sky, action) ->
+                if (sky != now.sky) info.addAction(AccessibilityAction(action, "Switch to ${sky.label}"))
+            }
+            info.addAction(AccessibilityAction(R.id.tap_place, if (look.place == null) "Choose a place" else "Open place"))
+        }
+
+        override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
+            if (action == R.id.tap_place) { openPlace(); return true }
+            val now = tried ?: look.opening()
+            val sky = now.buttons.getOrNull(SKY_ACTIONS.indexOf(action)) ?: return super.performAccessibilityAction(host, action, args)
+            tried = now.skyTapped(sky)
+            redraw(aloud = true)
+            return true
+        }
     }
 
     /** Saves an edited look, and redraws the preview and the widgets. */
@@ -715,5 +828,10 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) useDeviceLocation(if (locating != 0) locating else look.id)
+    }
+
+    private companion object {
+        /** The ☀ ☾ buttons, by the ids of the widget's own. */
+        val SKY_ACTIONS = listOf(R.id.tap_first, R.id.tap_second)
     }
 }

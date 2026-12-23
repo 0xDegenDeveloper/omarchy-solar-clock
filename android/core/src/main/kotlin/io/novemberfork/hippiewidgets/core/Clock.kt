@@ -83,6 +83,7 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
 
     /** The bar's hover text, e.g. "Sunset @ 4:48 PM, 1h 02m". */
     fun tooltip(place: Place, nowMs: Double): String {
+        engine.call("setHours24", false)
         val report = report(place, nowMs) ?: return ""
         val event = engine.call("upcomingSunEvent", report, nowMs) ?: return ""
         return engine.string("tooltip", event, nowMs)
@@ -91,9 +92,13 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
     private fun report(place: Place, nowMs: Double): Any? =
         engine.call("localReport", place.latitude, place.longitude, nowMs, offsetSeconds(place.zone, nowMs))
 
-    /** `shift` is the drag, in chart widths. */
-    fun snapshot(place: Place?, sky: Sky, face: Face, nowMs: Double, shift: Double = 0.0): Snapshot {
+    /** `shift` is the drag, in chart widths. `hours24` writes 19:08, not
+     *  7:08 PM. */
+    fun snapshot(
+        place: Place?, sky: Sky, face: Face, nowMs: Double, shift: Double = 0.0, hours24: Boolean = false,
+    ): Snapshot {
         if (place == null) return Snapshot.EMPTY
+        engine.call("setHours24", hours24)
         val lat = place.latitude
         val lon = place.longitude
         val offset = offsetSeconds(place.zone, nowMs)

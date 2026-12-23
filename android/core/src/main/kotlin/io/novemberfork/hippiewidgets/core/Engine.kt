@@ -82,7 +82,20 @@ class Engine(sources: (String) -> String) {
         val FILES = listOf("Astro.js", "Moon.js", "Sun.js", "Places.js")
 
         // The same three closures the Mac app adds, for the engine's callbacks.
+        // And the 24-hour clock, which only Android has: the engine's own two
+        // clocks are wrapped here, so its files stay as every version has them.
         private const val HELPERS = """
+            var hours24 = false;
+            function setHours24(on) { hours24 = on; }
+            var isoIn12 = clockFromIso, msIn12 = clockFromMs;
+            clockFromIso = function(iso) {
+              var match = hours24 && /T(\d{2}:\d{2})/.exec(String(iso || ""));
+              return match ? match[1] : isoIn12(iso);
+            };
+            clockFromMs = function(ms, offset) {
+              if (!hours24 || !isFinite(ms)) return msIn12(ms, offset);
+              return clockFromIso(new Date(ms + (Number(offset) || 0) * 1000).toISOString());
+            };
             function makeClock(offset) {
               return function(ms) { return clockFromMs(ms, offset); };
             }

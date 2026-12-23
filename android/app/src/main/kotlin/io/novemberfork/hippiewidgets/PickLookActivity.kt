@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
+import android.view.View
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -79,10 +80,11 @@ class PickLookActivity : Activity() {
         thread(name = "hippie-widgets-looks") {
             for ((look, picture) in rows) {
                 if (closed) return@thread
-                val bitmap = drawShowing(this, look.opening(), width, dp(160), noPlace = "Choose a place in the app")
+                val drawn = drawShowing(this, look.opening(), width, dp(160), noPlace = "Choose a place in the app")
                 val backdrop = backdrop(look)
                 runOnUiThread {
-                    picture.setImageBitmap(bitmap)
+                    picture.setImageBitmap(drawn.pictures.first())
+                    (picture.parent as View).contentDescription = "${look.name}. ${drawn.words}"
                     picture.background = backdrop
                 }
             }

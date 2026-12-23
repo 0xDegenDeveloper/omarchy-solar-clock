@@ -17,7 +17,7 @@ import android.widget.Switch
 import android.widget.TextView
 import kotlin.math.abs
 
-/** A cream card of settings, one to a row. Rows given an `item` can be
+/** A card of settings, one to a row. Rows given an `item` can be
  *  dragged into another order by their handle. */
 class Rows<T : Any>(context: Context, private val reordered: (List<T>) -> Unit = {}) : LinearLayout(context) {
     init {
@@ -25,7 +25,7 @@ class Rows<T : Any>(context: Context, private val reordered: (List<T>) -> Unit =
         clipToOutline = true
         background = GradientDrawable().apply {
             cornerRadius = context.dp(16).toFloat()
-            setColor(context.getColor(R.color.van_cream))
+            setColor(context.getColor(R.color.card))
         }
     }
 
@@ -75,11 +75,11 @@ class Rows<T : Any>(context: Context, private val reordered: (List<T>) -> Unit =
                 textSize = 16f
                 gravity = Gravity.CENTER
                 contentDescription = "$action $title"
-                setTextColor(context.getColor(R.color.van_cream))
+                setTextColor(context.getColor(R.color.card))
                 setPadding(context.dp(18), 0, context.dp(18), 0)
                 background = GradientDrawable().apply {
                     cornerRadius = context.dp(10).toFloat()
-                    setColor(context.getColor(R.color.van_ink))
+                    setColor(context.getColor(R.color.ink))
                 }
                 setOnClickListener { open() }
             }, LayoutParams(-2, context.dp(44)).apply { marginEnd = context.dp(14) })
@@ -119,7 +119,7 @@ class Rows<T : Any>(context: Context, private val reordered: (List<T>) -> Unit =
                     parent.requestDisallowInterceptTouchEvent(true)
                     grabbedAt = e.rawY
                     moved = false
-                    row.setBackgroundColor(context.getColor(R.color.van_held))
+                    row.setBackgroundColor(context.getColor(R.color.held))
                     row.translationZ = context.dp(4).toFloat()
                 }
                 MotionEvent.ACTION_MOVE -> {

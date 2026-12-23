@@ -1,0 +1,68 @@
+#!/usr/bin/env node
+// Draws the picture Android's widget list shows for the widget, day and night:
+// a new look as Renderer.kt draws it, with the engine's own sun. Run it after
+// changing how a new look is drawn. The PNGs need rsvg-convert (librsvg).
+"use strict"
+const { execFileSync } = require("child_process")
+const fs = require("fs")
+const path = require("path")
+const root = path.join(__dirname, "..")
+const Astro = require(path.join(root, "engine/Astro.js"))
+const Sun = require(path.join(root, "engine/Sun.js"))
+
+// Woodstock, New York, in the fall: the two labels over a short summer night
+// would need stacking, which this doesn't do.
+const now = Date.parse("2026-10-10T16:07:00-04:00"), offset = -4 * 3600, lat = 42.0409, lon = -74.1182
+const curve = Sun.daylightCurve(Astro.localReport(lat, lon, now, offset), now, 0)
+const line = Sun.nowLine("Solar", Astro.nextNoon(lat, lon, now, offset).noonMs, now, offset, false)
+
+// In dp: four cells by two. Names and numbers follow Renderer.kt.
+const W = 320, H = 160, header = 40, size = 11, lineH = size * 1.17
+const lineTop = H - 14 - lineH
+const plot = { x: 8, y: header, w: W - 16, h: lineTop - 6 - header }
+const steps = 120
+const heights = Array.from({ length: steps + 1 }, (_, i) => Sun.solarHeight(curve, i / steps))
+const up = Math.max(0, ...heights), down = Math.max(0, ...heights.map(h => -h))
+const pad = 6, room = 2 * lineH + 4
+const mid = room >= plot.h / 2 ? plot.h / 2 : Math.min(plot.h - room, Math.max(room, pad + up * (plot.h - 2 * pad) / (up + down)))
+const scale = Math.min((mid - pad) / up, (plot.h - pad - mid) / down)
+const X = f => (f * plot.w).toFixed(2), Y = h => (mid - h * scale).toFixed(2)
+
+function draw(ink, paper) {
+  const text = (x, y, a, s, more = "") => `<text x="${x}" y="${y}" fill="${ink}" fill-opacity="${a}" ${more}>${s}</text>`
+  const wave = heights.map((h, i) => `${X(i / steps)},${Y(h)}`)
+  const shade = (sign, a) => `<path fill="${ink}" fill-opacity="${a}" d="M0,${mid} L${heights.map((h, i) => `${X(i / steps)},${Y(sign * h > 0 ? h : 0)}`).join(" ")} L${plot.w},${mid}Z"/>`
+  const labels = curve.markers.map(m => {
+    const x = m.fraction * plot.w, rise = m.kind === "sunrise", w = 44
+    const above = rise ? x - 5 - w >= 0 : x + 5 + w <= plot.w
+    const left = above !== rise
+    return text((x + (left ? 5 : -5)).toFixed(2), (above ? mid - 3 - 2.5 : mid + 3 + size * 0.93).toFixed(2),
+      m.role === "context" ? 0.62 : 1, m.clock, `text-anchor="${left ? "start" : "end"}"`)
+  })
+  const i = curve.nowFraction * steps, lo = Math.floor(i), h = heights[lo] + (heights[lo + 1] - heights[lo]) * (i - lo)
+  const sun = [W - 10 - 54, header / 2], moon = [W - 10 - 18, header / 2]
+  const rays = Array.from({ length: 8 }, (_, k) => k * Math.PI / 4).map(a =>
+    `M${sun[0] + 4.75 * Math.cos(a)},${sun[1] + 4.75 * Math.sin(a)} L${sun[0] + 7.25 * Math.cos(a)},${sun[1] + 7.25 * Math.sin(a)}`).join(" ")
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W * 3}" height="${H * 3}" font-family="Roboto, Adwaita Sans, sans-serif" font-size="${size}">
+<rect width="${W}" height="${H}" rx="16" fill="${paper}"/>
+${text(16, header / 2 + 4, 0.62, "WOODSTOCK", 'letter-spacing="0.88"')}
+<g fill="${ink}" stroke="${ink}" opacity="0.9"><circle cx="${sun[0]}" cy="${sun[1]}" r="3.1" stroke="none"/><path d="${rays}" stroke-width="1.5" stroke-linecap="round"/></g>
+<mask id="bite"><rect width="${W}" height="${H}" fill="#fff"/><circle cx="${moon[0] + 2.7}" cy="${moon[1] - 1.8}" r="5.1" fill="#000"/></mask>
+<circle cx="${moon[0]}" cy="${moon[1]}" r="6" fill="${ink}" fill-opacity="0.3" mask="url(#bite)"/>
+<g transform="translate(${plot.x} ${plot.y})">
+${shade(1, 0.16)}${shade(-1, 0.10)}
+<path d="M0,${mid} H${plot.w}" stroke="${ink}" stroke-opacity="0.45" stroke-dasharray="1.5 4"/>
+<polyline points="${wave.join(" ")}" fill="none" stroke="${ink}" stroke-opacity="0.9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+${labels.join("\n")}
+<circle cx="${X(curve.nowFraction)}" cy="${Y(h)}" r="4" fill="${ink}"/>
+</g>
+${text(16, (lineTop + size * 0.93).toFixed(2), 0.72, line)}
+</svg>`
+}
+
+// Renderer.LIGHT and Renderer.DARK.
+for (const [folder, ink, paper] of [["drawable-nodpi", "#111111", "#FFFFFF"], ["drawable-night-nodpi", "#EEEEEE", "#111111"]]) {
+  const to = path.join(root, "android/app/src/main/res", folder)
+  fs.mkdirSync(to, { recursive: true })
+  execFileSync("rsvg-convert", ["-o", path.join(to, "widget_preview.png")], { input: draw(ink, paper) })
+}

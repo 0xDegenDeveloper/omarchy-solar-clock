@@ -3,7 +3,7 @@
     <!-- Android 12 and later show the icon while the app opens: the sun in
          its teal circle, on the color the app opens to. -->
     <style name="App" parent="App.Base">
-        <item name="android:windowSplashScreenBackground">@color/van</item>
+        <item name="android:windowSplashScreenBackground">@color/page</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
         <item name="android:windowSplashScreenIconBackgroundColor">@color/van_teal</item>
     </style>

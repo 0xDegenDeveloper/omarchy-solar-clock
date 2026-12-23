@@ -2,15 +2,30 @@
 <resources>
     <style name="App" parent="App.Base" />
 
-    <style name="App.Base" parent="@android:style/Theme.Material.Light.NoActionBar">
-        <item name="android:windowBackground">@color/van</item>
-        <item name="android:statusBarColor">@color/van</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:textColorPrimary">@color/van_ink</item>
-        <item name="android:textColorSecondary">@color/van_ink</item>
-        <item name="android:textColorTertiary">@color/van_ink</item>
-        <item name="android:colorAccent">@color/van_teal</item>
-        <item name="android:colorControlNormal">@color/van_ink</item>
-        <item name="android:colorButtonNormal">@color/van_cream</item>
+    <style name="App.Base" parent="Ground">
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:statusBarColor">@color/page</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/ink</item>
+        <item name="android:textColorTertiary">@color/ink</item>
+        <item name="android:textColorHint">@color/hint</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorControlNormal">@color/ink</item>
+        <item name="android:colorButtonNormal">@color/card</item>
+        <item name="android:alertDialogTheme">@style/Dialog</item>
     </style>
+
+    <style name="Dialog" parent="DialogGround">
+        <item name="android:colorBackground">@color/card</item>
+        <item name="android:colorBackgroundFloating">@color/card</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/ink</item>
+        <item name="android:colorAccent">@color/accent</item>
+    </style>
+
+    <!-- What differs at night, besides the colors. -->
+    <style name="Ground" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <style name="DialogGround" parent="@android:style/Theme.Material.Light.Dialog.Alert" />
 </resources>

@@ -14,8 +14,8 @@ android {
         applicationId = "io.novemberfork.hippiewidgets"
         minSdk = 26
         targetSdk = 35
-        versionCode = 24
-        versionName = "0.8.2"
+        versionCode = 25
+        versionName = "0.9.0"
     }
 
     // One debug key for every build, so each APK installs over the last.
@@ -42,6 +42,8 @@ android {
     // The engine ships as assets, copied from ../../engine at build time, so
     // there is still one copy of the astronomy.
     sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("generated/engineAssets"))
+    // And the licenses its credits page shows, which core collects.
+    sourceSets["main"].assets.srcDir(rootProject.file("core/build/generated/licenses"))
 }
 
 kotlin {
@@ -58,7 +60,7 @@ val copyEngine by tasks.registering(Copy::class) {
 }
 
 tasks.named("preBuild") {
-    dependsOn(copyEngine)
+    dependsOn(copyEngine, ":core:licenses")
 }
 
 dependencies {

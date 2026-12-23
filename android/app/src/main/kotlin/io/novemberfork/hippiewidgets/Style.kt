@@ -52,7 +52,7 @@ private fun phoneInk(context: Context, light: Boolean) =
     if (light) Renderer.Ink(context.getColor(android.R.color.system_accent1_100), context.getColor(android.R.color.system_accent1_900))
     else Renderer.Ink(context.getColor(android.R.color.system_accent1_800), context.getColor(android.R.color.system_accent1_50))
 
-private fun isNight(context: Context) =
+fun isNight(context: Context) =
     (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
 /** The home screen wallpaper's main colours; reading them needs no

@@ -4,6 +4,7 @@ import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -13,13 +14,19 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.text.format.DateFormat
 import android.util.SizeF
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
+import io.novemberfork.hippiewidgets.core.Showing
 import io.novemberfork.hippiewidgets.core.Sky
 import io.novemberfork.hippiewidgets.core.WidgetSize
 import io.novemberfork.hippiewidgets.core.guessSizes
+import io.novemberfork.hippiewidgets.core.skyHint
+import io.novemberfork.hippiewidgets.core.waveHint
+import java.io.File
+import java.time.LocalDate
 import kotlin.concurrent.thread
 import kotlin.math.roundToInt
 
@@ -29,7 +36,7 @@ import kotlin.math.roundToInt
  * the wave steps through the views, ☀ ☾ switch between them, the place opens the app.
  * Each widget draws the look it was given and keeps its own taps (LookBook).
  * Everything is computed on the device; it refreshes every 15 minutes, on
- * each tap, and when the clock or time zone changes.
+ * each tap, and when the clock, its 12 or 24 hours, or the time zone changes.
  */
 class SolarWidget : AppWidgetProvider() {
 
@@ -70,6 +77,7 @@ class SolarWidget : AppWidgetProvider() {
                 renderAsync(context, intArrayOf(id))
             }
             ACTION_TICK -> renderAsync(context, if (known) intArrayOf(id) else allIds(context))
+            // The first also comes when the phone switches between 12 and 24 hours.
             Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED ->
                 renderAsync(context, allIds(context))
             else -> super.onReceive(context, intent)
@@ -127,7 +135,7 @@ class SolarWidget : AppWidgetProvider() {
             fun px(dp: Int) = (dp * metrics.density).roundToInt()
             fun draw(sizes: List<WidgetSize>) = drawShowing(
                 context, showing, sizes.map { px(it.width) to px(it.height) }, noPlace = "Tap the place to choose one",
-            ).map { card(context, id, it, showing.buttons) }
+            ).let { drawn -> drawn.pictures.map { card(context, id, it, showing, drawn.words) } }
 
             val told = size(context.resources.configuration, manager.getAppWidgetOptions(id))
             if (told != null) return draw(listOf(told)).first()
@@ -148,22 +156,60 @@ class SolarWidget : AppWidgetProvider() {
             )
         }
 
-        /** The picture, with its tap areas over it. */
-        private fun card(context: Context, id: Int, picture: Bitmap, buttons: List<Sky>) =
+        /** The picture, with its tap areas over it. The wave's area covers
+         *  most of the picture, so that is where a screen reader finds what
+         *  the picture says. */
+        private fun card(context: Context, id: Int, picture: Bitmap, showing: Showing, words: String) =
             RemoteViews(context.packageName, R.layout.widget).apply {
                 setImageViewBitmap(R.id.picture, picture)
                 setOnClickPendingIntent(R.id.tap_wave, tap(context, id, ACTION_WAVE, null))
+                setContentDescription(R.id.tap_wave, "$words ${showing.waveHint}")
                 // Said each time, since a launcher can reuse the last views.
                 listOf(R.id.tap_first, R.id.tap_second).forEachIndexed { i, area ->
-                    val sky = buttons.getOrNull(i)
+                    val sky = showing.buttons.getOrNull(i)
                     setViewVisibility(area, if (sky == null) View.GONE else View.VISIBLE)
                     if (sky != null) {
                         setOnClickPendingIntent(area, tap(context, id, ACTION_VIEW, sky.name))
-                        setContentDescription(area, sky.label)
+                        setContentDescription(area, showing.skyHint(sky))
                     }
                 }
                 setOnClickPendingIntent(R.id.tap_place, openApp(context, id))
+                val place = showing.look.place?.name.orEmpty().ifBlank { "No place yet" }
+                setContentDescription(R.id.tap_place, "$place. Opens the app.")
             }
+
+        /**
+         * Shows the first look in the launcher's list of widgets, in place of
+         * the picture everyone gets. Android 15 brought this, and allows it
+         * about twice an hour, so it's only done when something has changed.
+         */
+        fun updatePickerPreview(context: Context) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
+            val app = context.applicationContext
+            thread(name = "hippie-widgets-picker") {
+                // Android's to refuse, and nothing depends on it.
+                runCatching {
+                    val manager: AppWidgetManager = AppWidgetManager.getInstance(app) ?: return@thread
+                    val opening = lookBook(app).looks().first().opening()
+                    if (opening.look.place == null) return@thread
+                    // It isn't redrawn while it's there, so no time of day.
+                    val look = opening.look.lines(opening.sky, time = false, fact = opening.look.of(opening.sky).fact)
+                    // Not backed up: another phone won't have the picture.
+                    val shown = File(app.noBackupFilesDir, "picker-preview")
+                    val version = app.packageManager.getPackageInfo(app.packageName, 0).longVersionCode
+                    val now = "$version ${LocalDate.now()} ${DateFormat.is24HourFormat(app)} ${isNight(app)} $look"
+                    if (shown.exists() && shown.readText() == now) return@thread
+                    val density = app.resources.displayMetrics.density
+                    val drawn = drawShowing(app, look.open(opening.sky), (320 * density).roundToInt(), (160 * density).roundToInt(), noPlace = "")
+                    val views = RemoteViews(app.packageName, R.layout.widget)
+                    views.setImageViewBitmap(R.id.picture, drawn.pictures.first())
+                    val taken = manager.setWidgetPreview(
+                        ComponentName(app, SolarWidget::class.java), AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN, views,
+                    )
+                    if (taken) shown.writeText(now)
+                }
+            }
+        }
 
         /** The widget's size: launchers report a range; portrait uses the
          *  narrow width and tall height, landscape the reverse. Null until

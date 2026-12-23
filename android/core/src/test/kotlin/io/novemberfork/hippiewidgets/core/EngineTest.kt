@@ -107,6 +107,24 @@ class EngineTest {
         assertEquals(listOf("Nov 24" to "peak", "Dec 8" to "trough"), cycle.markers.map { it.text to it.place })
     }
 
+    @Test fun twentyFourHourTimes() {
+        fun at(sky: Sky, face: Face, ms: Double = now) = clock.snapshot(home, sky, face, ms, hours24 = true)
+        val sun = at(Sky.SUN, Face.TIMES)
+        assertEquals(listOf("06:57", "16:48", "06:58"), sun.markers.map { it.clock })
+        assertEquals("19:08 now" to "Solar noon tomorrow 11:53", sun.time to sun.fact)
+        assertEquals("Sunrise 06:58", sun.example)
+        val moon = at(Sky.MOON, Face.TIMES)
+        assertEquals("Lunar noon tomorrow 06:13", moon.fact)
+        assertEquals("Moonrise 23:39", moon.example)
+        assertEquals("Solar noon in 16h 45m", at(Sky.SUN, Face.COUNTDOWN).fact)
+        // Midnight and noon, which 12-hour clocks write oddly.
+        assertEquals("00:00 now", at(Sky.SUN, Face.TIMES, 1796101200000.0).time)
+        assertEquals("12:00 now", at(Sky.SUN, Face.TIMES, 1796144400000.0).time)
+        // The next caller gets what it asks for, from the same engine.
+        assertEquals("7:08 PM now", clock.snapshot(home, Sky.SUN, Face.TIMES, now).time)
+        assertEquals("6:58 AM", clock.snapshot(home, Sky.SUN, Face.TIMES, now).markers.last().clock)
+    }
+
     @Test fun noPlaceDrawsNothing() {
         assertEquals(Snapshot.EMPTY, clock.snapshot(null, Sky.SUN, Face.TIMES, now))
     }
