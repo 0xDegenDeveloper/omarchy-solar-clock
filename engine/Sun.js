@@ -28,6 +28,35 @@ function clockFromIso(iso) {
   return hour12 + ":" + match[2] + " " + suffix
 }
 
+// Wherever `offsetSeconds` is asked for, here and in Astro.js, it can be a
+// number or a function from an instant to its offset, for a place whose
+// clocks change. This is the offset at `ms`, either way.
+function offsetAt(offsetSeconds, ms) {
+  return typeof offsetSeconds === "function" ? offsetSeconds(ms) : offsetSeconds
+}
+
+// Such a function, from plain numbers, so any language can ask for it:
+// offsetSchedule(-18000, changeMs, -14400) is -5 hours until changeMs and -4
+// from then on. More changes follow in pairs, oldest first; none is fine.
+function offsetSchedule(firstOffset) {
+  var list = Array.prototype.slice.call(arguments, 1)
+  return function(ms) {
+    var offset = firstOffset
+    for (var i = 0; i + 1 < list.length && ms >= list[i]; i += 2) offset = list[i + 1]
+    return offset
+  }
+}
+
+// An event's label. The report's times are in one offset; with `offset_at`
+// the clock is the one that shows when it happens.
+function eventClock(report, iso, at) {
+  return report.offset_at ? clockFromMs(at, offsetAt(report.offset_at, at)) : clockFromIso(iso)
+}
+
+function eventDay(report, iso, at) {
+  return report.offset_at ? locationDay(at, report.offset_at) : dayFromIso(iso)
+}
+
 // The next sunrise or sunset still ahead of nowMs. A missing time (polar day
 // or night) is skipped. After today's sunset this returns tomorrow's sunrise
 // when the report includes it.
@@ -45,9 +74,9 @@ function upcomingSunEvent(dailyForecastReport, nowMs) {
     var riseAt = parseLocationInstant(rises[i], offset)
     var setAt = parseLocationInstant(sets[i], offset)
     if (!isNaN(riseAt) && now < riseAt)
-      return { kind: "sunrise", clock: clockFromIso(rises[i]), at: riseAt }
+      return { kind: "sunrise", clock: eventClock(dailyForecastReport, rises[i], riseAt), at: riseAt }
     if (!isNaN(setAt) && now < setAt)
-      return { kind: "sunset", clock: clockFromIso(sets[i]), at: setAt }
+      return { kind: "sunset", clock: eventClock(dailyForecastReport, sets[i], setAt), at: setAt }
   }
   return null
 }
@@ -88,8 +117,8 @@ function sunTimeline(dailyForecastReport) {
   for (var i = 0; i < count; i++) {
     var riseAt = parseLocationInstant(rises[i], offset)
     var setAt = parseLocationInstant(sets[i], offset)
-    if (!isNaN(riseAt)) events.push({ kind: "sunrise", at: riseAt, clock: clockFromIso(rises[i]), day: dayFromIso(rises[i]) })
-    if (!isNaN(setAt)) events.push({ kind: "sunset", at: setAt, clock: clockFromIso(sets[i]), day: dayFromIso(sets[i]) })
+    if (!isNaN(riseAt)) events.push({ kind: "sunrise", at: riseAt, clock: eventClock(dailyForecastReport, rises[i], riseAt), day: eventDay(dailyForecastReport, rises[i], riseAt) })
+    if (!isNaN(setAt)) events.push({ kind: "sunset", at: setAt, clock: eventClock(dailyForecastReport, sets[i], setAt), day: eventDay(dailyForecastReport, sets[i], setAt) })
   }
   events.sort(function(a, b) { return a.at - b.at })
   return events
@@ -100,10 +129,10 @@ function dayFromIso(iso) {
   return match ? match[1] : ""
 }
 
-// Calendar date at the location. The report has one offset for all its
-// days; the spring-forward night is an hour off for that one day.
+// Calendar date at the location. With a number for the offset, the night the
+// clocks change is an hour off.
 function locationDay(ms, utcOffsetSeconds) {
-  var offset = Number(utcOffsetSeconds)
+  var offset = Number(offsetAt(utcOffsetSeconds, ms))
   if (!isFinite(offset)) offset = 0
   return new Date(ms + offset * 1000).toISOString().slice(0, 10)
 }
@@ -184,6 +213,16 @@ function solarHeight(curve, fraction) {
 // wall, and still inside the days the report computes.
 var SCRUB_REACH = 4
 
+// Whether a day and a night, in either order, start at events[start]. One as
+// long as 24 hours is a polar one.
+function wholeSlice(events, start) {
+  if (start < 0 || start + 2 >= events.length) return false
+  for (var i = start; i < start + 2; i++) {
+    if (events[i].kind === events[i + 1].kind || events[i + 1].at - events[i].at >= DAY_LONG_MS) return false
+  }
+  return true
+}
+
 // `shiftMs` slides the window along the timeline (negative is earlier) while
 // now stays now: the dot, the prev/next roles and the "ago/in" spans are
 // still measured from now, and the dot may leave the window.
@@ -200,16 +239,15 @@ function daylightCurve(dailyForecastReport, nowMs, shiftMs) {
   // midnight it starts at the last sunset.
   var next = events[after]
   if (!next) return null
-  var offset = dailyForecastReport.utc_offset_seconds
-  var dark = next.kind === "sunrise"
-  var start = after - (dark && locationDay(next.at, offset) !== locationDay(now, offset) ? 2 : 1)
-  if (start < 0 || start + 2 >= events.length) return null
+  var offset = dailyForecastReport.offset_at || dailyForecastReport.utc_offset_seconds
+  var back = next.kind === "sunrise" && locationDay(next.at, offset) !== locationDay(now, offset) ? 2 : 1
+  // On the last day before a polar night or midnight sun only the slice
+  // behind is whole; on the first day after, only the one ahead.
+  var start = after - back
+  if (!wholeSlice(events, start)) start = after - (3 - back)
+  if (!wholeSlice(events, start)) return null
   var anchorStart = events[start]
   var anchorEnd = events[start + 2]
-  // A day or a night as long as this is a polar one.
-  for (var i = start; i < start + 2; i++) {
-    if (events[i].kind === events[i + 1].kind || events[i + 1].at - events[i].at >= DAY_LONG_MS) return null
-  }
   var prev = events[after - 1]
 
   var windowStart = anchorStart.at - SUN_CHART_PAD_MS
@@ -248,6 +286,21 @@ function daylightCurve(dailyForecastReport, nowMs, shiftMs) {
   }
 }
 
+// The window to draw the moon in: { windowStart, windowEnd, nowFraction }.
+// It is daylightCurve's, so the two views line up. In polar night and
+// midnight sun, when that is null, it is as wide a window with now in the
+// middle. `shiftMs` slides it the same way. null only without a report.
+function chartWindow(dailyForecastReport, nowMs, shiftMs) {
+  if (!dailyForecastReport) return null
+  var now = typeof nowMs === "number" && isFinite(nowMs) ? nowMs : Date.now()
+  var curve = daylightCurve(dailyForecastReport, now, shiftMs)
+  if (curve) return { windowStart: curve.windowStart, windowEnd: curve.windowEnd, nowFraction: curve.nowFraction }
+  var span = DAY_LONG_MS + 2 * SUN_CHART_PAD_MS
+  var limit = span * SCRUB_REACH
+  var start = now - span / 2 + Math.max(-limit, Math.min(limit, Number(shiftMs) || 0))
+  return { windowStart: start, windowEnd: start + span, nowFraction: (now - start) / span }
+}
+
 // The bar icon's hover text: "Sunset @ 4:48 PM, 1h 02m". Hours as they
 // are, minutes always two digits.
 function tooltip(event, nowMs) {
@@ -260,7 +313,7 @@ function tooltip(event, nowMs) {
 
 // "6:56 AM" for an instant, in the zone `offsetSeconds` east of UTC.
 function clockFromMs(ms, offsetSeconds) {
-  var d = new Date(ms + (Number(offsetSeconds) || 0) * 1000)
+  var d = new Date(ms + (Number(offsetAt(offsetSeconds, ms)) || 0) * 1000)
   var hour = d.getUTCHours()
   var minutes = d.getUTCMinutes()
   var hour12 = hour % 12 === 0 ? 12 : hour % 12
@@ -290,14 +343,14 @@ function dayWord(ms, nowMs, offsetSeconds) {
 function noonLine(ms, nowMs, offsetSeconds, name) {
   if (ms === null || ms === undefined || !isFinite(ms)) return ""
   var word = dayWord(ms, nowMs, offsetSeconds)
-  return (name || "Solar") + " noon " + (word ? word + " " : "") + clockFromMs(ms, offsetSeconds)
+  return (name || "Solar") + " noon " + (word ? word + " " : "") + clockFromMs(ms, offsetAt(offsetSeconds, ms))
 }
 
 // View 1's line: "7:08 PM now · Solar noon tomorrow 11:53 AM", or with
 // `alt` "7:08 PM now · Solar noon in 16h 45m". `name` is "Solar" or "Lunar";
 // `at` the noon's instant, or null for just the time now.
 function nowLine(name, at, nowMs, offsetSeconds, alt) {
-  var line = clockFromMs(nowMs, offsetSeconds) + " now"
+  var line = clockFromMs(nowMs, offsetAt(offsetSeconds, nowMs)) + " now"
   if (at === null || at === undefined || !isFinite(at)) return line
   var noonText = alt ? name + " noon " + relativeWhen(at - nowMs, true) : noonLine(at, nowMs, offsetSeconds, name)
   return line + " \u00b7 " + noonText
@@ -342,6 +395,8 @@ if (typeof module !== "undefined") {
   module.exports = {
     parseLocationInstant: parseLocationInstant,
     clockFromIso: clockFromIso,
+    offsetAt: offsetAt,
+    offsetSchedule: offsetSchedule,
     upcomingSunEvent: upcomingSunEvent,
     sunBarLabel: sunBarLabel,
     formatSpan: formatSpan,
@@ -349,6 +404,7 @@ if (typeof module !== "undefined") {
     sunTimeline: sunTimeline,
     solarHeight: solarHeight,
     daylightCurve: daylightCurve,
+    chartWindow: chartWindow,
     SCRUB_REACH: SCRUB_REACH,
     tooltip: tooltip,
     clockFromMs: clockFromMs,
