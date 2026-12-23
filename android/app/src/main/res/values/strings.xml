@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Hippie Widgets</string>
-    <string name="widget_name">Sun &amp; Moon</string>
+    <string name="widget_name">Sun, Moon &amp; Seasons</string>
     <string name="widget_description">The sun, the moon or the year, as a wave. Tap to switch views.</string>
 </resources>

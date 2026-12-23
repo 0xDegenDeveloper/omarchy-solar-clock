@@ -27,7 +27,8 @@ sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 adb pull "/data/data/$app/files/tour/." "$out" >/dev/null
 for dress in DAY NIGHT; do
   adb shell am force-stop $app
-  adb shell "sed -i 's/name=\"dayNight\">[A-Z]*/name=\"dayNight\">$dress/' /data/data/$app/shared_prefs/hippie-widgets.xml"
+  # As the app itself, or the file stops being the app's.
+  adb shell "run-as $app sed -i 's/name=\"dayNight\">[A-Z]*/name=\"dayNight\">$dress/' /data/data/$app/shared_prefs/hippie-widgets.xml"
   # The choice is told to the system by a run of the app, for the next one.
   adb shell am start -W -n $app/.MainActivity >/dev/null; sleep 2
   adb shell am force-stop $app; adb shell input keyevent HOME; sleep 2

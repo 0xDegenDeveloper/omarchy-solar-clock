@@ -39,7 +39,7 @@ class PickLookActivity : Screen() {
         column.addView(TextView(this).apply {
             text = "Choose a look"
             textSize = 22f
-            typeface = Typeface.MONOSPACE
+            setTypeface(typeface, Typeface.BOLD)
         })
         val rows = lookBook(this).looks().map { look ->
             val name = "${look.name}  ·  ${look.place?.name?.takeIf { it.isNotBlank() } ?: "No place yet"}"

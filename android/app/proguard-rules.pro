@@ -7,6 +7,7 @@
 # Rhino finds much of itself by name. It runs in its interpreter here, so its
 # compiler, tools and XML can go.
 -keep class org.mozilla.javascript.* { *; }
+-keep class org.mozilla.javascript.jdk18.** { *; }
 -keep class org.mozilla.javascript.regexp.** { *; }
 -keep class org.mozilla.javascript.typedarrays.** { *; }
 -dontwarn java.beans.**
