@@ -16,7 +16,7 @@ A look is a saved design: a name, a place, a style, and what it shows. That last
 
 A look's place comes from an offline list of about 238,000 towns, typed coordinates, or the device's location. The app has no internet permission. The towns are from [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cut down by `android/tools/build-towns.py`. Its style sets a theme (Plain, or one of twelve in `core/Theme.kt`), the background (solid, smoked, glass or none), font, text size, text color (unless a theme is on its own solid card), and whether the wave is shaded. Phone colour uses the colours Android 12 and later make from the wallpaper. Auto colour follows dark mode on a solid card, and the home screen's wallpaper on a see-through one. Android doesn't say what is behind a widget on the lock screen, so for a see-through one there, choose White or Black.
 
-The app's own screens follow the phone's dark mode, in the van's brown and teal (`res/values-night`), unless Settings says day or night; widgets don't take part (`Screen.kt`). Its credits page says whose work it uses, with the full licenses: `core/build.gradle.kts` collects them from this repo's `LICENSE`, the Rhino jar and `android/licenses`, so anything new the app ships needs adding there and in `fillCredits`.
+The app's own screens follow the phone's dark mode, in the van's brown and teal (`res/values-night`), unless Settings says day or night; widgets don't take part (`Screen.kt`). Its credits page says whose work it uses, with the full licenses: `core/build.gradle.kts` collects them from this repo's `LICENSE.omarchy`, the Rhino jar and `android/licenses`, so anything new the app ships needs adding there and in `fillCredits`.
 
 The phone's widget list shows a picture of a new look, drawn by `tools/update-widget-preview`. On Android 15 and later it shows your first look instead, once you have opened and left the app with a place set.
 
@@ -67,7 +67,7 @@ A picked city is kept in `~/Library/Application Support/Hippie Widgets/`. While 
 
 Plain JavaScript with no dependencies, so each platform can run it as it is. Everything is computed on the device, and nothing is fetched to draw a wave. The Omarchy plugin keeps a copy, which its `tools/update-engine` brings up to date from here.
 
-- `engine/Astro.js`: the sun's position and each day's sunrise and sunset, to within a minute of published tables. The solar maths are from Omarchy's Elsewhen widget (MIT, see `LICENSE`).
+- `engine/Astro.js`: the sun's position and each day's sunrise and sunset, to within a minute of published tables. The solar maths are from Omarchy's Elsewhen widget (MIT, see `LICENSE.omarchy`).
 - `engine/Moon.js`: the moon's position, rises and sets, and phase, from Paul Schlyter's lunar orbit with its main perturbations. Against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
 - `engine/Sun.js`: sunrise and sunset instants in the place's zone, the wave's height, the labels.
 - `engine/Seasons.js`: the length of every day of the year, and how much of the year has gone. Only Android uses it so far.
@@ -101,3 +101,9 @@ node engine/test/seasons.js
 node engine/test/accuracy.js
 node engine/test/zones.js
 ```
+
+## License
+
+[PolyForm Shield 1.0.0](LICENSE). You can read, use and change it for anything, including at work, except to provide something that competes with Hippie Widgets, paid or free. That makes it source available, not open source. Versions from before December 23, 2026 were MIT and stay so.
+
+The sun's maths and the Mac's city list come from Omarchy, under the MIT license in `LICENSE.omarchy`. The app's credits page lists the rest.

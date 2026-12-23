@@ -1,5 +1,5 @@
 // Finding another place to look at the sun from. Offline first: cities.json is
-// omarchy.elsewhen's catalogue (MIT, see LICENSE) of [name, IANA zone, lat,
+// omarchy.elsewhen's catalogue (MIT, see LICENSE.omarchy) of [name, IANA zone, lat,
 // lon, rank]. Online, Open-Meteo's geocoder adds every other town, with its
 // zone. A zone's UTC offset comes from `date` (tzdata on this machine), so a
 // picked place's clock times need no network either.

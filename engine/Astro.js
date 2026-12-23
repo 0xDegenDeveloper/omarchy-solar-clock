@@ -1,7 +1,7 @@
 // Sunrise and sunset computed on this machine: no network, no API.
 //
 // The solar position and sunrise maths are omarchy.elsewhen's (GlobeModel.js
-// subsolarPoint, Sun.js sunTimes; MIT, see LICENSE): a low-precision solar
+// subsolarPoint, Sun.js sunTimes; MIT, see LICENSE.omarchy): a low-precision solar
 // ephemeris good to about a minute, with the standard -0.833 degree horizon
 // for refraction and the sun's radius, the figure published tables use.
 //
