@@ -98,13 +98,48 @@ function moonAltitude(ms, latitude, longitude) {
   // Hour angle wrapped to -180..180 degrees: 0 when the moon crosses the
   // meridian, at its highest.
   var hourAngle = ((lst - ra) % 360 + 540) % 360 - 180
-  return { alt: alt, horizon: 0.7275 * parallax - 0.5667, hourAngle: hourAngle }
+  return { alt: alt, horizon: 0.7275 * parallax - 0.5667, hourAngle: hourAngle, dec: dec }
 }
 
-// Height above the rise/set horizon, degrees: positive while the moon is up.
-function aboveHorizon(ms, latitude, longitude) {
-  var a = moonAltitude(ms, latitude, longitude)
-  return a.alt - a.horizon
+// The moon's path over a place, for asking about many instants near each
+// other. Solving its orbit is slow (seconds in all, in a phone's interpreter),
+// but it moves smoothly, so this solves it every three hours, as needed, and
+// fits a cubic between. That is within a few thousandths of a degree.
+//   hourAngle(ms): as moonAltitude's
+//   above(ms): height above the rise/set horizon, degrees, positive while up
+var TRACK_MS = 3 * 3600000
+
+function moonTrack(latitude, longitude) {
+  var sinLat = Math.sin(latitude * DEG)
+  var cosLat = Math.cos(latitude * DEG)
+  var nodes = {}
+  function node(k) {
+    return nodes[k] || (nodes[k] = moonAltitude(k * TRACK_MS, latitude, longitude))
+  }
+  function wrap(degrees) { return ((degrees % 360) + 540) % 360 - 180 }
+  function at(ms) {
+    var k = Math.floor(ms / TRACK_MS)
+    var f = ms / TRACK_MS - k
+    var a = node(k - 1), b = node(k), c = node(k + 1), d = node(k + 2)
+    var wa = -f * (f - 1) * (f - 2) / 6
+    var wb = (f + 1) * (f - 1) * (f - 2) / 2
+    var wc = -(f + 1) * f * (f - 2) / 2
+    var wd = (f + 1) * f * (f - 1) / 6
+    var h = b.hourAngle
+    return {
+      // From b's, so that passing 180 degrees doesn't jump.
+      hourAngle: h + wa * wrap(a.hourAngle - h) + wc * wrap(c.hourAngle - h) + wd * wrap(d.hourAngle - h),
+      dec: (wa * a.dec + wb * b.dec + wc * c.dec + wd * d.dec) * DEG,
+      horizon: wa * a.horizon + wb * b.horizon + wc * c.horizon + wd * d.horizon
+    }
+  }
+  return {
+    hourAngle: function(ms) { return wrap(at(ms).hourAngle) },
+    above: function(ms) {
+      var p = at(ms)
+      return Math.asin(sinLat * Math.sin(p.dec) + cosLat * Math.cos(p.dec) * Math.cos(p.hourAngle * DEG)) / DEG - p.horizon
+    }
+  }
 }
 
 // Every moonrise and moonset between two instants, oldest first, each
@@ -114,17 +149,18 @@ function moonEvents(latitude, longitude, fromMs, toMs) {
   var lat = parseFloat(latitude)
   var lon = parseFloat(longitude)
   if (!isFinite(lat) || !isFinite(lon) || !(toMs > fromMs)) return []
+  var above = moonTrack(lat, lon).above
   var step = 10 * 60000
   var events = []
   var t0 = fromMs
-  var h0 = aboveHorizon(t0, lat, lon)
+  var h0 = above(t0)
   for (var t1 = fromMs + step; t1 <= toMs; t1 += step) {
-    var h1 = aboveHorizon(t1, lat, lon)
+    var h1 = above(t1)
     if ((h0 < 0) !== (h1 < 0)) {
       var lo = t0, hi = t1, hlo = h0
       for (var k = 0; k < 12; k++) {
         var mid = (lo + hi) / 2
-        var hm = aboveHorizon(mid, lat, lon)
+        var hm = above(mid)
         if ((hm < 0) === (hlo < 0)) { lo = mid; hlo = hm } else hi = mid
       }
       events.push({ kind: h1 >= 0 ? "moonrise" : "moonset", at: Math.round((lo + hi) / 2) })
@@ -181,10 +217,11 @@ function moonCurve(latitude, longitude, events, windowStart, windowEnd, nowMs, c
   var span = windowEnd - windowStart
   if (!isFinite(lat) || !isFinite(lon) || !(span > 0)) return null
 
+  var above = moonTrack(lat, lon).above
   var heights = []
   var swing = 0
   for (var s = 0; s <= SAMPLES; s++) {
-    var h = aboveHorizon(windowStart + s / SAMPLES * span, lat, lon)
+    var h = above(windowStart + s / SAMPLES * span)
     heights.push(h)
     swing = Math.max(swing, Math.abs(h))
   }
@@ -230,29 +267,19 @@ function sampledHeight(curve, fraction) {
 
 // The next lunar noon after `ms`: the moon crossing the meridian, at its
 // highest for the day (as solar noon is for the sun). To within a few
-// seconds; null if none in the next two days.
+// seconds; null with no place.
 function nextTransit(ms, latitude, longitude) {
   var lat = parseFloat(latitude)
   var lon = parseFloat(longitude)
   if (!isFinite(lat) || !isFinite(lon)) return null
-  function ha(t) { return moonAltitude(t, lat, lon).hourAngle }
-  var step = 10 * 60000
-  var t0 = ms
-  var h0 = ha(t0)
-  for (var t1 = ms + step; t1 <= ms + 2 * DAY_MS; t1 += step) {
-    var h1 = ha(t1)
-    if (h0 < 0 && h1 >= 0 && h1 - h0 < 90) {
-      var lo = t0, hi = t1
-      for (var k = 0; k < 14; k++) {
-        var mid = (lo + hi) / 2
-        if (ha(mid) < 0) lo = mid; else hi = mid
-      }
-      return Math.round((lo + hi) / 2)
-    }
-    t0 = t1
-    h0 = h1
-  }
-  return null
+  var ha = moonTrack(lat, lon).hourAngle
+  // The moon turns through about 14.49 degrees an hour. Aim for the next
+  // zero, then correct the aim by what is left.
+  var t = ms + (360 - ha(ms)) % 360 / 14.49 * 3600000
+  for (var k = 0; k < 4; k++) t -= ha(t) / 14.49 * 3600000
+  // Aiming from just before a transit can land a touch early.
+  if (t < ms) return nextTransit(ms + 3600000, lat, lon)
+  return Math.round(t)
 }
 
 // Every new and full moon between two instants, oldest first:

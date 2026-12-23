@@ -118,7 +118,8 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         }
 
         if (view == "moon") {
-            val pad = if (scrubbable) engine.eventPadMs else 3 * 86_400_000.0
+            // Without a drag, the window ends within 29 hours of now.
+            val pad = if (scrubbable) engine.eventPadMs else 36 * 3_600_000.0
             val events = cachedMoonEvents.getOrPut("$lat|$lon") {
                 moonEventRuns++
                 engine.call("moonEvents", lat, lon, hour - pad, hour + pad)

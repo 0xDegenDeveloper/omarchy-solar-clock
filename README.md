@@ -78,6 +78,7 @@ Temporary code to delete when Omarchy fixes the underlying bug.
 
 ```bash
 node engine/test/sun.js
+node engine/test/moon-speed.js
 ```
 
 ## Mac
