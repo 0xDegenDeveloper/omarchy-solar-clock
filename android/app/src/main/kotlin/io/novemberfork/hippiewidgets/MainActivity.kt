@@ -53,6 +53,7 @@ class MainActivity : Activity() {
 
     /** The look shown and edited. */
     private val look: Look get() = book.look(book.editing)
+    private lateinit var page: ScrollView
     private lateinit var lookRow: LinearLayout
     private lateinit var deleteButton: Button
     private lateinit var changeButton: Button
@@ -171,7 +172,14 @@ class MainActivity : Activity() {
             alpha = 0.6f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
 
-        val page = ScrollView(this).apply { addView(column) }
+        page = ScrollView(this).apply { addView(column) }
+        // The keyboard opening takes the bottom of the page, search and all.
+        var room = 0
+        page.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            val now = page.height - page.paddingTop - page.paddingBottom
+            if (now < room) showSearch()
+            room = now
+        }
         setContentView(page)
         keepClearOfBars(page)
         // After a rotation, stay on the look that was open.
@@ -407,6 +415,12 @@ class MainActivity : Activity() {
                 setOnClickListener { pick(p, look.id) }
             })
         }
+        showSearch()
+    }
+
+    /** While searching, keeps the box and what it found above the keyboard. */
+    private fun showSearch() {
+        page.post { if (search.hasFocus()) page.smoothScrollTo(0, placeText.top) }
     }
 
     /** Gives a look its place. A location can take a while to arrive, so the
