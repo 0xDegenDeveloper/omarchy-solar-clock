@@ -27,7 +27,7 @@ class ThemeTest {
     @Test fun plainBringsNoColours() = assertNull(Theme.PLAIN.colors)
 
     @Test fun everyOtherThemeIsReadable() {
-        assertEquals(12, Theme.entries.count { it.colors != null })
+        assertEquals(16, Theme.entries.count { it.colors != null })
         val faults = mutableListOf<String>()
         for (theme in Theme.entries) {
             val c = theme.colors ?: continue
@@ -63,7 +63,7 @@ class ThemeTest {
     /** Only these have two versions of the wave to choose between. */
     @Test fun shadingIsOfferedWhereItShows() {
         val without = Theme.entries.filterNot { it.shades }
-        assertEquals(listOf(Theme.SUNSET_VAN, Theme.SHAG_CARPET, Theme.AVOCADO_FRIDGE, Theme.DESERT_MOTEL, Theme.FIELD_NOTES), without)
+        assertEquals(listOf(Theme.SUNSET_VAN, Theme.SHAG_CARPET, Theme.AVOCADO_FRIDGE, Theme.DESERT_MOTEL, Theme.SUNRISE, Theme.SUNSET, Theme.WHOLE_DAY, Theme.RAINBOW, Theme.FIELD_NOTES), without)
         for (t in without) for (s in Shading.entries) assertEquals(false, Style(theme = t, shading = s).shaded, t.label)
         assertEquals(true, Style(theme = Theme.ALMANAC).shaded)
         assertEquals(false, Style(theme = Theme.ALMANAC, shading = Shading.LINE).shaded)

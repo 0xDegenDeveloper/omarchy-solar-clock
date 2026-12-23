@@ -6,6 +6,7 @@ import android.text.format.DateFormat
 import android.util.Log
 import io.novemberfork.hippiewidgets.core.Showing
 import io.novemberfork.hippiewidgets.core.Snapshot
+import io.novemberfork.hippiewidgets.core.at
 import io.novemberfork.hippiewidgets.core.spoken
 
 /** A look drawn at each size asked for, and the same in words, for screen
@@ -26,10 +27,13 @@ fun drawShowing(context: Context, showing: Showing, sizes: List<Pair<Int, Int>>,
     val style = showing.look.style
     val snapshot = runCatching {
         SolarApp.withClock(context) {
-            it.snapshot(place, showing.sky, showing.face, System.currentTimeMillis().toDouble(), hours24 = DateFormat.is24HourFormat(context))
+            it.snapshot(place, showing.sky, showing.face, System.currentTimeMillis().toDouble(), hours24 = DateFormat.is24HourFormat(context),
+                tones = style.fades || style.theme.changes)
         }
     }.onFailure { Log.e("HippieWidgets", "No sky", it) }.getOrNull()
-    val ink = style.resolveInk(context)
+    val colors = style.theme.colors
+    val tone = snapshot?.tone
+    val ink = style.resolveInk(context, if (style.theme.changes && tone != null) colors?.at(tone) else colors)
     val message = when {
         place == null -> noPlace
         snapshot == null -> "Couldn't work out the sky. It's still up there."

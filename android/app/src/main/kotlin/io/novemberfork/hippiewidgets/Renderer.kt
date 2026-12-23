@@ -3,19 +3,25 @@ package io.novemberfork.hippiewidgets
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.DashPathEffect
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import io.novemberfork.hippiewidgets.core.Background
+import io.novemberfork.hippiewidgets.core.Bar
 import io.novemberfork.hippiewidgets.core.LabelMode
+import io.novemberfork.hippiewidgets.core.LineKind
 import io.novemberfork.hippiewidgets.core.Showing
 import io.novemberfork.hippiewidgets.core.Sky
 import io.novemberfork.hippiewidgets.core.Snapshot
 import io.novemberfork.hippiewidgets.core.Steps
 import io.novemberfork.hippiewidgets.core.QUIET
 import io.novemberfork.hippiewidgets.core.ThemeColors
+import io.novemberfork.hippiewidgets.core.layersAt
 import io.novemberfork.hippiewidgets.core.placeWave
+import io.novemberfork.hippiewidgets.core.season
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -148,12 +154,18 @@ object Renderer {
         val plotBottom = if (bottomText.isNotEmpty()) lineTop - dp(6f) else h - dp(PLOT_INSET_DP)
         val plot = RectF(dp(PLOT_INSET_DP), headerH, w - dp(PLOT_INSET_DP), plotBottom)
         if (snapshot.hasCurve && plot.height() > leastPlot) {
-            drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shaded, density, ink.theme)
+            val fade = if (!style.fades) emptyList() else {
+                // A line in the text's colour stays so where it's day.
+                val own = ink.theme?.takeIf { it.stripes.isNotEmpty() || it.line != it.ink } ?: ThemeColors(ink.paper.toLong(), ink.ink.toLong())
+                snapshot.tones.map { own.layersAt(it, ink.halo) }
+            }
+            drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shaded, style.line == LineKind.DOTTED, fade, density, ink.theme)
         }
-        snapshot.steps?.let { drawSteps(c, plot, it, text, ::withAlpha, ::quiet, shadow, density, ink.theme) }
+        snapshot.steps?.let { drawSteps(c, plot, it, snapshot.bar, text, ::withAlpha, ::quiet, shadow, density, ink) }
         return bitmap
     }
 
+    /** `fade` is the wave's layers at even steps along it, or empty. */
     private fun drawPlot(
         c: Canvas,
         plot: RectF,
@@ -163,6 +175,8 @@ object Renderer {
         quiet: (Float) -> Int,
         shadow: (Paint) -> Unit,
         shaded: Boolean,
+        dotted: Boolean,
+        fade: List<List<Int>>,
         density: Float,
         theme: ThemeColors?,
     ) {
@@ -172,7 +186,8 @@ object Renderer {
         val pad = dp(6f)
         // The stripes hang below the wave, so it is fitted above them.
         val stripes = theme?.stripes.orEmpty()
-        val stripe = (height * 0.035f).coerceIn(dp(2f), dp(5f))
+        // Many of them are thinner, to leave the wave its shape.
+        val stripe = min((height * 0.035f).coerceIn(dp(2f), dp(5f)), max(dp(1.6f), height * 0.24f / max(1, stripes.size)))
         val band = stripe * stripes.size
         val lineH = text.descent() - text.ascent()
         // Labels beyond the wave need room there; a short card has none.
@@ -224,14 +239,23 @@ object Renderer {
             for (i in 1..n) lineTo(xs[i], ys[i])
         }
         line.pathEffect = null
-        if (stripes.isNotEmpty()) drawStripes(c, xs, ys, height, stripes, stripe, dp(1.5f))
+        // A theme whose wave matches its text keeps them matching.
+        val layers = stripes.ifEmpty { listOf(theme?.line?.takeIf { it != theme.ink } ?: alpha(0.9f)) }
+        fun colour(p: Paint, layer: Int) {
+            p.color = layers[layer]
+            p.shader = if (fade.size < 2) null
+                else LinearGradient(0f, 0f, width, 0f, IntArray(fade.size) { fade[it][layer] }, null, Shader.TileMode.CLAMP)
+        }
+        if (dotted) {
+            if (stripes.isEmpty()) shadow(line)
+            drawDots(c, xs, ys, layers.size, ::colour, line, if (stripes.isEmpty()) dp(2.8f) else stripe)
+        } else if (stripes.isNotEmpty()) drawStripes(c, xs, ys, height, stripes.size, ::colour, stripe, dp(1.5f))
         else {
             shadow(line)
             line.strokeWidth = dp(2f)
             line.strokeCap = Paint.Cap.ROUND
             line.strokeJoin = Paint.Join.ROUND
-            // A theme whose wave matches its text keeps them matching.
-            line.color = theme?.line?.takeIf { it != theme.ink } ?: alpha(0.9f)
+            colour(line, 0)
             c.drawPath(wave, line)
         }
 
@@ -276,9 +300,9 @@ object Renderer {
     /** Bands of colour following the wave's lower side. Each is a stroke
      *  centred on the wave, widest first, with the upper half cut away: that
      *  keeps them even around tight bends. */
-    private fun drawStripes(c: Canvas, xs: List<Float>, ys: List<Float>, height: Float, colors: List<Int>, stripe: Float, edge: Float) {
+    private fun drawStripes(c: Canvas, xs: List<Float>, ys: List<Float>, height: Float, count: Int, colour: (Paint, Int) -> Unit, stripe: Float, edge: Float) {
         val n = xs.size - 1
-        val reach = stripe * colors.size * 2
+        val reach = stripe * count * 2
         fun beyond(end: Int, next: Int): Pair<Float, Float> {
             val dx = xs[end] - xs[next]
             val out = if (end == 0) -reach else reach
@@ -303,17 +327,38 @@ object Renderer {
         c.clipRect(ceil(xs[0]), -reach, floor(xs[n]), height + reach)
         c.save()
         c.clipPath(below)
-        for (i in colors.indices.reversed()) {
-            paint.color = colors[i]
+        for (i in count - 1 downTo 0) {
+            colour(paint, i)
             paint.strokeWidth = 2 * stripe * (i + 1)
             c.drawPath(path, paint)
         }
         c.restore()
         // Smooths the top, which the cutting away leaves jagged.
-        paint.color = colors[0]
+        colour(paint, 0)
         paint.strokeWidth = edge
         c.drawPath(path, paint)
         c.restore()
+    }
+
+    /** The same bands as rows of dots, each a step further below the wave. */
+    private fun drawDots(c: Canvas, xs: List<Float>, ys: List<Float>, count: Int, colour: (Paint, Int) -> Unit, paint: Paint, size: Float) {
+        val n = xs.size - 1
+        paint.strokeWidth = size * 0.82f
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.pathEffect = DashPathEffect(floatArrayOf(0.01f, size * 1.45f), 0f)
+        for (layer in 0 until count) {
+            val path = Path()
+            for (i in 0..n) {
+                val dx = xs[min(n, i + 1)] - xs[max(0, i - 1)]
+                val dy = ys[min(n, i + 1)] - ys[max(0, i - 1)]
+                val off = size * layer / max(0.01f, hypot(dx, dy))
+                val x = xs[i] - dy * off
+                val y = ys[i] + dx * off
+                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            colour(paint, layer)
+            c.drawPath(path, paint)
+        }
     }
 
     private class Label(
@@ -441,17 +486,19 @@ object Renderer {
         c.drawPath(ring, p)
     }
 
-    /** A row of steps filled as far as it has got, under a few words. */
+    /** A row of steps filled as far as it has got, or a coloured bar with a
+     *  mark on it, under a few words. */
     private fun drawSteps(
         c: Canvas,
         plot: RectF,
         steps: Steps,
+        bar: Bar?,
         text: Paint,
         alpha: (Float) -> Int,
         quiet: (Float) -> Int,
         shadow: (Paint) -> Unit,
         density: Float,
-        theme: ThemeColors?,
+        ink: Ink,
     ) {
         fun dp(v: Float) = v * density
         val left = plot.left + dp(8f)
@@ -460,7 +507,7 @@ object Renderer {
         val lineH = text.descent() - text.ascent()
 
         // The words, centred above the row, as many as there's height for.
-        val high = plot.height() - if (steps.count > 0) dp(18f) else 0f
+        val high = plot.height() - if (bar != null) dp(26f) else if (steps.count > 0) dp(18f) else 0f
         if (high >= lineH) {
             text.textSize = (full * 2.3f).coerceAtMost(max(full, high * 0.5f))
             while (text.measureText(steps.big) > room && text.textSize > full) text.textSize -= full * 0.05f
@@ -476,6 +523,21 @@ object Renderer {
             }
         }
 
+        if (bar != null && plot.height() >= dp(18f)) {
+            val y = plot.bottom - dp(10f)
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            shadow(p)
+            p.shader = LinearGradient(left, 0f, left + room, 0f, IntArray(bar.tones.size) { bar.tones[it].season() }, null, Shader.TileMode.CLAMP)
+            c.drawRoundRect(RectF(left, y - dp(6f), left + room, y + dp(6f)), dp(6f), dp(6f), p)
+            p.shader = null
+            p.clearShadowLayer()
+            // Kept on the bar's straight part, as a slider's is.
+            val x = left + dp(6f) + (room - dp(12f)) * bar.fraction.toFloat()
+            p.color = ink.halo
+            c.drawCircle(x, y, dp(9f), p)
+            p.color = ink.theme?.dot?.takeIf { it != ink.theme.ink } ?: alpha(1f)
+            c.drawCircle(x, y, dp(6.5f), p)
+        }
         if (steps.count == 0) return
         val y = plot.bottom - dp(8f)
         val each = room / steps.count
@@ -493,7 +555,7 @@ object Renderer {
             c.drawLine(from, y, to, y, row)
             if (i > now) continue
             shadow(row)
-            row.color = if (i == now) theme?.accent ?: alpha(1f) else alpha(1f)
+            row.color = if (i == now) ink.theme?.accent ?: alpha(1f) else alpha(1f)
             val part = if (i == now) (steps.fraction * steps.count - now).toFloat() else 1f
             c.drawLine(from, y, from + (to - from) * part, y, row)
         }

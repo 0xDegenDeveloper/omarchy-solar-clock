@@ -9,6 +9,7 @@ enum class Face(val label: String, val about: String) {
     MONTH("Whole month", "From new moon to full and back"),
     YEAR("Year of daylight", "The same wave, one year long"),
     PROGRESS("Year so far", "How much of it is gone"),
+    SEASON("Time of year", "Which season, and how far into it"),
 }
 
 /** Something a widget can show, and its views in their usual order. Stored
@@ -16,7 +17,7 @@ enum class Face(val label: String, val about: String) {
 enum class Sky(val label: String, val faces: List<Face>) {
     SUN("Sun", listOf(Face.TIMES, Face.COUNTDOWN, Face.LENGTH)),
     MOON("Moon", listOf(Face.TIMES, Face.COUNTDOWN, Face.MONTH)),
-    SEASONS("Seasons", listOf(Face.YEAR, Face.PROGRESS));
+    SEASONS("Seasons", listOf(Face.YEAR, Face.PROGRESS, Face.SEASON));
 
     companion object {
         /** Older versions wrote "sun" and "moon". */

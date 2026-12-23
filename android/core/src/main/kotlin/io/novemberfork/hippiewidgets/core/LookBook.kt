@@ -152,7 +152,7 @@ class LookBook(private val settings: Settings) {
         val style = Style(
             choice(text("background"), d.background), choice(text("font"), d.font), choice(text("size"), d.size),
             choice(text("ink"), d.ink), choice(text("shading"), d.shading),
-            choice(text("theme"), d.theme),
+            choice(text("theme"), d.theme), choice(text("line"), d.line), choice(text("fade"), d.fade),
         )
         val skies = text("skies")?.let { skiesFrom(it) }
             ?: olderSkies(text("view"), state(text("state")) ?: 0, line = text("bottomLine") != "HIDDEN")
@@ -175,6 +175,8 @@ class LookBook(private val settings: Settings) {
             "ink" to s.ink.name,
             "shading" to s.shading.name,
             "theme" to s.theme.name,
+            "line" to s.line.name,
+            "fade" to s.fade.name,
         ).plus(OLDER.map { it to null }).mapKeysTo(mutableMapOf()) { "look.${look.id}.${it.key}" }
     }
 
@@ -201,7 +203,7 @@ class LookBook(private val settings: Settings) {
         private val WIDGET_FIELDS = listOf("look", "view", "state")
         private val FIELDS = listOf(
             "name", "detail", "latitude", "longitude", "zone", "skies",
-            "background", "font", "size", "ink", "shading", "theme",
+            "background", "font", "size", "ink", "shading", "theme", "line", "fade",
         )
 
         /** Now in "skies". */

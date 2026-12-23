@@ -35,7 +35,8 @@ data class Steps(val count: Int, val fraction: Double, val big: String, val smal
 /** Everything one view draws: the wave's heights (121 samples, -1..1), where
  *  now is, the labels, and what the line under the wave can say: the time,
  *  and a fact such as the next noon. `example` is what the view says, in a
- *  few words, for choosing it by. With `steps` there is no wave.
+ *  few words, for choosing it by. With `steps` there is no wave, and may be
+ *  a `bar` under the words.
  *
  *  `outside` puts the labels beyond the wave's crests and troughs, not
  *  between them and the horizon. `least` is how far from the horizon a wave
@@ -52,6 +53,13 @@ data class Snapshot(
     val outside: Boolean = false,
     val least: Double = 0.0,
     val steps: Steps? = null,
+    /** The colours along the wave, and those of now, if they were asked for.
+     *  A view without a time of day along it has only now's. */
+    val tones: List<Tone> = emptyList(),
+    val tone: Tone? = null,
+    val bar: Bar? = null,
+    /** When the wave begins and ends, if it's one of hours. */
+    internal val window: Pair<Double, Double>? = null,
 ) {
     val hasCurve: Boolean get() = heights.size > 1
 
@@ -75,6 +83,7 @@ data class Snapshot(
  *
  *   seasons YEAR      every day's length, "1m 7s shorter than yesterday"
  *           PROGRESS  how much is gone,   "9 days left"
+ *           SEASON    which it is,        "87 days until spring"
  *
  * `scrubbable` keeps the engine's full padding for dragging; the widget can't
  * be dragged, so it asks for only the days it draws, which is much faster.
@@ -111,11 +120,23 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         engine.call("localReport", place.latitude, place.longitude, nowMs, offsets(place.zone, nowMs))
 
     /** `shift` is the drag, in chart widths. `hours24` writes 19:08, not
-     *  7:08 PM. */
+     *  7:08 PM. `tones` adds the colours, for a look that uses them. */
     fun snapshot(
-        place: Place?, sky: Sky, face: Face, nowMs: Double, shift: Double = 0.0, hours24: Boolean = false,
+        place: Place?, sky: Sky, face: Face, nowMs: Double, shift: Double = 0.0, hours24: Boolean = false, tones: Boolean = false,
     ): Snapshot {
         if (place == null) return Snapshot.EMPTY
+        val drawn = uncoloured(place, sky, face, nowMs, shift, hours24)
+        if (!tones) return drawn
+        val along = when (face) {
+            Face.YEAR -> engine.call("yearTones", place.latitude, FADE_STEPS)
+            else -> drawn.window?.let { (from, to) -> engine.call("skyTones", place.latitude, place.longitude, from, to, FADE_STEPS) }
+        }
+        return drawn.copy(tones = along.items().map(::tone), tone = tone(engine.call("skyTone", place.latitude, place.longitude, nowMs)))
+    }
+
+    private fun tone(t: Any?) = Tone(t.str("from").orEmpty(), t.str("to").orEmpty(), t.num("t") ?: 0.0)
+
+    private fun uncoloured(place: Place, sky: Sky, face: Face, nowMs: Double, shift: Double, hours24: Boolean): Snapshot {
         engine.call("setHours24", hours24)
         val lat = place.latitude
         val lon = place.longitude
@@ -127,6 +148,7 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         fun noonFact(name: String, at: Double?) =
             engine.string("nowLine", name, at, nowMs, offsets, alt).substringAfter(" · ", "")
         if (face == Face.PROGRESS) return progress(engine.call("yearSoFar", nowMs, offset), time)
+        if (face == Face.SEASON) return season(lat, nowMs, offset, time)
         if (face == Face.YEAR) return year(lat, lon, nowMs, offset)
         val report = engine.call("localReport", lat, lon, nowMs, offsets) ?: return Snapshot.EMPTY
 
@@ -196,6 +218,17 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         return Snapshot(emptyList(), null, emptyList(), emptyList(), LabelMode.CLOCK, time, year.str("left").orEmpty(), done, steps = steps)
     }
 
+    private fun season(lat: Double, nowMs: Double, offset: Double, time: String): Snapshot {
+        val now = engine.call("seasonNow", lat, nowMs, offset)
+        val steps = Steps(0, 0.0, now.str("name").orEmpty(), "Day ${now.num("day")?.toInt()} of ${now.num("days")?.toInt()}")
+        val bar = Bar(
+            engine.call("yearSoFar", nowMs, offset).num("fraction") ?: 0.0,
+            engine.call("yearTones", lat, FADE_STEPS).items().map(::tone),
+        )
+        val example = "${steps.big}, ${steps.small.replaceFirstChar { it.lowercase() }}"
+        return Snapshot(emptyList(), null, emptyList(), emptyList(), LabelMode.CLOCK, time, now.str("line").orEmpty(), example, steps = steps, bar = bar)
+    }
+
     private fun year(lat: Double, lon: Double, nowMs: Double, offset: Double): Snapshot {
         val today = floor((nowMs + offset * 1000) / 86_400_000).toLong()
         val key = "$lat|$lon|$offset|$today"
@@ -242,9 +275,11 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
                 ?.let { (if (it.place == "peak") "Full moon " else "New moon ") + it.text }
             Face.YEAR -> (markers.firstOrNull { it.fraction > (now ?: 0.0) } ?: markers.firstOrNull())
                 ?.let { (when (it.kind) { "longest" -> "Longest day "; "shortest" -> "Shortest day "; else -> "" }) + it.text }
-            Face.PROGRESS -> null
+            Face.PROGRESS, Face.SEASON -> null
         }
-        return Snapshot(heights, now, markers, spans, labelMode, time, fact, example.orEmpty())
+        // The sun's and the moon's waves are of hours. A month's and a year's aren't.
+        val window = if (face == Face.MONTH || face == Face.YEAR) null else curve.num("windowStart")?.let { from -> curve.num("windowEnd")?.let { from to it } }
+        return Snapshot(heights, now, markers, spans, labelMode, time, fact, example.orEmpty(), window = window)
     }
 
     companion object {

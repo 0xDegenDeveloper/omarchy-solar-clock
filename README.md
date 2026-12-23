@@ -14,7 +14,7 @@ On the widget, tap the wave to step through the views that are on, tap ☀, ☾ 
 
 A look is a saved design: a name, a place, a style, and what it shows. That last is a list: the sun, the moon and the seasons, each with its own list of views and a line under the wave that can have the time, a fact such as solar noon, both or neither. Seasons starts off. Everything in the lists can be turned off (one always stays on) or dragged into another order, and a widget opens on whatever is first. It is stored as one line of text (`core/Sky.kt`), and a sky added in a later version starts off in looks already made. Make as many as you like in the app and use any of them for any widget: a see-through sun on the home screen, a solid moon on the lock screen, a second city beside home. Placing a widget asks which look to use. To change it later, use the launcher's own edit button if it has one, or remove the widget and add it again. Editing a look redraws every widget using it.
 
-A look's place comes from an offline list of about 238,000 towns, typed coordinates, or the device's location. The app has no internet permission. The towns are from [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cut down by `android/tools/build-towns.py`. Its style sets a theme (Plain, or one of twelve in `core/Theme.kt`), the background (solid, smoked, glass or none), font, text size, text color (unless a theme is on its own solid card), and whether the wave is shaded. Phone colour uses the colours Android 12 and later make from the wallpaper. Auto colour follows dark mode on a solid card, and the home screen's wallpaper on a see-through one. Android doesn't say what is behind a widget on the lock screen, so for a see-through one there, choose White or Black.
+A look's place comes from an offline list of about 238,000 towns, typed coordinates, or the device's location. The app has no internet permission. The towns are from [GeoNames](https://www.geonames.org/) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), cut down by `android/tools/build-towns.py`. Its style sets a theme (Plain, or one of sixteen in `core/Theme.kt`), the background (solid, smoked, glass or none), font, text size, text color (unless a theme is on its own solid card), whether the wave is shaded (for themes with a color for it), whether its line is dotted, and whether its colors follow the sun: sunrise's, the day's, sunset's and the night's, each where it falls (`core/Fade.kt`). Whole Day changes its card with the time as well. Phone colour uses the colours Android 12 and later make from the wallpaper. Auto colour follows dark mode on a solid card, and the home screen's wallpaper on a see-through one. Android doesn't say what is behind a widget on the lock screen, so for a see-through one there, choose White or Black.
 
 The app's own screens follow the phone's dark mode, in the van's brown and teal (`res/values-night`), unless Settings says day or night; widgets don't take part (`Screen.kt`). Its credits page says whose work it uses, with the full licenses: `core/build.gradle.kts` collects them from this repo's `LICENSE.omarchy`, the Rhino jar and `android/licenses`, so anything new the app ships needs adding there and in `fillCredits`.
 
@@ -71,6 +71,7 @@ Plain JavaScript with no dependencies, so each platform can run it as it is. Eve
 - `engine/Moon.js`: the moon's position, rises and sets, and phase, from Paul Schlyter's lunar orbit with its main perturbations. Against the US Naval Observatory, rises and sets land within a few minutes and phases within a quarter hour.
 - `engine/Sun.js`: sunrise and sunset instants in the place's zone, the wave's height, the labels.
 - `engine/Seasons.js`: the length of every day of the year, and how much of the year has gone. Only Android uses it so far.
+- `engine/Tones.js`: which colors suit a moment, by the sun's height or the season, and which season it is. Names and amounts only; the colors are each app's.
 - `engine/Places.js`, `engine/cities.json`: the Mac's and Omarchy's city search, offline and online, and zone offsets (`cities.json` is Elsewhen's, MIT). Android has its own offline list instead.
 
 What each view shows:
@@ -87,6 +88,7 @@ Android also has the seasons, off until you turn them on:
 |---|---|---|
 | Year of daylight | how long each day of this year is, as a wave around 12 hours, with the longest and shortest dated | `9h 7m today · 8s longer than yesterday` |
 | Year so far | how much of the year has gone, in twelve steps | `7:03 AM now · 9 days left` |
+| Time of year | which season it is and how far into it, on a bar in the year's colors | `7:03 AM now · 87 days until spring` |
 
 Near the equator the year is drawn nearly flat, because it is. Where the sun stays up or down for weeks, the date is the middle of them.
 
@@ -100,6 +102,7 @@ node engine/test/moon-speed.js
 node engine/test/seasons.js
 node engine/test/accuracy.js
 node engine/test/zones.js
+node engine/test/tones.js
 ```
 
 ## License

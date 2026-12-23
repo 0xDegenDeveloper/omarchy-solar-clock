@@ -26,6 +26,15 @@ enum class Shading(override val label: String) : Choice {
     FILLED("Shaded"), LINE("Line only")
 }
 
+enum class LineKind(override val label: String) : Choice {
+    SOLID("Solid"), DOTTED("Dotted")
+}
+
+/** WAVE colors each part of the wave as the sky is then. */
+enum class Fade(override val label: String) : Choice {
+    NONE("Off"), WAVE("Follow the sun")
+}
+
 /** How a look is drawn. */
 data class Style(
     val background: Background = Background.SOLID,
@@ -34,7 +43,12 @@ data class Style(
     val ink: InkColor = InkColor.AUTO,
     val shading: Shading = Shading.FILLED,
     val theme: Theme = Theme.PLAIN,
+    val line: LineKind = LineKind.SOLID,
+    val fade: Fade = Fade.NONE,
 ) {
+    /** Whether the wave's colors change along it. One theme has its own way. */
+    val fades: Boolean get() = fade == Fade.WAVE && !theme.changes
+
     /** Whether to shade the wave: the look asks for it, and its theme can. */
     val shaded: Boolean get() = shading == Shading.FILLED && theme.shades
 }
@@ -70,7 +84,7 @@ data class Look(
         copy(skies = skies.sortedBy { s -> order.indexOf(s.sky).let { if (it < 0) order.size else it } })
 
     fun reordered(sky: Sky, order: List<Face>): Look =
-        change(sky) { s -> s.copy(faces = s.faces.sortedBy { order.indexOf(it.face) }) }
+        change(sky) { s -> s.copy(faces = s.faces.sortedBy { f -> order.indexOf(f.face).let { if (it < 0) order.size else it } }) }
 
     /** What the line under the wave says. */
     fun lines(sky: Sky, time: Boolean, fact: Boolean): Look = change(sky) { it.copy(time = time, fact = fact) }

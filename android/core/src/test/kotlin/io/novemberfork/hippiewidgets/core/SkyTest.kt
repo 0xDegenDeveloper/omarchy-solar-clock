@@ -47,13 +47,13 @@ class SkyTest {
             .reordered(Sky.MOON, listOf(Face.MONTH, Face.TIMES, Face.COUNTDOWN)).toggled(Sky.MOON, Face.TIMES)!!
             .lines(Sky.MOON, time = false, fact = true)
         assertEquals(edited.skies, skiesFrom(edited.skies.asText()))
-        assertEquals("MOON+ MONTH+ TIMES- COUNTDOWN+ time- fact+;SUN- TIMES+ COUNTDOWN+ LENGTH+ time+ fact+;SEASONS- YEAR+ PROGRESS+ time+ fact+", edited.skies.asText())
+        assertEquals("MOON+ MONTH+ TIMES- COUNTDOWN+ time- fact+;SUN- TIMES+ COUNTDOWN+ LENGTH+ time+ fact+;SEASONS- YEAR+ PROGRESS+ SEASON+ time+ fact+", edited.skies.asText())
     }
 
     /** From a newer or older version, or damaged. */
     @Test fun whatIsMissingIsAddedOff() {
         val old = skiesFrom("SUN+ TIDES+ LENGTH+ time+ fact-;PLANETS+ TIMES+")!!
-        assertEquals("SUN+ LENGTH+ TIMES- COUNTDOWN- time+ fact-;MOON- TIMES+ COUNTDOWN+ MONTH+ time+ fact+;SEASONS- YEAR+ PROGRESS+ time+ fact+", old.asText())
+        assertEquals("SUN+ LENGTH+ TIMES- COUNTDOWN- time+ fact-;MOON- TIMES+ COUNTDOWN+ MONTH+ time+ fact+;SEASONS- YEAR+ PROGRESS+ SEASON+ time+ fact+", old.asText())
         for (bad in listOf("", ";;", "nonsense", "SUN- TIMES-", "SUN+ SUN+;SUN- TIMES-")) {
             val skies = skiesFrom(bad) ?: startingSkies()
             assertEquals(Sky.entries.toSet(), skies.map { it.sky }.toSet(), bad)
@@ -76,7 +76,8 @@ class SkyTest {
         val seasons = three.opening().skyTapped(Sky.SEASONS)
         assertEquals(Sky.SEASONS to Face.YEAR, seasons.sky to seasons.face)
         assertEquals(Face.PROGRESS, seasons.waveTapped().face)
-        assertEquals(Face.YEAR, seasons.waveTapped().waveTapped().face)
+        assertEquals(Face.SEASON, seasons.waveTapped().waveTapped().face)
+        assertEquals(Face.YEAR, seasons.waveTapped().waveTapped().waveTapped().face)
         assertEquals(Sky.SUN, seasons.skyTapped(Sky.SEASONS).sky)
         assertEquals(Sky.MOON, seasons.skyTapped(Sky.MOON).sky)
         val first = three.reordered(listOf(Sky.SEASONS, Sky.MOON, Sky.SUN)).reordered(Sky.SEASONS, listOf(Face.PROGRESS, Face.YEAR))

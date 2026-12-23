@@ -44,7 +44,9 @@ import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.Choice
 import io.novemberfork.hippiewidgets.core.DayNight
 import io.novemberfork.hippiewidgets.core.Face
+import io.novemberfork.hippiewidgets.core.Fade
 import io.novemberfork.hippiewidgets.core.InkColor
+import io.novemberfork.hippiewidgets.core.LineKind
 import io.novemberfork.hippiewidgets.core.Look
 import io.novemberfork.hippiewidgets.core.LookBook
 import io.novemberfork.hippiewidgets.core.Place
@@ -548,7 +550,12 @@ class MainActivity : Screen() {
         addChoices(column, "Font", TextFont.entries, { it.font }) { s, v -> s.copy(font = v) }
         addChoices(column, "Text size", TextScale.entries, { it.size }) { s, v -> s.copy(size = v) }
         val wave = addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
-        marks += { wave.visibility = if (look.style.theme.shades) View.VISIBLE else View.GONE }
+        addChoices(column, "Line", LineKind.entries, { it.line }) { s, v -> s.copy(line = v) }
+        val fade = addChoices(column, "Color fade", Fade.entries, { it.fade }) { s, v -> s.copy(fade = v) }
+        marks += {
+            wave.visibility = if (look.style.theme.shades) View.VISIBLE else View.GONE
+            fade.visibility = if (look.style.theme.changes) View.GONE else View.VISIBLE
+        }
     }
 
     private fun fillPlace() {

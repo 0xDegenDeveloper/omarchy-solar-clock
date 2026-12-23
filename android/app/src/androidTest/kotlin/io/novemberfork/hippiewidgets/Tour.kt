@@ -30,7 +30,9 @@ import android.widget.ImageView
 import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.DayNight
 import io.novemberfork.hippiewidgets.core.Face
+import io.novemberfork.hippiewidgets.core.Fade
 import io.novemberfork.hippiewidgets.core.InkColor
+import io.novemberfork.hippiewidgets.core.LineKind
 import io.novemberfork.hippiewidgets.core.Look
 import io.novemberfork.hippiewidgets.core.Place
 import io.novemberfork.hippiewidgets.core.Sky
@@ -209,6 +211,9 @@ class Tour : Instrumentation() {
         tap("Seasons, Year of daylight.", part = true)
         find("Seasons, Year so far.", part = true)
         shot("preview-so-far")
+        tap("Seasons, Year so far.", part = true)
+        find("Seasons, Time of year.", part = true)
+        shot("preview-season")
         tap("Seasons", kind = "Switch")
         close(activity)
     }
@@ -353,6 +358,8 @@ class Tour : Instrumentation() {
         shot("three-year")
         press(id, R.id.tap_wave, "Seasons, Year so far.")
         shot("three-so-far")
+        press(id, R.id.tap_wave, "Seasons, Time of year.")
+        shot("three-season")
         press(id, R.id.tap_wave, "Seasons, Year of daylight.")
         press(id, R.id.tap_second, "Moon, Times.")
         press(id, R.id.tap_first, "Sun, Times.")
@@ -386,7 +393,7 @@ class Tour : Instrumentation() {
             return book.look(new.id)
         }
         val themes = Theme.entries.map { Style(theme = it) }
-        for ((name, face) in listOf("year" to Face.YEAR, "so-far" to Face.PROGRESS)) {
+        for ((name, face) in listOf("year" to Face.YEAR, "so-far" to Face.PROGRESS, "season" to Face.SEASON)) {
             themes.chunked(4).forEachIndexed { i, few -> page("$name-themes-${i + 1}", few.map { made(it, face) }, 350, 160) }
             page("$name-backgrounds", Background.entries.map { made(Style(background = it, theme = Theme.entries[it.ordinal]), face) }, 350, 160)
             page("$name-small", listOf(0, 1, 5, 8).map { made(themes[it], face) }, 180, 110, across = 2)
@@ -416,6 +423,15 @@ class Tour : Instrumentation() {
         page("themes-2", Theme.entries.drop(4).take(4).map { made(Style(theme = it), moonFirst) }, 350, 160)
         page("backgrounds", Background.entries.map { made(Style(background = it)) }, 350, 160)
         page("white-black", listOf(InkColor.WHITE, InkColor.BLACK, InkColor.PHONE).map { made(Style(background = Background.NONE, ink = it)) }, 350, 160)
+        val themes = Theme.entries.map { Style(theme = it) }
+        themes.drop(8).chunked(4).forEachIndexed { i, few -> page("themes-${i + 3}", few.map { made(it) }, 350, 160) }
+        themes.chunked(4).forEachIndexed { i, few ->
+            page("fade-${i + 1}", few.map { made(it.copy(fade = Fade.WAVE)) }, 350, 160)
+            page("dots-${i + 1}", few.map { made(it.copy(line = LineKind.DOTTED)) }, 350, 160)
+        }
+        page("fade-dots-clear", Background.entries.map { made(Style(background = it, theme = Theme.SUNRISE, fade = Fade.WAVE, line = LineKind.DOTTED)) }, 350, 160)
+        page("fade-moon", listOf(0, 1, 5, 9).map { made(themes[it].copy(fade = Fade.WAVE), moonFirst) }, 350, 160)
+        page("rainbow-small", listOf(Theme.RAINBOW, Theme.WHOLE_DAY, Theme.SUNRISE, Theme.SUNSET).map { made(Style(theme = it)) }, 172, 110, across = 2)
         page("small", listOf(0, 1, 5, 8).map { made(Style(theme = Theme.entries[it])) }, 172, 110, across = 2)
     }
 

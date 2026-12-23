@@ -52,6 +52,10 @@ enum class Theme(override val label: String, val colors: ThemeColors?) : Choice 
     SHAG_CARPET("Shag Carpet", ThemeColors(0x7A2E12, 0xFFE3B0, dot = 0xFFFFFF, stripes = listOf(0xF7C548, 0xEF7B26, 0xD9531E))),
     AVOCADO_FRIDGE("Avocado Fridge", ThemeColors(0x56611F, 0xFFF6D6, dot = 0xFFFFFF, stripes = listOf(0xFFF1CF, 0xD8DB7A, 0x3F4A14))),
     DESERT_MOTEL("Desert Motel", ThemeColors(0xFFE9C2, 0x3A190C, stripes = listOf(0x17595C, 0xEF7B26, 0xC93F17))),
+    SUNRISE("Sunrise", ThemeColors(0x24407A, 0xFFF3E0, dot = 0xFFFFFF, stripes = listOf(0xFFE48A, 0xFFB05C, 0xFF7F8E, 0xF49AC8, 0x8DB8F5))),
+    SUNSET("Sunset", ThemeColors(0x35184F, 0xFFEBD0, dot = 0xFFFFFF, stripes = listOf(0xFFD25A, 0xFF9A3D, 0xF2603F, 0xC23A6B, 0x8444A8))),
+    WHOLE_DAY("Whole Day", ThemeColors(0x1D5F96, 0xFFFFFF, stripes = listOf(0xFFFFFF, 0xFFF0A8, 0xFFD84A, 0x8FD0F5))),
+    RAINBOW("Rainbow", ThemeColors(0x1B1B2F, 0xFFFFFF, stripes = listOf(0xFF5A5F, 0xFF9A3D, 0xFFD84A, 0x5CC46B, 0x3FA7E0, 0x6A7BF0, 0xB06BE0))),
     ALMANAC("Almanac", ThemeColors(0xF1F5E6, 0x123F31, fill = 0xC9DDC0, dot = 0xE8562F)),
     FIELD_NOTES("Field Notes", ThemeColors(0xFFFFFF, 0x1C2B26, dot = 0xE8562F)),
     NIGHT_SHIFT("Night Shift", ThemeColors(0x0B1F2A, 0xCFE3EA, fill = 0x1D4152, dot = 0xFF8B6B)),
@@ -64,4 +68,7 @@ enum class Theme(override val label: String, val colors: ThemeColors?) : Choice 
     /** Whether the wave can be shaded or not. A theme without a shading
      *  colour has one way to draw it. */
     val shades: Boolean get() = colors == null || colors.fill != null
+
+    /** Whether the whole card changes with the time of day (`ThemeColors.at`). */
+    val changes: Boolean get() = this == WHOLE_DAY
 }
