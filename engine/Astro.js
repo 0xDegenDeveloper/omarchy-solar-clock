@@ -120,7 +120,11 @@ function nextNoon(latitude, longitude, nowMs, offsetSeconds) {
   for (var day = 0; day <= 1; day++) {
     var midnight = todayMidnight + day * DAY_MS
     var t = sunTimes(lat, lon, midnight)
-    if (t.riseMs === null) continue
+    if (t.riseMs === null) {
+      // Not past a noon still to come, or tomorrow's would be called next.
+      if (t.noonMs > nowMs) return null
+      continue
+    }
     var noon = (t.riseMs + t.setMs) / 2
     if (noon < nowMs) continue
     var before = sunTimes(lat, lon, midnight - DAY_MS)

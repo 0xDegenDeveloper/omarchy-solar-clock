@@ -80,4 +80,5 @@ The moon's path is its real height in the sky, crossing the horizon at moonrise 
 ```bash
 node engine/test/sun.js
 node engine/test/moon-speed.js
+node engine/test/accuracy.js
 ```

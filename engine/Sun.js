@@ -108,17 +108,11 @@ function locationDay(ms, utcOffsetSeconds) {
   return new Date(ms + offset * 1000).toISOString().slice(0, 10)
 }
 
-function eventOnDay(events, day, kind) {
-  for (var i = 0; i < events.length; i++) {
-    if (events[i].day === day && events[i].kind === kind) return events[i]
-  }
-  return null
-}
-
 // Hours of curve kept outside the first and last crossing. The labels sit
 // beside each crossing, so the outer ones need this much room to stay on the
 // card without sliding over the wave.
 var SUN_CHART_PAD_MS = 4.5 * 60 * 60 * 1000
+var DAY_LONG_MS = 24 * 60 * 60 * 1000
 
 // Signed height of the sun's path. +1 is the middle of the day, -1 is the
 // middle of the night, 0 is the horizon. Each day and each night is one
@@ -198,29 +192,25 @@ function daylightCurve(dailyForecastReport, nowMs, shiftMs) {
   var events = sunTimeline(dailyForecastReport)
   if (!events.length || !dailyForecastReport) return null
 
-  var today = locationDay(now, dailyForecastReport.utc_offset_seconds)
-  var todayRise = eventOnDay(events, today, "sunrise")
-  var todaySet = eventOnDay(events, today, "sunset")
-  if (!todayRise || !todaySet) return null
-
-  var yesterdaySet = null
-  var tomorrowRise = null
-  for (var i = 0; i < events.length; i++) {
-    if (events[i].kind === "sunset" && events[i].at < todayRise.at) yesterdaySet = events[i]
-    if (!tomorrowRise && events[i].kind === "sunrise" && events[i].at > todaySet.at) tomorrowRise = events[i]
+  var after = 0
+  while (after < events.length && events[after].at <= now) after++
+  // Go by what comes next, not by the calendar: near the polar circles the
+  // sun can set after midnight, leaving a date with no sunset or with two.
+  // From sunrise until midnight the slice starts at the last sunrise. After
+  // midnight it starts at the last sunset.
+  var next = events[after]
+  if (!next) return null
+  var offset = dailyForecastReport.utc_offset_seconds
+  var dark = next.kind === "sunrise"
+  var start = after - (dark && locationDay(next.at, offset) !== locationDay(now, offset) ? 2 : 1)
+  if (start < 0 || start + 2 >= events.length) return null
+  var anchorStart = events[start]
+  var anchorEnd = events[start + 2]
+  // A day or a night as long as this is a polar one.
+  for (var i = start; i < start + 2; i++) {
+    if (events[i].kind === events[i + 1].kind || events[i + 1].at - events[i].at >= DAY_LONG_MS) return null
   }
-
-  var anchorStart = null
-  var anchorEnd = null
-  if (now < todayRise.at) {
-    if (!yesterdaySet) return null
-    anchorStart = yesterdaySet
-    anchorEnd = todaySet
-  } else {
-    if (!tomorrowRise) return null
-    anchorStart = todayRise
-    anchorEnd = tomorrowRise
-  }
+  var prev = events[after - 1]
 
   var windowStart = anchorStart.at - SUN_CHART_PAD_MS
   var windowEnd = anchorEnd.at + SUN_CHART_PAD_MS
@@ -230,14 +220,6 @@ function daylightCurve(dailyForecastReport, nowMs, shiftMs) {
   var shift = Math.max(-limit, Math.min(limit, Number(shiftMs) || 0))
   windowStart += shift
   windowEnd += shift
-
-  var prev = null
-  var next = null
-  for (var n = 0; n < events.length; n++) {
-    if (events[n].at <= now) prev = events[n]
-    else if (!next) next = events[n]
-  }
-  if (!prev || !next || prev.kind === next.kind) return null
 
   var markers = []
   for (var m = 0; m < events.length; m++) {
