@@ -442,6 +442,14 @@ class Tour : Instrumentation() {
     private fun settle() {
         runCatching { ui.waitForIdle(400, 6000) }
         SystemClock.sleep(500)
+        // A slow emulator puts a box over the app to say its own parts are slow.
+        val screen = nodes()
+        if (screen.none { it.text?.contains("isn't responding") == true && it.text?.contains("Hippie") != true }) return
+        screen.firstOrNull { it.text?.toString() == "Wait" }?.let { button ->
+            val on = Rect().also { button.getBoundsInScreen(it) }
+            touch(on.exactCenterX(), on.exactCenterY())
+            SystemClock.sleep(1500)
+        }
     }
 
     private fun check(what: String, right: Boolean) {
