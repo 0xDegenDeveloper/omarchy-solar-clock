@@ -86,13 +86,15 @@ function machineOffsetSeconds(ms) {
 // widths still has a crossing on both sides of every point. Open-Meteo shape:
 // { utc_offset_seconds, daily: { time, sunrise, sunset } }. Times are clock
 // times in the zone `offsetSeconds` east of UTC (this machine's by default).
+// Pass a function (Sun.offsetSchedule) to have events beyond a clock change
+// labeled in the time that will be showing then.
 function localReport(latitude, longitude, nowMs, offsetSeconds) {
   var lat = parseFloat(String(latitude))
   var lon = parseFloat(String(longitude))
   if (!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null
   var now = typeof nowMs === "number" && isFinite(nowMs) ? nowMs : Date.now()
-  var offset = typeof offsetSeconds === "number" && isFinite(offsetSeconds)
-    ? offsetSeconds : machineOffsetSeconds(now)
+  var given = typeof offsetSeconds === "function" ? offsetSeconds(now) : offsetSeconds
+  var offset = typeof given === "number" && isFinite(given) ? given : machineOffsetSeconds(now)
 
   var todayMidnight = Math.floor((now + offset * 1000) / DAY_MS) * DAY_MS - offset * 1000
   var daily = { time: [], sunrise: [], sunset: [] }
@@ -103,7 +105,24 @@ function localReport(latitude, longitude, nowMs, offsetSeconds) {
     daily.sunrise.push(naiveIso(times.riseMs, offset))
     daily.sunset.push(naiveIso(times.setMs, offset))
   }
-  return { utc_offset_seconds: offset, daily: daily }
+  var report = { utc_offset_seconds: offset, daily: daily }
+  // The times stay in the one offset, so they read back as the same instants;
+  // Sun.js labels each with its own.
+  if (typeof offsetSeconds === "function") report.offset_at = offsetSeconds
+  return report
+}
+
+// Whether the sun is up at `nowMs`. When Sun.daylightCurve has no wave to
+// draw, true is midnight sun and false is polar night. null without a place.
+function sunIsUp(latitude, longitude, nowMs) {
+  var lat = parseFloat(String(latitude))
+  var lon = parseFloat(String(longitude))
+  if (!isFinite(lat) || !isFinite(lon)) return null
+  // The day around the nearest noon, by the same reckoning as the wave's.
+  var t = sunTimes(lat, lon, solarNoonMs(lon, nowMs) - DAY_MS / 2)
+  if (t.riseMs !== null) return nowMs >= t.riseMs && nowMs < t.setMs
+  // No crossing: up all day if it is up at noon.
+  return 90 - Math.abs(lat - subsolarPoint(t.noonMs).lat) > HORIZON
 }
 
 // The next solar noon after `nowMs` and that day's daylight, to the second:
@@ -114,13 +133,17 @@ function nextNoon(latitude, longitude, nowMs, offsetSeconds) {
   var lat = parseFloat(String(latitude))
   var lon = parseFloat(String(longitude))
   if (!isFinite(lat) || !isFinite(lon)) return null
-  var offset = typeof offsetSeconds === "number" && isFinite(offsetSeconds)
-    ? offsetSeconds : machineOffsetSeconds(nowMs)
+  var given = typeof offsetSeconds === "function" ? offsetSeconds(nowMs) : offsetSeconds
+  var offset = typeof given === "number" && isFinite(given) ? given : machineOffsetSeconds(nowMs)
   var todayMidnight = Math.floor((nowMs + offset * 1000) / DAY_MS) * DAY_MS - offset * 1000
   for (var day = 0; day <= 1; day++) {
     var midnight = todayMidnight + day * DAY_MS
     var t = sunTimes(lat, lon, midnight)
-    if (t.riseMs === null) continue
+    if (t.riseMs === null) {
+      // Not past a noon still to come, or tomorrow's would be called next.
+      if (t.noonMs > nowMs) return null
+      continue
+    }
     var noon = (t.riseMs + t.setMs) / 2
     if (noon < nowMs) continue
     var before = sunTimes(lat, lon, midnight - DAY_MS)
@@ -141,6 +164,7 @@ if (typeof module !== "undefined") {
     sunTimes: sunTimes,
     naiveIso: naiveIso,
     localReport: localReport,
+    sunIsUp: sunIsUp,
     nextNoon: nextNoon
   }
 }
