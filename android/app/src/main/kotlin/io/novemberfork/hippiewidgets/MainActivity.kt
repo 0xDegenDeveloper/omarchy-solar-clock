@@ -21,6 +21,7 @@ import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.EditText
 import android.widget.HorizontalScrollView
@@ -190,6 +191,7 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openedFrom(intent, choose = true)
+        page.scrollTo(0, 0)
     }
 
     /** Opened from a widget: show that widget's look. */
@@ -211,6 +213,11 @@ class MainActivity : Activity() {
         main.removeCallbacks(tick)
     }
 
+    override fun onStop() {
+        super.onStop()
+        leaveSearch()
+    }
+
     /** Fills the page in for the look being edited. */
     private fun showLook() {
         shown = look.id
@@ -219,6 +226,7 @@ class MainActivity : Activity() {
         deleteButton.isEnabled = book.looks().size > 1
         changeButton.visibility = if (fromWidget in SolarWidget.allIds(this)) View.VISIBLE else View.GONE
         // Also drops any search still running, which was for another look.
+        leaveSearch()
         search.setText("")
         showPlace()
         redraw()
@@ -418,6 +426,12 @@ class MainActivity : Activity() {
         showSearch()
     }
 
+    /** The box keeps the focus until told otherwise, and the page follows it. */
+    private fun leaveSearch() {
+        search.clearFocus()
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(search.windowToken, 0)
+    }
+
     /** While searching, keeps the box and what it found above the keyboard. */
     private fun showSearch() {
         page.post { if (search.hasFocus()) page.smoothScrollTo(0, placeText.top) }
@@ -429,6 +443,7 @@ class MainActivity : Activity() {
         val target = book.looks().firstOrNull { it.id == id } ?: return
         keep(target.copy(place = place))
         if (id != look.id) return
+        leaveSearch()
         search.setText("")
         showPlace()
     }
