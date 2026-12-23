@@ -5,7 +5,6 @@
 // and a second var leaves them as they are. Node keeps files apart.
 if (typeof module !== "undefined") {
   var sunTimes = require("./Astro.js").sunTimes
-  var subsolarPoint = require("./Astro.js").subsolarPoint
   var formatSpan = require("./Sun.js").formatSpan
   var formatDuration = require("./Sun.js").formatDuration
 }
@@ -16,10 +15,7 @@ var YEAR_SAMPLES = 120
 // Milliseconds of daylight in the local day starting at `midnightMs`: all of
 // it or none on a day the sun never crosses the horizon.
 function daylightMs(lat, lon, midnightMs) {
-  var t = sunTimes(lat, lon, midnightMs)
-  if (t.riseMs !== null) return t.setMs - t.riseMs
-  // The noon sun is 90 degrees up, less how far north or south it is.
-  return Math.abs(lat - subsolarPoint(t.noonMs).lat) < 90 ? YEAR_DAY_MS : 0
+  return sunTimes(lat, lon, midnightMs).lightMs
 }
 
 // The calendar year `nowMs` is in, `offsetSeconds` east of UTC.

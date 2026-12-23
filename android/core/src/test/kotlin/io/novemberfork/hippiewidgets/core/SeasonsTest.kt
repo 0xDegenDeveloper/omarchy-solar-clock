@@ -44,7 +44,7 @@ class SeasonsTest {
         assertEquals("0h today", year(69.65, 18.96, "Europe/Oslo", "2026-12-10T11:00:00Z").time)
         assertEquals("24h today", year(69.65, 18.96, "Europe/Oslo", "2026-06-10T11:00:00Z").time)
         val flat = year(0.0, -78.5, "America/Guayaquil", "2026-05-05T17:00:00Z")
-        assertEquals("About 12h 7m all year", flat.example)
+        assertEquals("About 12h 8m all year", flat.example)
         for (lat in listOf(-90.0, -66.5, -5.0, 0.0, 5.0, 66.5, 90.0)) {
             val s = year(lat, 179.9, "Pacific/Auckland", "2028-02-29T11:30:00Z")
             assertTrue(s.heights.all { it in -1.0..1.0 } && s.markers.isNotEmpty() && s.nowFraction!! in 0.0..1.0, "$lat")

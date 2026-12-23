@@ -57,7 +57,7 @@ class SpokenTest {
     @Test fun saysTheSeasons() {
         val year = look.toggled(Sky.SEASONS)!!.open(Sky.SEASONS)
         assertEquals(
-            "Virginia Beach. Seasons, Year of daylight. Shortest day Dec 21, 9 hours 38 minutes. 9 hours 50 minutes today. 1 minute 10 seconds shorter than yesterday.",
+            "Virginia Beach. Seasons, Year of daylight. Shortest day Dec 21, 9 hours 38 minutes. 9 hours 51 minutes today. 1 minute 10 seconds shorter than yesterday.",
             say(year),
         )
         assertEquals("Virginia Beach. Seasons, Year so far. 91% done. 7:08 PM now. 32 days left.", say(year.waveTapped()))

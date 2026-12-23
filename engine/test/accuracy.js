@@ -28,6 +28,16 @@ const official = [
   ["Sydney", -33.87, 151.21, "sun", "2027-04-09T20:13", "2027-04-10T07:39"],
   ["Ushuaia", -54.8, -68.3, "sun", "2026-12-23T07:52", "2026-12-24T01:12"],
   ["Ushuaia", -54.8, -68.3, "sun", "2027-04-10T11:14", "2027-04-10T21:53"],
+  // Where each day's sun is far from the last one's, near the polar circles,
+  // and either side of a midnight sun.
+  ["Reykjavik's latitude", 64.15, 0, "sun", "2026-05-24T02:17", "2026-05-24T21:38"],
+  ["Rovaniemi's latitude", 66.5, 0, "sun", "2026-07-07T00:23", "2026-07-07T23:35"],
+  ["Tromso's latitude", 69.65, 0, "sun", "2026-05-17T00:32", "2026-05-17T23:47"],
+  ["Tromso's latitude", 69.65, 0, "sun", "2026-07-26T00:23", "2026-07-26T23:28"],
+  ["Tromso's latitude", 69.65, 0, "sun", "2026-11-27T11:40", "2026-11-27T11:54"],
+  ["Longyearbyen's latitude", 78.2, 0, "sun", "2026-04-17T01:10", "2026-04-17T23:14"],
+  ["McMurdo's latitude", -77.85, 0, "sun", "2026-02-21T01:33", "2026-02-21T22:37"],
+  ["85 north", 85, 0, "sun", "2026-03-30T01:43", "2026-03-30T23:16"],
   ["Greenwich", 51.48, 0, "moon", "2026-12-23T14:48", "2026-12-23T07:54"],
   ["Greenwich", 51.48, 0, "moon", "2027-04-10T06:16", null],
   ["Quito", -0.18, -78.47, "moon", "2026-12-23T23:08", "2026-12-23T10:31"],
@@ -49,11 +59,32 @@ for (const [place, lat, lon, body, rise, set] of official) {
     else mine = [-1, 0, 1].map((d) => Astro.sunTimes(lat, lon, Math.floor(want / DAY + d) * DAY)[kind + "Ms"])
     const off = Math.min(...mine.map((at) => Math.abs(at - want)))
     // Half a minute of that is their rounding.
-    assert.ok(off < (Math.abs(lat) > 60 ? 3 : 2) * MINUTE, `${place} ${body}${kind} ${time}: ${(off / MINUTE).toFixed(1)} minutes off`)
+    assert.ok(off < (body === "sun" ? 1.5 : Math.abs(lat) > 60 ? 3 : 2) * MINUTE, `${place} ${body}${kind} ${time}: ${(off / MINUTE).toFixed(1)} minutes off`)
   }
 }
 // Midwinter in Tromso has neither.
 assert.strictEqual(Astro.sunTimes(69.65, 18.96, utc("2026-12-22T23:00")).riseMs, null)
+
+// The first day of a midnight sun rises and doesn't set, and the last sets
+// without having risen. Both are in the report, and the light is most of 24 hours.
+const Seasons = require("../Seasons.js")
+for (const [day, kind, clock, left] of [["2026-05-18", "sunrise", "00:04", 23.9], ["2026-07-25", "sunset", "23:50", 23.8]]) {
+  const noon = utc(day + "T12:00")
+  const r = Astro.localReport(69.65, 0, noon, 0)
+  const i = r.daily.time.indexOf(day)
+  assert.ok(Math.abs(utc(r.daily[kind][i]) - utc(day + "T" + clock)) <= 3 * MINUTE, r.daily[kind][i])
+  assert.strictEqual(r.daily[kind === "sunrise" ? "sunset" : "sunrise"][i], null)
+  const both = Astro.sunTimes(69.65, 0, utc(day + "T00:00"))
+  assert.deepStrictEqual([both.riseMs, both.setMs], [null, null])
+  const year = Seasons.daylightYear(69.65, 0, noon, 0)
+  assert.ok(Math.abs(year.light[year.today] / HOUR - left) < 0.1, day + ": " + year.light[year.today] / HOUR)
+  // Up all day but for those few minutes.
+  const at = utc(r.daily[kind][i]), before = kind === "sunrise"
+  assert.deepStrictEqual([-2, 2].map((m) => Astro.sunIsUp(69.65, 0, at + m * MINUTE)), [!before, before])
+}
+// The sun overhead at the 2026 solstices and equinoxes, from JPL Horizons.
+for (const [when, lat] of [["2026-06-21T08:24", 23.438], ["2026-12-21T20:50", -23.437], ["2026-03-20T14:46", 0], ["2026-09-23T00:05", 0]])
+  assert.ok(Math.abs(Astro.subsolarPoint(utc(when)).lat - lat) < 0.005, when + " " + Astro.subsolarPoint(utc(when)).lat)
 
 for (const [when, lit] of [["2024-02-29T00:00", 0.8318], ["2027-06-10T12:00", 0.3942], ["2031-11-05T06:00", 0.6896], ["2035-08-20T18:00", 0.9703]])
   assert.ok(Math.abs(Moon.phase(utc(when)).illumination - lit) < 0.004, "lit " + when)

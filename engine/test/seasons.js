@@ -46,7 +46,8 @@ for (const lat of [90, -90]) for (const s of year(lat, 0, "2026-05-05T12:00:00Z"
 
 // On the equator there is no longest day to speak of, so it is said once.
 const flat = year(0, -78.5, "2026-05-05T12:00:00-05:00", -5)
-assert.deepStrictEqual(labels(flat), ["peak About 12h 7m all year"])
+// 12h 7m 31s in December: the sun is slower round then, by half a minute a day.
+assert.deepStrictEqual(labels(flat), ["peak About 12h 8m all year"])
 assert.strictEqual(flat.change, "Same as yesterday, give or take")
 assert.strictEqual(labels(year(5, 0, "2026-05-05T12:00:00Z", 0)).length, 2)
 

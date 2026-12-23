@@ -33,15 +33,16 @@ const NY = [40.7, -74]
 const report = Astro.localReport(...NY, eve, spring)
 const plain = Astro.localReport(...NY, eve, -18000)
 const next = (r) => Sun.daylightCurve(r, eve, 0).markers.filter((m) => m.kind === "sunrise").pop().clock
-assert.strictEqual(next(plain), "6:18 AM", "one offset, as before")
-assert.strictEqual(next(report), "7:18 AM")
+// JPL has the sun at -0.832 degrees at 6:18:51.
+assert.strictEqual(next(plain), "6:19 AM", "one offset, as before")
+assert.strictEqual(next(report), "7:19 AM")
 // Sunset today is before the change.
 assert.strictEqual(Sun.daylightCurve(report, eve, 0).markers.find((m) => m.kind === "sunset").clock,
   Sun.daylightCurve(plain, eve, 0).markers.find((m) => m.kind === "sunset").clock)
 const night = utc("2026-03-08T00:00")
-assert.strictEqual(Sun.upcomingSunEvent(report, night).clock, "7:18 AM")
-assert.strictEqual(Sun.sunBarLabel(report, night), "\u2191 7:18 AM")
-assert.ok(Sun.tooltip(Sun.upcomingSunEvent(report, night), night).startsWith("Sunrise @ 7:18 AM"))
+assert.strictEqual(Sun.upcomingSunEvent(report, night).clock, "7:19 AM")
+assert.strictEqual(Sun.sunBarLabel(report, night), "\u2191 7:19 AM")
+assert.ok(Sun.tooltip(Sun.upcomingSunEvent(report, night), night).startsWith("Sunrise @ 7:19 AM"))
 // Only the labels move: not one instant does.
 assert.deepStrictEqual(Sun.sunTimeline(report).map((e) => e.at), Sun.sunTimeline(plain).map((e) => e.at))
 
@@ -57,8 +58,8 @@ assert.strictEqual(Sun.dayWord(utc("2026-03-09T04:30"), utc("2026-03-08T12:00"),
 // Back again in the autumn. JPL has this sunrise at 11:26:23 UTC.
 const autumn = Sun.offsetSchedule(-14400, utc("2026-11-01T06:00"), -18000)
 const halloween = utc("2026-11-01T00:00")
-assert.strictEqual(Sun.upcomingSunEvent(Astro.localReport(...NY, halloween, -14400), halloween).clock, "7:27 AM")
-assert.strictEqual(Sun.upcomingSunEvent(Astro.localReport(...NY, halloween, autumn), halloween).clock, "6:27 AM")
+assert.strictEqual(Sun.upcomingSunEvent(Astro.localReport(...NY, halloween, -14400), halloween).clock, "7:26 AM")
+assert.strictEqual(Sun.upcomingSunEvent(Astro.localReport(...NY, halloween, autumn), halloween).clock, "6:26 AM")
 
 // Tromso: no wave for the sun, but which of the two it is, and a window for
 // the moon that follows a drag.
