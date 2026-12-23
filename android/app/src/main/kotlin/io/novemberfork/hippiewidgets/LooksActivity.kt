@@ -383,9 +383,9 @@ class LooksActivity : Screen() {
             val own = on.filter { it.own?.on == true }.map { it.sky.label }
             apart.visibility = if (own.isEmpty()) View.GONE else View.VISIBLE
             apart.text = when (own.size) {
-                on.size -> "Every view has a theme of its own, so this one is waiting its turn."
-                1 -> "${own[0]} has a theme of its own. That one is under ${own[0]}, below."
-                else -> "${own.joinToString(" and ")} have themes of their own, below."
+                on.size -> "Not used at the moment. Every view has its own theme."
+                1 -> "Not used by ${own[0]}, which has its own theme."
+                else -> "Not used by ${own.joinToString(" and ")}, which have their own themes."
             }
         }
 

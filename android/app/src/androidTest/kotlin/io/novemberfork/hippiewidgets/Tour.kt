@@ -8,9 +8,11 @@ import android.app.UiAutomation
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetHostView
 import android.appwidget.AppWidgetManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
@@ -44,6 +46,8 @@ import io.novemberfork.hippiewidgets.core.Theme
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Walks through the app on an emulator as a person would, with real touches,
@@ -95,8 +99,8 @@ class Tour : Instrumentation() {
         customs()
         apart()
         backs()
-        icons()
         widgets()
+        icons()
     }
 
     // ---- The app's screens
@@ -266,7 +270,18 @@ class Tour : Instrumentation() {
             tap("App icon: ${icon.label}")
             check("not while it's open", AppIcon.now(app) != icon)
             shot("icon-${icon.name.lowercase()}")
+            // Android tells everyone up to ten seconds later, and a tap made
+            // just then can be lost.
+            val told = CountDownLatch(1)
+            val ear = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    if (intent.data?.schemeSpecificPart == app.packageName) told.countDown()
+                }
+            }
+            app.registerReceiver(ear, IntentFilter(Intent.ACTION_PACKAGE_CHANGED).apply { addDataScheme("package") })
             close(activity)
+            told.await(15, TimeUnit.SECONDS)
+            app.unregisterReceiver(ear)
             until("the icon is ${icon.label}") { AppIcon.now(app) == icon && opens() == icon.component(app) }
         }
     }
