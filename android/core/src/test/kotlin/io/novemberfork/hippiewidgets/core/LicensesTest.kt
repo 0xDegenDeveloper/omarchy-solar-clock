@@ -10,7 +10,6 @@ class LicensesTest {
     private fun text(name: String) = File(dir, name).readText()
 
     @Test fun everyLicenseIsPacked() {
-        assertTrue(text("omarchy.txt").contains("Copyright (c) David Heinemeier Hansson"))
         assertTrue(text("rhino.txt").contains("Mozilla Public License Version 2.0"))
         assertTrue(text("rhino-notice.txt").contains("the V8 project authors"))
         assertTrue(text("apache.txt").contains("Version 2.0, January 2004"))

@@ -56,6 +56,13 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+
+            Divider()
+
+            Text("The offline city list is from [GeoNames](https://www.geonames.org/), shortened, under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).")
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(20)
         .frame(width: 420, alignment: .leading)

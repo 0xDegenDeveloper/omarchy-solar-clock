@@ -497,10 +497,7 @@ class LooksActivity : Screen() {
             column.addView(small)
         }
         column.addView(TextView(this).apply { text = "The sun and the moon did most of the work. These helped." })
-        credit(
-            "The sun", "The math for sunrise and sunset is from Omarchy, by David Heinemeier Hansson. MIT License.",
-            "omarchy.org", "omarchy",
-        )
+        credit("The sun", "Worked out by Jean Meeus's method, from \"Astronomical Algorithms\".")
         credit("The moon", "Worked out by Paul Schlyter's method, from \"How to compute planetary positions\".", "stjarnhimlen.se/comp/ppcomp.html")
         credit(
             "The towns", "From GeoNames, under CC BY 4.0. We cut the list down to about 238,000. Sorry if yours is missing.",

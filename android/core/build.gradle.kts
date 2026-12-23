@@ -25,7 +25,6 @@ dependencies {
 // The licenses of everything the app ships, from the files they came in, for
 // its credits page. The app packs this folder as assets.
 val licenses by tasks.registering(Sync::class) {
-    from(rootProject.file("../LICENSE.omarchy")) { rename { "omarchy.txt" } }
     from(rootProject.file("licenses"))
     from({ zipTree(configurations.runtimeClasspath.get().single { it.name.startsWith("rhino-") }) }) {
         include("META-INF/LICENSE.txt", "META-INF/NOTICE.txt", "META-INF/NOTICE-tools.txt")
