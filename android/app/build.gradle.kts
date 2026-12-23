@@ -7,15 +7,15 @@ plugins {
 
 android {
     namespace = "io.novemberfork.hippiewidgets"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         // Permanent once the app is on Google Play.
         applicationId = "io.novemberfork.hippiewidgets"
         minSdk = 26
-        targetSdk = 35
-        versionCode = 28
-        versionName = "0.11.0"
+        targetSdk = 36
+        versionCode = 29
+        versionName = "0.12.0"
         // The emulator's walk through the app (src/androidTest).
         testInstrumentationRunner = "io.novemberfork.hippiewidgets.Tour"
     }
@@ -33,6 +33,17 @@ android {
                 keyAlias = "androiddebugkey"
                 keyPassword = "android"
             }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            // For trying it out. Google Play refuses this key, so the real one
+            // has to take its place before a release.
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 

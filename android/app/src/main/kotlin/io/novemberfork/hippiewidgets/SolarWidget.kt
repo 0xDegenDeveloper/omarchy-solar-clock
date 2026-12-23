@@ -8,7 +8,6 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
@@ -61,18 +60,26 @@ class SolarWidget : AppWidgetProvider() {
     }
 
     /** The system then calls onUpdate with the new ids, which draws them. */
-    override fun onRestored(context: Context, oldIds: IntArray, newIds: IntArray) =
+    override fun onRestored(context: Context, oldIds: IntArray, newIds: IntArray) {
         lookBook(context).restore(oldIds, newIds)
+        // Their looks came with them, so the launcher needn't ask again.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val manager: AppWidgetManager = AppWidgetManager.getInstance(context) ?: return
+        for (id in newIds) manager.updateAppWidgetOptions(
+            id, Bundle().apply { putBoolean(AppWidgetManager.OPTION_APPWIDGET_RESTORE_COMPLETED, true) },
+        )
+    }
 
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getIntExtra(EXTRA_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
         val known = id != AppWidgetManager.INVALID_APPWIDGET_ID
         when (intent.action) {
-            ACTION_WAVE -> if (known) {
+            // Any app can send these, so only for a widget there is.
+            ACTION_WAVE -> if (known && id in allIds(context)) {
                 lookBook(context).tapWave(id)
                 renderAsync(context, intArrayOf(id))
             }
-            ACTION_VIEW -> if (known) {
+            ACTION_VIEW -> if (known && id in allIds(context)) {
                 Sky.of(intent.getStringExtra(EXTRA_VIEW))?.let { lookBook(context).tapSky(id, it) }
                 renderAsync(context, intArrayOf(id))
             }
@@ -93,6 +100,7 @@ class SolarWidget : AppWidgetProvider() {
         thread(name = "hippie-widgets-widget") {
             try {
                 val manager = AppWidgetManager.getInstance(app)
+                runCatching { SolarApp.fillZones(app) }
                 // One at a time, so the last to draw is the last to have read
                 // the widget's look and size.
                 for (id in ids) synchronized(drawing) { manager.updateAppWidget(id, views(app, manager, id)) }
@@ -137,15 +145,27 @@ class SolarWidget : AppWidgetProvider() {
                 context, showing, sizes.map { px(it.width) to px(it.height) }, noPlace = "Tap the place to choose one",
             ).let { drawn -> drawn.pictures.map { card(context, id, it, showing, drawn.words) } }
 
-            val told = size(context.resources.configuration, manager.getAppWidgetOptions(id))
-            if (told != null) return draw(listOf(told)).first()
+            // One for each way the phone can be held: it turns without asking
+            // for another.
+            val upright = size(manager.getAppWidgetOptions(id), portrait = true)
+            val sideways = size(manager.getAppWidgetOptions(id), portrait = false)
+            if (upright != null && sideways != null) {
+                val both = listOf(upright, sideways).distinct()
+                // Android refuses pictures bigger than one and a half screens.
+                val portrait = metrics.widthPixels <= metrics.heightPixels
+                val room = metrics.widthPixels / metrics.density * metrics.heightPixels / metrics.density * 1.4f
+                val fit = both.sumOf { it.width * it.height } < room
+                val drawn = draw(if (fit) both else listOf(if (portrait) upright else sideways))
+                return if (drawn.size == 1) drawn.first() else RemoteViews(drawn[1], drawn[0])
+            }
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return draw(listOf(WidgetSize(300, 150))).first()
 
             // The launcher hasn't said how big the widget is. Stretching one
             // picture to fit would blur it, so offer several. Android picks
             // one by the widget's real size, and it's shown as drawn.
             val screen = WidgetSize((metrics.widthPixels / metrics.density).toInt(), (metrics.heightPixels / metrics.density).toInt())
-            val others = allIds(context).toList().mapNotNull { size(context.resources.configuration, manager.getAppWidgetOptions(it)) }
+            val portrait = screen.width <= screen.height
+            val others = allIds(context).toList().mapNotNull { size(manager.getAppWidgetOptions(it), portrait) }
             val sizes = guessSizes(screen, others)
             return RemoteViews(
                 sizes.zip(draw(sizes)).associate { (size, views) ->
@@ -214,8 +234,7 @@ class SolarWidget : AppWidgetProvider() {
         /** The widget's size: launchers report a range; portrait uses the
          *  narrow width and tall height, landscape the reverse. Null until
          *  the launcher has reported it. */
-        private fun size(config: Configuration, options: Bundle): WidgetSize? {
-            val portrait = config.orientation != Configuration.ORIENTATION_LANDSCAPE
+        private fun size(options: Bundle, portrait: Boolean): WidgetSize? {
             val w = options.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH else AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH)
             val h = options.getInt(if (portrait) AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT else AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT)
             return if (w > 0 && h > 0) WidgetSize(w, h) else null

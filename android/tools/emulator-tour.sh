@@ -36,6 +36,15 @@ for dress in DAY NIGHT; do
   sleep 2
 done
 
+# The release build leaves out what it thinks is unused, so see that it runs.
+adb install -r -g "$here/app/build/outputs/apk/release/app-release.apk"
+adb shell am force-stop $app
+adb shell am start -W -n $app/.MainActivity > "$out/release-start.txt"; sleep 6
+adb shell screencap -p /data/local/tmp/release.png; adb pull /data/local/tmp/release.png "$out/release.png" >/dev/null
+adb shell uiautomator dump /data/local/tmp/release.xml >/dev/null; adb pull /data/local/tmp/release.xml "$out/release.xml" >/dev/null
+# The preview says what it drew; a broken engine would have it apologize.
+grep -qE "Solar noon|No sunrise|Sun up" "$out/release.xml" || { echo "The release build drew no sky."; result=1; }
+
 adb logcat -d > "$out/logcat.txt"
 adb logcat -d -b crash > "$out/crashes.txt" || true
 if grep -q "$app" "$out/crashes.txt"; then echo "The app crashed:"; cat "$out/crashes.txt"; result=1; fi

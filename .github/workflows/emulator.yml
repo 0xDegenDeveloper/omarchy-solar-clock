@@ -26,8 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The oldest Android the app supports, and a recent one.
-        api: [26, 35]
+        # The oldest Android the app supports, and the latest two.
+        api: [26, 35, 36]
     steps:
       - uses: actions/checkout@v4
 
@@ -40,7 +40,7 @@ jobs:
 
       - name: Build the app and its tour
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease
 
       - name: Start the emulator
         env:

@@ -1,5 +1,6 @@
 package io.novemberfork.hippiewidgets
 
+import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.Activity
 import android.app.Instrumentation
@@ -10,8 +11,10 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
@@ -23,6 +26,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
+import android.widget.ImageView
 import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.DayNight
 import io.novemberfork.hippiewidgets.core.Face
@@ -83,6 +87,7 @@ class Tour : Instrumentation() {
         book.save(book.look(1).copy(place = woodstock, style = Style(theme = Theme.entries[1])))
         for (dress in listOf(DayNight.DAY, DayNight.NIGHT)) screens(dress.name.lowercase(), open(dress))
         edits()
+        backs()
         widgets()
     }
 
@@ -118,6 +123,62 @@ class Tour : Instrumentation() {
         tap("Delete"); shot("$dress-delete"); tap("Delete", anyCase = true, last = true)
         check("the copy is deleted", lookBook(app).looks().size == 1)
         close(activity)
+    }
+
+    /** The phone's own Back goes up one screen at a time, then leaves. */
+    private fun backs() {
+        val activity = open(DayNight.DAY)
+        fun back() { ui.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK); settle() }
+        tap("Settings"); tap("Credits and licenses")
+        back(); find("Back from Settings")
+        back(); find("Rename")
+        check("still open", !activity.isFinishing && !activity.isDestroyed)
+        tap("Place"); tap("Change"); back(); runCatching { nodes().first { it.contentDescription == "Back from Change place" } }.onSuccess { back() }
+        find("Back from Place"); back(); find("Rename"); back()
+        until("Back leaves the app") { !activity.hasWindowFocus() }
+        runOnMainSync { activity.finish() }
+        settle()
+    }
+
+    /** The sky where the sun skips days, cards too short for everything, and
+     *  a widget for each way the phone can be held. */
+    private fun edges(from: Look) {
+        val book = lookBook(app)
+        val north = book.copy(from.id).copy(place = Place("Tromsø", "", 69.65, 18.96, "Europe/Oslo"), style = Style(theme = Theme.entries[1]))
+        book.save(north)
+        val sun = place(north.id, 16, 60, 340, 170)
+        val moon = place(north.id, 16, 250, 340, 170)
+        press(moon, R.id.tap_second, "Moon, Times.")
+        val short = place(from.id, 16, 440, 180, 100)
+        shot("edges")
+        check("the far north has words", !words(sun).contains("Couldn't") && words(sun).contains("Tromsø. Sun, Times."))
+
+        val before = words(sun)
+        app.sendBroadcast(Intent(app, SolarWidget::class.java).setAction(SolarWidget.ACTION_WAVE).putExtra(SolarWidget.EXTRA_WIDGET, 987654))
+        settle()
+        check("a tap for no widget changes nothing", words(sun) == before && lookBook(app).showing(987654).face == Face.TIMES)
+
+        val manager = AppWidgetManager.getInstance(app)
+        manager.updateAppWidgetOptions(short, Bundle().apply {
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 200)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 380)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100)
+            putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 220)
+        })
+        fun drawnAs(w: Int, h: Int): Boolean {
+            val picture = (part(short, R.id.picture) as? ImageView)?.drawable as? BitmapDrawable ?: return false
+            return kotlin.math.abs(picture.bitmap.width - w * density) < 2 && kotlin.math.abs(picture.bitmap.height - h * density) < 2
+        }
+        until("upright, it is narrow and tall") { drawnAs(200, 220) }
+        runOnMainSync {
+            val sideways = app.createConfigurationContext(Configuration(app.resources.configuration).apply { orientation = Configuration.ORIENTATION_LANDSCAPE })
+            val view = host.createView(sideways, short, manager.getAppWidgetInfo(short))
+            stage.addView(view, FrameLayout.LayoutParams((380 * density).toInt(), (100 * density).toInt()))
+            hosted[short] = view
+        }
+        until("sideways, it is wide and short") { drawnAs(380, 100) }
+        clear()
+        book.delete(north.id)
     }
 
     /** Edits made by hand are kept. */
@@ -268,6 +329,7 @@ class Tour : Instrumentation() {
         threeButtons(book.look(1))
         gallery(book.look(1))
         seasons(book.look(1))
+        edges(book.look(1))
         choosing()
 
         book.looks().drop(1).forEach { book.delete(it.id) }

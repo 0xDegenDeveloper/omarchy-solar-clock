@@ -11,12 +11,14 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.location.Location
+import android.location.LocationListener
 import android.location.LocationManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.Editable
 import android.text.InputFilter
 import android.text.TextWatcher
@@ -24,6 +26,7 @@ import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.inputmethod.InputMethodManager
@@ -35,6 +38,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.Choice
 import io.novemberfork.hippiewidgets.core.DayNight
@@ -94,6 +99,13 @@ class MainActivity : Screen() {
     private var searchSeq = 0
     private var drawSeq = 0
 
+    /** When the preview was last asked for, and whether it has arrived. */
+    private var drawnAt = 0L
+    private var drawn = false
+
+    /** The OnBackInvokedCallback, while there's a screen to go back to. */
+    private var backTaken: Any? = null
+
     /** The look the page was last filled in for. */
     private var shown = 0
 
@@ -143,17 +155,45 @@ class MainActivity : Screen() {
             sky = Sky.of(savedInstanceState.getString("sky")) ?: Sky.SUN
         }
         openedFrom(intent, choose = savedInstanceState == null)
+        savedInstanceState?.getString("query")?.let { search?.setText(it) }
+        if (savedInstanceState == null) waitForPreview(all)
+        thread(name = "hippie-widgets-zones") { runCatching { SolarApp.fillZones(applicationContext) } }
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putString("screen", screen.name)
         outState.putString("sky", sky.name)
+        outState.putString("query", search?.text?.toString())
+    }
+
+    /** Leaves the loading screen up until the preview is there to see, since
+     *  the engine takes a moment to load. Not for long, though. */
+    private fun waitForPreview(all: View) {
+        val until = SystemClock.uptimeMillis() + 1500
+        all.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                if (!drawn && preview.visibility == View.VISIBLE && SystemClock.uptimeMillis() < until) return false
+                all.viewTreeObserver.removeOnPreDrawListener(this)
+                return true
+            }
+        })
     }
 
     /** It stays put while the settings scroll, so it can't take the page. */
     private fun previewHeight() = minOf(dp(210), resources.displayMetrics.heightPixels * 3 / 10)
 
+    /** Android 13 and later want to know ahead whether Back stays in the app. */
+    private fun takeBack(inside: Boolean) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || inside == (backTaken != null)) return
+        val taken = backTaken as OnBackInvokedCallback?
+        if (taken != null) onBackInvokedDispatcher.unregisterOnBackInvokedCallback(taken)
+        backTaken = if (!inside) null else OnBackInvokedCallback { back() }.also {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, it)
+        }
+    }
+
+    /** And the ones before it call this. */
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
@@ -180,7 +220,8 @@ class MainActivity : Screen() {
         if (shown != look.id) go(Shown.LOOK)
         // Its examples are written in the phone's 12 or 24 hours.
         else if (screen == Shown.SKY && hours24 != DateFormat.is24HourFormat(this)) go(Shown.SKY)
-        main.post(tick)
+        // Opening the app has just drawn it.
+        main.postDelayed(tick, if (SystemClock.uptimeMillis() - drawnAt < 1000) 30_000 else 0)
     }
 
     override fun onPause() {
@@ -198,6 +239,7 @@ class MainActivity : Screen() {
     private fun go(to: Shown, message: String = "") {
         screen = to
         shown = look.id
+        takeBack(to != Shown.LOOK)
         tried = if (to == Shown.SKY && look.of(sky).on) look.open(sky) else null
         // Also drops any search still running.
         leaveSearch()
@@ -370,6 +412,7 @@ class MainActivity : Screen() {
         heading("About")
         val about = Rows<Sky>(this)
         about.add("Credits and licenses", "Whose work this is built on", open = { go(Shown.CREDITS) })
+        about.add("Privacy", "We know nothing about you. It's nicer this way.", open = { browse("https://hippie-widgets.novemberfork.io/privacy/") })
         about.add("Version", packageManager.getPackageInfo(packageName, 0).versionName.orEmpty())
         column.addView(about)
     }
@@ -695,15 +738,19 @@ class MainActivity : Screen() {
         val showing = tried ?: look.opening()
         // A slow drawing of an earlier look mustn't land on top of this one.
         val seq = ++drawSeq
+        drawnAt = SystemClock.uptimeMillis()
         thread(name = "hippie-widgets-preview") {
-            val drawn = drawShowing(applicationContext, showing, width, height, noPlace = "Tap Place below to choose a town")
+            val picture = drawShowing(applicationContext, showing, width, height, noPlace = "Tap Place below to choose a town")
             val backdrop = backdrop(showing.look)
             main.post {
                 if (seq != drawSeq) return@post
-                preview.setImageBitmap(drawn.pictures.first())
-                preview.contentDescription = drawn.words
-                if (aloud) preview.announceForAccessibility(drawn.words)
+                preview.setImageBitmap(picture.pictures.first())
+                preview.contentDescription = picture.words
+                if (aloud) preview.announceForAccessibility(picture.words)
                 preview.background = backdrop
+                drawn = true
+                // The first is drawn before the screen is laid out.
+                if (preview.width > 0 && preview.width != width) redraw()
             }
         }
     }
@@ -830,7 +877,7 @@ class MainActivity : Screen() {
             .maxByOrNull { it.time }
         if (last != null) { pickLocation(last, id); return }
         val provider = lm.getProviders(true).firstOrNull { it != LocationManager.PASSIVE_PROVIDER }
-        if (provider == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        if (provider == null) {
             say(id, "This device has no location to offer. Search for a town instead.")
             return
         }
@@ -841,14 +888,31 @@ class MainActivity : Screen() {
         var answered = false
         main.postDelayed({
             if (!answered) {
+                answered = true
                 cancel.cancel()
                 say(id, "This device didn't share a location. Search for a town instead.")
             }
         }, 15_000)
-        lm.getCurrentLocation(provider, cancel, mainExecutor) { loc ->
+        fun answer(loc: Location?) {
+            if (answered) return
             answered = true
             if (loc != null) pickLocation(loc, id) else say(id, "No location found. Search for a town instead.")
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            lm.getCurrentLocation(provider, cancel, mainExecutor) { answer(it) }
+            return
+        }
+        // Before Android 11 all four had to be there.
+        val listener = object : LocationListener {
+            override fun onLocationChanged(loc: Location) = answer(loc)
+            @Deprecated("Deprecated in Java")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) = answer(null)
+        }
+        cancel.setOnCancelListener { lm.removeUpdates(listener) }
+        @Suppress("DEPRECATION")
+        lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
     }
 
     /** How finding the location is going, while its look is still open. */
@@ -858,15 +922,16 @@ class MainActivity : Screen() {
 
     private fun pickLocation(loc: Location, id: Int) {
         thread {
-            // The device's own zone: "" means whatever the device is set to.
-            val here = SolarApp.towns(this).at(loc.latitude, loc.longitude).copy(zone = "")
+            val here = SolarApp.towns(this).at(loc.latitude, loc.longitude)
             main.post { if (!isDestroyed) pick(here, id) }
         }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) useDeviceLocation(if (locating != 0) locating else look.id)
+        val id = if (locating != 0) locating else look.id
+        if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) useDeviceLocation(id)
+        else say(id, "No location, then. Fair enough. Search for a town instead.")
     }
 
     private companion object {

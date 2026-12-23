@@ -120,6 +120,10 @@ object Renderer {
         val time = if (setting.time) snapshot.time else ""
         val fact = if (setting.fact) snapshot.fact else ""
         var bottomText = message ?: listOf(time, fact).filter { it.isNotEmpty() }.joinToString(" · ")
+        // A year without its labels still reads on a very short card.
+        val leastPlot = dp(if (snapshot.outside) 14f else 30f)
+        // On a shorter one there's room for the wave or the line, not both.
+        if (message == null && snapshot.hasCurve && lineTop - dp(6f) - headerH <= leastPlot) bottomText = ""
         if (bottomText.isNotEmpty()) {
             text.color = quiet(0.72f)
             // Shrink a little before cutting the end off, on the same baseline.
@@ -144,8 +148,7 @@ object Renderer {
         // The wave, between the header and the line, or the card's edge.
         val plotBottom = if (bottomText.isNotEmpty()) lineTop - dp(6f) else h - dp(PLOT_INSET_DP)
         val plot = RectF(dp(PLOT_INSET_DP), headerH, w - dp(PLOT_INSET_DP), plotBottom)
-        // A year without its labels still reads on a very short card.
-        if (snapshot.hasCurve && plot.height() > dp(if (snapshot.outside) 14f else 30f)) {
+        if (snapshot.hasCurve && plot.height() > leastPlot) {
             drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shading == Shading.FILLED, density, ink.theme)
         }
         snapshot.steps?.let { drawSteps(c, plot, it, text, ::withAlpha, ::quiet, shadow, density, ink.theme) }
@@ -458,7 +461,7 @@ object Renderer {
         val lineH = text.descent() - text.ascent()
 
         // The words, centred above the row, as many as there's height for.
-        val high = plot.height() - dp(18f)
+        val high = plot.height() - if (steps.count > 0) dp(18f) else 0f
         if (high >= lineH) {
             text.textSize = (full * 2.3f).coerceAtMost(max(full, high * 0.5f))
             while (text.measureText(steps.big) > room && text.textSize > full) text.textSize -= full * 0.05f
@@ -474,6 +477,7 @@ object Renderer {
             }
         }
 
+        if (steps.count == 0) return
         val y = plot.bottom - dp(8f)
         val each = room / steps.count
         val row = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -52,6 +52,9 @@ class SolarApp : Application() {
         @Synchronized fun towns(context: Context): Towns = towns.get()
             ?: Towns(context.applicationContext.assets.open("towns.txt").use { it.readBytes() }).also { towns = SoftReference(it) }
 
+        /** See LookBook.fillZones. Reads the towns only if a zone is missing. */
+        fun fillZones(context: Context) = lookBook(context).fillZones { lat, lon -> towns(context).at(lat, lon).zone }
+
         private var widgetClock: Clock? = null
         private var screenClock: Clock? = null
     }

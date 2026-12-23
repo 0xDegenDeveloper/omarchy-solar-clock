@@ -46,6 +46,11 @@ jobs:
       - name: Build the APK
         run: ./gradlew --no-daemon :app:assembleDebug
 
+      - name: Build the release, as a phone gets it and as Google Play wants it
+        run: |
+          ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease
+          ls -l app/build/outputs/apk/*/*.apk app/build/outputs/bundle/release/*.aab
+
       # Which key signed it, so a wrong key shows in the log.
       - name: Signing certificate
         run: |
