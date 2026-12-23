@@ -7,6 +7,8 @@
     <color name="van_cream">#FFF1CF</color>
     <!-- Also behind the icon, day and night. -->
     <color name="van_teal">#17595C</color>
+    <!-- Behind the icons that come up over the stripes. -->
+    <color name="van_dusk">#0F4447</color>
 
     <!-- What the screens use. values-night has the same for dark mode. All
          text on what it sits on is at least 4.5:1. -->

@@ -1,4 +1,4 @@
-<img src="brand/icon.svg" width="112" alt="A sun in a headband and dark glasses, not smiling">
+<img src="brand/icon.svg" width="112" alt="A sun in a headband and sunset-colored glasses, not smiling">
 
 # Hippie Widgets
 
