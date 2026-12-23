@@ -98,6 +98,34 @@ class CustomTest {
         assertEquals(listOf("Text", "Dot"), van.copy(ink = van.paper, dot = van.paper).fixes())
     }
 
+    /** Without a solid card, the wallpaper is what text has to show on. */
+    @Test fun textIsCheckedOnTheWallpaper() {
+        val almanac = Custom.of(Theme.ALMANAC)
+        val night = 0xFF101020.toInt()
+        val noon = 0xFFF0F4FF.toInt()
+        assertEquals(1, almanac.problems(Custom.Wall(night, 0f)).size)
+        assertEquals(emptyList(), almanac.problems(Custom.Wall(noon, 0f)))
+        // There's no card for the time of day to change.
+        assertEquals(emptyList(), almanac.copy(fill = null, changes = true).problems(Custom.Wall(noon, 0f)))
+        // But its shading still changes.
+        assertEquals(listOf("The text is hard to read on the shading, at least some of the day."), almanac.copy(changes = true).problems(Custom.Wall(noon, 0f)))
+        // Enough of a pale card makes up for a dark wallpaper.
+        assertEquals(emptyList(), almanac.problems(Custom.Wall(night, 0.9f)))
+        assertTrue(listOf("Text", "Shading").containsAll(almanac.fixes(Custom.Wall(night, 0f))))
+        // A card that isn't there can't hide a line or a dot.
+        val van = Custom.of(Theme.SUNSET_VAN)
+        assertEquals(emptyList(), van.copy(layers = listOf(van.paper), dot = van.paper, fill = null).problems(Custom.Wall(night, 0f)))
+        val dice = Random(9)
+        repeat(400) { i ->
+            fun any() = dice.nextInt() or 0xFF000000.toInt()
+            val c = Custom(any(), any(), any(), List(1 + i % 7) { any() }, if (i % 3 == 0) any() else null, i % 2 == 0)
+            val wall = Custom.Wall(any(), listOf(0f, 0.25f, 0.5f)[i % 3])
+            val fixed = c.fixed(wall)
+            assertEquals(emptyList(), fixed.problems(wall), "$c on $wall -> $fixed")
+            assertEquals(listOf(c.paper, c.dot, c.layers), listOf(fixed.paper, fixed.dot, fixed.layers))
+        }
+    }
+
     /** And can put it right, whatever was picked. */
     @Test fun anythingCanBeFixed() {
         val dice = Random(7)

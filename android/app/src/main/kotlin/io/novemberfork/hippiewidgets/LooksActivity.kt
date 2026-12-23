@@ -629,6 +629,11 @@ class LooksActivity : Screen() {
         fun wear(c: Custom, widgets: Boolean = true) = keep(look.copy(style = look.style.copy(theme = Theme.CUSTOM, custom = c)), widgets)
         var part = 0
         opened = custom()
+        val wallpaper = wallpaperColor(this)
+        fun wall() = wallpaper?.let { Custom.Wall(it, look.style.background.opacity) }?.takeIf { it.opacity < 1f }
+        // The text as it's drawn: Style can have set another colour for it.
+        fun drawn() = custom().let { if (look.style.background == Background.SOLID || look.style.ink == InkColor.AUTO) it else it.copy(ink = look.style.resolveInk(this).ink) }
+        fun ownText() = keep(look.copy(style = look.style.copy(ink = InkColor.AUTO)), widgets = false)
 
         heading("Start from")
         val (starts, _) = themeRow(Theme.entries.filter { it != Theme.CUSTOM }, "Start from")
@@ -641,6 +646,7 @@ class LooksActivity : Screen() {
         lateinit var paint: () -> Unit
         // Dragging shows on the preview, and on the widgets once let go.
         val picker = ColorPicker(this) { color, done ->
+            if (part == TEXT && look.style.ink != InkColor.AUTO) ownText()
             custom().let { c -> wear(c.parts()[part].with(c, color), widgets = done) }
             paint()
         }
@@ -726,8 +732,8 @@ class LooksActivity : Screen() {
                 else "This look's background is ${behind.label}, so your wallpaper shows through the card."
             shade.visibility = if (c.layers.size == 1) View.VISIBLE else View.GONE
             shade.text = if (c.fill == null) "Add shading" else "Remove shading"
-            // With no card, nothing is on it.
-            val problems = if (behind == Background.NONE) emptyList() else c.problems()
+            // Not every wallpaper says what color it is.
+            val problems = if (behind != Background.SOLID && wallpaper == null) emptyList() else drawn().problems(wall())
             trouble.visibility = if (problems.isEmpty()) View.GONE else View.VISIBLE
             problems.joinToString(" ").let { if (what.text.toString() != it) what.text = it }
         }
@@ -744,11 +750,12 @@ class LooksActivity : Screen() {
         clear.getChildAt(1).setOnClickListener { keep(look.copy(style = look.style.copy(background = Background.SOLID))); paint(); daysRow() }
         // What fixing or starting over changes has a switch to put right too.
         trouble.getChildAt(1).setOnClickListener {
-            val c = custom()
-            val stops = if (c.changes && !c.fixed().changes) " The card will stop following the day." else ""
-            val what = c.fixes().joinToString(" and ") { it.lowercase() }
+            val c = drawn()
+            val fixed = c.fixed(wall())
+            val stops = if (c.changes && !fixed.changes) " The card will stop following the day." else ""
+            val what = c.fixes(wall()).joinToString(" and ") { it.lowercase() }
             val gets = if (what.isEmpty()) "" else " This picks a new color for the $what."
-            ask(true, "Fix it?$gets$stops", "Fix it") { wear(custom().fixed()); paint(); daysRow() }
+            ask(true, "Fix it?$gets$stops", "Fix it") { ownText(); wear(fixed); paint(); daysRow() }
         }
         starts.forEach { (theme, chip) -> chip.setOnClickListener {
             ask(custom().handMade, "Start over from ${theme.label}? The colors you made here will be gone. To keep them, duplicate this look first.", "Start over") {
@@ -1225,5 +1232,6 @@ class LooksActivity : Screen() {
     }
 }
 
-/** Where the wave's colours start among a Custom's parts. */
+/** Where the text's colour is among a Custom's parts, and where the wave's start. */
+private const val TEXT = 1
 private const val FIRST_LAYER = 3

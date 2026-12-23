@@ -207,6 +207,13 @@ class Tour : Instrumentation() {
         tap("Style"); tap("Background: None"); tap("Back from Style")
         tap("Custom colors")
         shot("custom-no-card")
+        // The dark text it has can't be read on a dark wallpaper, if Android says that it's dark.
+        val wall = wallpaperColor(app)?.let { Custom.Wall(it, 0f) }
+        if (wall != null && own().problems(wall).isNotEmpty()) {
+            tap("Fix it for me"); tap("Fix it", anyCase = true)
+            check("the text shows on the wallpaper", own().problems(wall).isEmpty())
+            shot("custom-wall-fixed")
+        }
         tap("Show the card")
         check("the card is back", book.look(1).style.background == Background.SOLID)
         tap("Back from Custom colors")

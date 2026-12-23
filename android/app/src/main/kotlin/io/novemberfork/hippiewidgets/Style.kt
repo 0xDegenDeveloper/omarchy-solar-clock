@@ -66,6 +66,10 @@ fun wallpaperColors(context: Context): WallpaperColors? {
     }.getOrNull()
 }
 
+/** The one there's most of, if Android says. */
+fun wallpaperColor(context: Context): Int? =
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) null else wallpaperColors(context)?.primaryColor?.toArgb()
+
 private fun wallpaperIsBright(colors: WallpaperColors?): Boolean {
     if (colors == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return false
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {

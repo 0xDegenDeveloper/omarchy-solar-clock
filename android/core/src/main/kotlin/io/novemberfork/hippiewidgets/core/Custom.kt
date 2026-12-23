@@ -39,18 +39,27 @@ data class Custom(
     val losesShading: Boolean get() = fill != null && copy(fill = null).withShading() != this
 
     /** The parts that fixing it gives another colour. */
-    fun fixes(): List<String> = fixed().let { f -> parts().filter { it.color(this) != it.color(f) }.map { it.label } }
+    fun fixes(wall: Wall? = null): List<String> = fixed(wall).let { f -> parts().filter { it.color(this) != it.color(f) }.map { it.label } }
 
     /** Its colours at every time of day, or the one way it always is. */
     private fun ways(): List<ThemeColors> = if (!changes) listOf(colors) else TIMES.map { colors.at(it) }
 
-    /** What would be hard to see, in words. */
-    fun problems(): List<String> {
+    /** The wallpaper's main colour, and how much of the card covers it. */
+    data class Wall(val color: Int, val opacity: Float)
+
+    private fun Wall?.behind(card: Int) = if (this == null) card else mix(color, card, opacity.toDouble())
+
+    /** What would be hard to see, in words. With a wall, there's no solid card,
+     *  and only the text needs one. */
+    fun problems(wall: Wall? = null): List<String> {
         val ways = ways()
         val when_ = if (changes) ", at least some of the day" else ""
+        val text = ways.any { !it.textShows(wall) }
+        val shade = "The text is hard to read on the shading$when_.".takeIf { ways.any { w -> w.fill?.let { contrast(w.ink, it) < READABLE } == true } }
+        if (wall != null) return listOfNotNull("The text is hard to read with your wallpaper behind it${if (wall.opacity == 0f) "" else when_}.".takeIf { text }, shade)
         return listOfNotNull(
-            "The text is hard to read on this card$when_.".takeIf { ways.any { !it.textShows() } },
-            "The text is hard to read on the shading$when_.".takeIf { ways.any { w -> w.fill?.let { contrast(w.ink, it) < READABLE } == true } },
+            "The text is hard to read on this card$when_.".takeIf { text },
+            shade,
             (if (layers.size == 1) "The line barely shows on this card." else "The top layer barely shows on this card.")
                 .takeIf { contrast(layers[0], paper) < SHOWS },
             "The dot barely shows on this card$when_.".takeIf { ways.any { contrast(it.dot, it.paper) < DOT_SHOWS } },
@@ -58,25 +67,27 @@ data class Custom(
     }
 
     /** The same with whatever is hard to see put right, and nothing else. */
-    fun fixed(): Custom {
+    fun fixed(wall: Wall? = null): Custom {
         var c = this
-        if (c.ways().any { !it.textShows() }) {
+        if (c.ways().any { !it.textShows(wall) }) {
             val texts = listOf(0xFFFFFFFF.toInt(), 0xFF000000.toInt())
-            val works = { d: Custom -> d.ways().all { it.textShows() } }
+            val works = { d: Custom -> d.ways().all { it.textShows(wall) } }
             // Light text can't suit a pale card by day, nor dark text the night.
-            c = texts.map { c.copy(ink = it) }.firstOrNull(works) ?: texts.map { c.copy(ink = it, changes = false) }.maxBy { it.ways().minOf { w -> contrast(w.quiet(), w.paper) } }
+            c = texts.map { c.copy(ink = it) }.firstOrNull(works) ?: texts.map { c.copy(ink = it, changes = false) }.maxBy { it.ways().minOf { w -> contrast(w.quiet(wall), wall.behind(w.paper)) } }
         }
         c.fill?.let { shade ->
-            if (contrast(c.ink, shade) < READABLE) c = c.copy(fill = (1..20).map { mix(shade, c.paper, it / 20.0) }.first { contrast(c.ink, it) >= READABLE })
+            if (contrast(c.ink, shade) < READABLE) c = c.copy(fill = (1..20).map { mix(shade, wall.behind(c.paper), it / 20.0) }.first { contrast(c.ink, it) >= READABLE })
         }
+        // The wallpaper stays as it is all day, and the shading may have to as well.
+        if (wall != null) return if (c.changes && c.problems(wall).isNotEmpty()) copy(changes = false).fixed(wall) else c
         if (contrast(c.layers[0], c.paper) < SHOWS) c = c.copy(layers = listOf(apart(c.layers[0], c.paper)) + c.layers.drop(1))
         // The text shows, so the dot will in its colour.
         if (c.ways().any { contrast(it.dot, it.paper) < DOT_SHOWS }) c = c.copy(dot = c.ink)
         return c
     }
 
-    private fun ThemeColors.quiet() = mix(paper, ink, QUIET)
-    private fun ThemeColors.textShows() = contrast(quiet(), paper) >= READABLE
+    private fun ThemeColors.quiet(wall: Wall?) = mix(wall.behind(paper), ink, QUIET)
+    private fun ThemeColors.textShows(wall: Wall?) = contrast(quiet(wall), wall.behind(paper)) >= READABLE
 
     fun text(): String = listOfNotNull(
         "card=${hex(paper)}", "text=${hex(ink)}", "dot=${hex(dot)}", "layers=" + layers.joinToString(",", transform = ::hex),
