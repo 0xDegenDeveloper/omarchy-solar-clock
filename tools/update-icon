@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Makes every version of the icon from brand/sun.svg.
+"""Makes every version of the icon from the drawings in brand/icons.
 
-To change the icon, replace brand/sun.svg and run tools/update-icon. The
-drawing needs a square viewBox and a see-through background, and can use
+DEFAULT below is the one used where nobody can choose. Each drawing also
+becomes an app icon and a dot people can choose, and all but PLAIN_ONLY an app
+icon coming up over brand/stripes.svg. After changing any, run
+tools/update-icon. Each needs a square viewBox and a see-through background, and can use
 paths and circles, with fills, strokes and rotate(). Android's drawings can't
 do much more, so anything else stops here with a message.
 
@@ -14,6 +16,9 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
+
+DEFAULT = "sunset"
+PLAIN_ONLY = {"classic"}
 
 root = Path(__file__).resolve().parent.parent
 brand = root / "brand"
@@ -29,7 +34,7 @@ def number(n):
     return f"{n:.4f}".rstrip("0").rstrip(".")
 
 
-def android_path(shape, indent):
+def android_path(shape, indent, file):
     a = dict(shape.attrib)
     turn = a.pop("transform", None)
     if shape.tag == SVG + "path":
@@ -38,67 +43,132 @@ def android_path(shape, indent):
         x, y, r = (float(a.pop(k, 0)) for k in ("cx", "cy", "r"))
         d = f"M{number(x - r)},{number(y)} a{number(r)},{number(r)} 0 1,0 {number(2 * r)},0 a{number(r)},{number(r)} 0 1,0 {number(-2 * r)},0 Z"
     else:
-        sys.exit(f"brand/sun.svg: can't turn <{shape.tag.replace(SVG, '')}> into an Android drawing; use paths and circles")
+        sys.exit(f"brand/{file}: can't turn <{shape.tag.replace(SVG, '')}> into an Android drawing; use paths and circles")
     # SVG fills with black unless told not to; Android doesn't fill.
     a.setdefault("fill", "#000000")
     out = f'<path android:pathData="{d}"'
     for name, value in a.items():
         if name not in ATTRIBUTES:
-            sys.exit(f"brand/sun.svg: can't turn {name}=\"{value}\" into an Android drawing")
+            sys.exit(f"brand/{file}: can't turn {name}=\"{value}\" into an Android drawing")
         if value == "none":
             continue
         if name in ("fill", "stroke") and not re.fullmatch(r"#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})", value):
-            sys.exit(f"brand/sun.svg: write {name}=\"{value}\" as #RRGGBB")
+            sys.exit(f"brand/{file}: write {name}=\"{value}\" as #RRGGBB")
         out += f' android:{ATTRIBUTES[name]}="{"evenOdd" if value == "evenodd" else value}"'
     out += " />"
     if turn:
         m = re.fullmatch(r"rotate\(([-\d.]+)[ ,]+([-\d.]+)[ ,]+([-\d.]+)\)", turn.strip())
         if not m:
-            sys.exit(f"brand/sun.svg: can't use transform=\"{turn}\"; only rotate(angle x y)")
+            sys.exit(f"brand/{file}: can't use transform=\"{turn}\"; only rotate(angle x y)")
         out = f'<group android:rotation="{m[1]}" android:pivotX="{m[2]}" android:pivotY="{m[3]}">{out}</group>'
     return indent + out
 
 
-source = (brand / "sun.svg").read_text()
-sun = ET.fromstring(source)
-x, y, w, h = map(float, sun.get("viewBox").replace(",", " ").split())
-if w != h:
-    sys.exit("brand/sun.svg: the viewBox needs to be square")
-teal = re.search(r'name="van_teal">(#\w{6})<', (res / "values/colors.xml").read_text())[1]
+colors = (res / "values/colors.xml").read_text()
+teal, dusk = (re.search(rf'name="{c}">(#\w{{6}})<', colors)[1] for c in ("van_teal", "van_dusk"))
+NOTE = "Made by tools/update-icon from brand/{}. Change it there."
 
 
-def fit(size, canvas=108):
-    """The scale and the shift that put the drawing in the middle."""
-    s = size / w
-    return s, canvas / 2 - s * (x + w / 2), canvas / 2 - s * (y + h / 2)
+class Drawing:
+    def __init__(self, file):
+        self.file = file
+        self.source = (brand / file).read_text()
+        self.shapes = ET.fromstring(self.source)
+        self.x, self.y, self.w, h = map(float, self.shapes.get("viewBox").replace(",", " ").split())
+        if self.w != h:
+            sys.exit(f"brand/{file}: the viewBox needs to be square")
 
+    def fit(self, size, canvas=108):
+        """The scale and the shift that put the drawing in the middle."""
+        s = size / self.w
+        return s, canvas / 2 - s * (self.x + self.w / 2), canvas / 2 - s * (self.y + self.w / 2)
 
-# Launchers show the middle 72 of 108, in a circle or a square of their own.
-s, dx, dy = fit(61.3333)
-shapes = "\n".join(android_path(e, " " * 8) for e in sun)
-(res / "drawable/ic_launcher_foreground.xml").write_text(f'''<?xml version="1.0" encoding="utf-8"?>
-<!-- Made by tools/update-icon from brand/sun.svg. Change it there. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <group android:scaleX="{number(s)}" android:scaleY="{number(s)}" android:translateX="{number(dx)}" android:translateY="{number(dy)}">
+    def android(self, size, canvas=108):
+        s, dx, dy = self.fit(size, canvas)
+        shapes = "\n".join(android_path(e, " " * 8, self.file) for e in self.shapes)
+        return f'''    <group android:scaleX="{number(s)}" android:scaleY="{number(s)}" android:translateX="{number(dx)}" android:translateY="{number(dy)}">
 {shapes}
-    </group>
+    </group>'''
+
+    def svg(self, size):
+        s, dx, dy = self.fit(size)
+        body = self.source[self.source.index(">", self.source.index("<svg")) + 1:self.source.rindex("</svg>")].strip()
+        return f'''<g transform="translate({number(dx)} {number(dy)}) scale({number(s)})">
+{body}
+</g>'''
+
+
+def vector(name, note, groups, dp=108, canvas=108):
+    (res / f"drawable/{name}.xml").write_text(f'''<?xml version="1.0" encoding="utf-8"?>
+<!-- {NOTE.format(note)} -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="{dp}dp"
+    android:height="{dp}dp"
+    android:viewportWidth="{canvas}"
+    android:viewportHeight="{canvas}">
+{groups}
 </vector>
 ''')
 
-s, dx, dy = fit(79)
-body = source[source.index(">", source.index("<svg")) + 1:source.rindex("</svg>")].strip()
-(brand / "icon.svg").write_text(f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
-<!-- Made by tools/update-icon from sun.svg. Change it there. -->
-<rect width="108" height="108" rx="25" fill="{teal}"/>
-<g transform="translate({number(dx)} {number(dy)}) scale({number(s)})">
-{body}
+
+def launcher(name, back):
+    """An app icon someone can choose; ic_launcher itself is written by hand."""
+    (res / f"mipmap-anydpi-v26/ic_launcher_{name}.xml").write_text(f'''<?xml version="1.0" encoding="utf-8"?>
+<!-- Made by tools/update-icon. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/{back}" />
+    <foreground android:drawable="@drawable/ic_launcher_{name}_foreground" />
+</adaptive-icon>
+''')
+
+
+def icon(note, color, inside, corners=True):
+    clip = '<clipPath id="c"><rect width="108" height="108" rx="25"/></clipPath>\n' if corners else ""
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+<!-- {NOTE.format(note)} -->
+{clip}<g{' clip-path="url(#c)"' if corners else ""}>
+<rect width="108" height="108" fill="{color}"/>
+{inside}
 </g>
 </svg>
-''')
+'''
+
+
+def png(svg, size, to):
+    subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), "-o", to], input=svg.encode(), check=True)
+
+
+# Launchers show the middle 72 of 108, in a circle or a square of their own.
+LAUNCHER = 61.3333
+default = f"icons/{DEFAULT}.svg"
+sun, stripes = Drawing(default), Drawing("stripes.svg")
+
+# The icon where nobody chooses it.
+vector("ic_launcher_foreground", default, sun.android(LAUNCHER))
+# The website copies this one too.
+(brand / "sun.svg").write_text(sun.source)
+(brand / "icon.svg").write_text(icon(default, teal, sun.svg(79)))
 for size in (180, 512):
-    subprocess.run(["rsvg-convert", "-w", str(size), "-h", str(size), "-o", brand / f"icon-{size}.png", brand / "icon.svg"], check=True)
+    png(icon(default, teal, sun.svg(79)), size, brand / f"icon-{size}.png")
+# Google rounds the corners itself.
+png(icon(default, teal, sun.svg(79), corners=False), 512, root / "store/pictures/icon-512.png")
+
+# The ones people can choose.
+(brand / "made").mkdir(exist_ok=True)
+for file in sorted((brand / "icons").glob("*.svg")):
+    name, note = file.stem, f"icons/{file.name}"
+    if not re.fullmatch(r"[a-z][a-z0-9_]*", name):
+        sys.exit(f"brand/{note}: Android needs a name of small letters, digits and _")
+    one = Drawing(note)
+    vector(f"dot_{name}", note, one.android(100, 100), 24, 100)
+    vector(f"ic_launcher_{name}_foreground", note, one.android(LAUNCHER))
+    launcher(name, "van_teal")
+    (brand / f"made/{name}.svg").write_text(icon(note, teal, one.svg(79)))
+    if name in PLAIN_ONLY:
+        continue
+    vector(f"ic_launcher_{name}_stripes_foreground", note, one.android(LAUNCHER) + "\n" + stripes.android(108))
+    launcher(f"{name}_stripes", "van_dusk")
+    # The stripes are placed for launchers, so show what a launcher would.
+    whole = f'<g transform="translate(-27 -27) scale(1.5)">\n{one.svg(LAUNCHER)}\n{stripes.svg(108)}\n</g>'
+    (brand / f"made/{name}-stripes.svg").write_text(icon(note, dusk, whole))
 print("Icon updated. The site has its own copy: run tools/update-icon there once this is pushed.")

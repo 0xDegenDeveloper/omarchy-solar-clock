@@ -1,16 +1,35 @@
 # The icon
 
-`sun.svg` is the drawing. Everything else is made from it:
+`icons/` has the drawings. Everything else is made from them:
 
 ```bash
 tools/update-icon
 ```
 
-| Made | Used for |
+| Drawing | What it is |
 |---|---|
+| `sunset.svg` | **The default**, used wherever nobody can choose. The Sunset theme's colors in the glasses |
+| `sunrise.svg` | The Sunrise theme's colors in the glasses |
+| `sunset_van.svg` | The Sunset Van theme's colors in the glasses |
+| `classic.svg` | The first icon: dark glasses |
+
+`stripes.svg` goes in front of a drawing to make the versions coming up over the stripes. `DEFAULT` in `tools/update-icon` says which drawing is the default.
+
+| Made from the default | Used for |
+|---|---|
+| `sun.svg` | The website, which copies it |
 | `icon.svg` | This repo's README and the Omarchy plugin's, which links to it here |
 | `icon-180.png` | Phones' bookmarks of the website |
-| `icon-512.png` | The Play Store listing, when there is one |
+| `icon-512.png` | Anywhere that wants a picture with round corners |
+| `store/pictures/icon-512.png` | The Play Store listing, square since Google rounds it |
 | `ic_launcher_foreground.xml` in the Android app | The launcher, the loading screen and the widget picker |
 
-The [website](https://hippie-widgets.novemberfork.io) keeps a copy, which `tools/update-icon` in its own repo brings up to date. Its link preview, `public/og.png`, is a picture with the icon in it, so that one has to be made again by hand. The Mac app has no icon yet.
+| Made from each drawing | Used for |
+|---|---|
+| `made/<name>.svg`, `made/<name>-stripes.svg` | Showing the choices outside the app |
+| `ic_launcher_<name>`, `ic_launcher_<name>_stripes` in the Android app | App icons to choose from. Classic has no stripes version |
+| `dot_<name>` in the Android app | The dot on the wave. No margin, so it can be drawn at the size wanted |
+
+The [website](https://hippie-widgets.novemberfork.io) keeps a copy, which `tools/update-icon` in its own repo brings up to date. Its link preview, `public/og.png`, is a picture with the icon in it, so that one has to be made again by hand. So does `store/pictures/feature.png`. The Mac app has no icon yet.
+
+`drafts/` has the ideas from the first two rounds that nothing uses.
