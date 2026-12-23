@@ -22,7 +22,12 @@ grep -q "TOUR OK" "$out/tour.txt" || result=1
 
 # Before the app runs, the system draws the loading screen, so it is caught
 # from out here: several pictures while the app starts from nothing.
-adb root >/dev/null && sleep 2 && adb wait-for-device
+# Going root restarts the connection, which can take a few tries.
+for _ in 1 2 3 4 5 6; do
+  timeout 10 adb shell id 2>/dev/null | grep -q "uid=0" && break
+  timeout 10 adb root >/dev/null 2>&1 || true
+  sleep 3; timeout 30 adb wait-for-device || true
+done
 sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 adb pull "/data/data/$app/files/tour/." "$out" >/dev/null
 for dress in DAY NIGHT; do
