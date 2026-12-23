@@ -65,8 +65,10 @@ Android's own backup can copy the settings, including the chosen place, to the p
 
 ## Pictures
 
-| What | Size | State |
-|---|---|---|
-| Icon | 512 × 512 | `brand/icon-512.png`. Google rounds the corners itself, so it needs a square version |
-| Feature graphic | 1024 × 500 | To make |
-| Phone screenshots | At least 2 | To take from the emulator, with Woodstock and Tokyo, never anyone's own looks |
+| What | File |
+|---|---|
+| Icon, 512 × 512, square since Google rounds it | `pictures/icon-512.png` |
+| Feature graphic, 1024 × 500 | `pictures/feature.png` |
+| Phone screenshots, 1080 × 1920 | `pictures/1-themes.png` to `6-night.png` |
+
+The screenshots are the real app on an emulator, set to Woodstock, with a line of text and a frame added.
