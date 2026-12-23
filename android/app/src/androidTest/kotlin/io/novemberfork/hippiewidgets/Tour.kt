@@ -1,0 +1,369 @@
+package io.novemberfork.hippiewidgets
+
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.app.Activity
+import android.app.Instrumentation
+import android.app.UiAutomation
+import android.appwidget.AppWidgetHost
+import android.appwidget.AppWidgetHostView
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.os.SystemClock
+import android.util.Log
+import android.view.InputDevice
+import android.view.MotionEvent
+import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
+import android.widget.FrameLayout
+import io.novemberfork.hippiewidgets.core.Background
+import io.novemberfork.hippiewidgets.core.DayNight
+import io.novemberfork.hippiewidgets.core.Face
+import io.novemberfork.hippiewidgets.core.InkColor
+import io.novemberfork.hippiewidgets.core.Look
+import io.novemberfork.hippiewidgets.core.Place
+import io.novemberfork.hippiewidgets.core.Sky
+import io.novemberfork.hippiewidgets.core.Style
+import io.novemberfork.hippiewidgets.core.Theme
+import java.io.File
+import java.io.PrintWriter
+import java.io.StringWriter
+
+/**
+ * Walks through the app on an emulator as a person would, with real touches,
+ * and hosts real widgets as a launcher does. It leaves a picture of every
+ * screen, and what a screen reader finds there, in files/tour. It is in the
+ * test APK alone. android/tools/emulator-tour.sh runs it.
+ *
+ * It wipes the app's settings first, so don't point it at a phone in use.
+ */
+class Tour : Instrumentation() {
+    private val app: Context get() = targetContext
+    private val ui: UiAutomation get() = uiAutomation
+    private val folder by lazy { File(app.filesDir, "tour").apply { deleteRecursively(); mkdirs() } }
+    private val woodstock = Place("Woodstock", "New York, United States", 42.0409, -74.1182, "America/New_York")
+    private var checks = 0
+
+    override fun onCreate(arguments: Bundle?) {
+        super.onCreate(arguments)
+        start()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        val failure = runCatching { tour() }.exceptionOrNull()
+        val words = failure?.let { e -> StringWriter().also { e.printStackTrace(PrintWriter(it)) }.toString() }
+        if (words != null) {
+            Log.e(TAG, words)
+            runCatching { shot("failed") }
+        }
+        finish(
+            if (failure == null) Activity.RESULT_OK else Activity.RESULT_CANCELED,
+            Bundle().apply { putString("stream", if (words == null) "\nTOUR OK, $checks checks\n" else "\nTOUR FAILED\n$words\n") },
+        )
+    }
+
+    private fun tour() {
+        ui.serviceInfo = ui.serviceInfo.apply { flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS }
+        app.getSharedPreferences("hippie-widgets", Context.MODE_PRIVATE).edit().clear().commit()
+        val book = lookBook(app)
+
+        // As it is when first opened, before there's a place.
+        val fresh = open(DayNight.DAY)
+        shot("first-open")
+        close(fresh)
+
+        book.save(book.look(1).copy(place = woodstock, style = Style(theme = Theme.entries[1])))
+        for (dress in listOf(DayNight.DAY, DayNight.NIGHT)) screens(dress.name.lowercase(), open(dress))
+        edits()
+        widgets()
+    }
+
+    // ---- The app's screens
+
+    private fun open(dress: DayNight): Activity {
+        keepDayNight(app, dress)
+        val intent = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        return startActivitySync(intent).also { settle() }
+    }
+
+    private fun close(activity: Activity) {
+        runOnMainSync { activity.finish() }
+        settle()
+    }
+
+    private fun screens(dress: String, activity: Activity) {
+        shot("$dress-main")
+        tap("Settings"); shot("$dress-settings")
+        tap("Credits and licenses"); shot("$dress-credits")
+        tap("Read the license"); shot("$dress-credits-license")
+        tap("Back from Credits"); tap("Back from Settings")
+        for (sky in lookBook(app).look(1).skies.map { it.sky.label }) {
+            tap(sky); SystemClock.sleep(1500); shot("$dress-${sky.lowercase()}")
+            tap("Back from $sky")
+        }
+        tap("Style"); shot("$dress-style"); tap("Back from Style")
+        tap("Place"); shot("$dress-place")
+        tap("Change"); type("Tokyo"); find("Tokyo", part = true); settle(); shot("$dress-search")
+        tap("Back from Change place"); tap("Back from Place")
+        tap("Rename"); shot("$dress-rename"); tap("Cancel", anyCase = true)
+        tap("Duplicate"); shot("$dress-duplicate")
+        tap("Delete"); shot("$dress-delete"); tap("Delete", anyCase = true, last = true)
+        check("the copy is deleted", lookBook(app).looks().size == 1)
+        close(activity)
+    }
+
+    /** Edits made by hand are kept. */
+    private fun edits() {
+        val book = lookBook(app)
+        val activity = open(DayNight.DAY)
+        tap("Moon", kind = "Switch")
+        check("Moon switched off", !book.look(1).of(Sky.MOON).on)
+        tap("Moon", kind = "Switch")
+        check("Moon switched on", book.look(1).of(Sky.MOON).on)
+        tap("Sun")
+        tap("Countdown", kind = "Switch")
+        check("Countdown switched off", Face.COUNTDOWN !in book.look(1).of(Sky.SUN).showing)
+        tap("Countdown", kind = "Switch")
+        tap("Back from Sun")
+        close(activity)
+    }
+
+    // ---- Widgets, hosted as a launcher does
+
+    private lateinit var stage: FrameLayout
+    private val host by lazy { AppWidgetHost(app, 7) }
+    private val hosted = mutableMapOf<Int, AppWidgetHostView>()
+    private val density get() = app.resources.displayMetrics.density
+
+    /** One of our widgets, for real: the system keeps it, sends its taps to
+     *  the app, and hands back what the app draws. */
+    private fun place(look: Int, x: Int, y: Int, w: Int, h: Int): Int {
+        val id = host.allocateAppWidgetId()
+        val manager = AppWidgetManager.getInstance(app)
+        lookBook(app).assign(id, look)
+        check("widget $id bound", manager.bindAppWidgetIdIfAllowed(id, ComponentName(app, SolarWidget::class.java)))
+        runOnMainSync {
+            val view = host.createView(app, id, manager.getAppWidgetInfo(id))
+            view.setPadding(0, 0, 0, 0)
+            stage.addView(view, FrameLayout.LayoutParams((w * density).toInt(), (h * density).toInt()).apply {
+                leftMargin = (x * density).toInt()
+                topMargin = (y * density).toInt()
+            })
+            @Suppress("DEPRECATION")
+            view.updateAppWidgetSize(null, w, h, w, h)
+            hosted[id] = view
+        }
+        until("widget $id drew") { words(id).isNotEmpty() }
+        return id
+    }
+
+    private fun clear() {
+        runOnMainSync { stage.removeAllViews() }
+        hosted.keys.toList().forEach { host.deleteAppWidgetId(it) }
+        hosted.clear()
+        settle()
+    }
+
+    private fun part(id: Int, area: Int): View? = hosted.getValue(id).findViewById(area)
+    private fun words(id: Int): String = part(id, R.id.tap_wave)?.contentDescription?.toString().orEmpty()
+
+    /** A finger on one part of a widget; then what it says has to change. */
+    private fun press(id: Int, area: Int, expected: String) {
+        val view = part(id, area) ?: error("widget $id has no such part")
+        val at = IntArray(2)
+        runOnMainSync { view.getLocationOnScreen(at) }
+        check("part of widget $id can be tapped", view.isShown && view.width > 0)
+        touch(at[0] + view.width / 2f, at[1] + view.height / 2f)
+        until("widget $id says $expected") { words(id).contains(expected) }
+    }
+
+    private fun widgets() {
+        shell("appwidget grantbind --package ${app.packageName} --user 0")
+        val book = lookBook(app)
+        val activity = open(DayNight.DAY)
+        runOnMainSync {
+            stage = FrameLayout(activity).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF6B8FA8.toInt(), 0xFF24303F.toInt()))
+                fitsSystemWindows = true
+            }
+            activity.setContentView(stage)
+            host.startListening()
+        }
+
+        val second = book.copy(1)
+        book.save(second.copy(name = "Second"))
+        book.editing = 1
+        val first = place(1, 16, 60, 340, 170)
+        val other = place(second.id, 16, 250, 340, 170)
+        shot("widget-placed")
+
+        press(first, R.id.tap_wave, "Sun, Countdown.")
+        press(first, R.id.tap_wave, "Sun, Day length.")
+        press(first, R.id.tap_second, "Moon, Times.")
+        check("the other widget stayed put", words(other).contains("Sun, Times."))
+        press(first, R.id.tap_wave, "Moon, Countdown.")
+        press(first, R.id.tap_wave, "Moon, Whole month.")
+        press(other, R.id.tap_wave, "Sun, Countdown.")
+        shot("widget-tapped")
+        press(first, R.id.tap_wave, "Moon, Times.")
+        press(first, R.id.tap_first, "Sun, Times.")
+
+        // An edit reaches it, and what's off has no button.
+        book.save(book.look(1).toggled(Sky.MOON)!!)
+        SolarWidget.refreshAll(app)
+        until("the switch is gone") { part(first, R.id.tap_second)?.visibility == View.GONE && part(first, R.id.tap_first)?.visibility == View.GONE }
+        shot("widget-sun-only")
+        book.save(book.look(1).toggled(Sky.MOON)!!)
+        SolarWidget.refreshAll(app)
+        until("the switch is back") { part(first, R.id.tap_second)?.visibility == View.VISIBLE }
+
+        // The place opens the app on that widget's look.
+        val place = part(other, R.id.tap_place)!!
+        val at = IntArray(2)
+        runOnMainSync { place.getLocationOnScreen(at) }
+        touch(at[0] + place.width / 2f, at[1] + place.height / 2f)
+        until("the app opened on the widget's look") { book.editing == second.id }
+        clear()
+
+        gallery(book.look(1))
+        choosing()
+
+        book.looks().drop(1).forEach { book.delete(it.id) }
+        runOnMainSync { host.stopListening() }
+        host.deleteHost()
+        close(activity)
+    }
+
+    /** A page of widgets in different themes, backgrounds and sizes. */
+    private fun gallery(from: Look) {
+        fun page(name: String, looks: List<Look>, w: Int, h: Int, across: Int = 1) {
+            looks.forEachIndexed { i, look -> place(look.id, 12 + i % across * (w + 8), 48 + i / across * (h + 8), w, h) }
+            settle()
+            shot("widgets-$name")
+            clear()
+            looks.forEach { lookBook(app).delete(it.id) }
+        }
+        fun made(style: Style, how: (Look) -> Look = { it }): Look {
+            val book = lookBook(app)
+            val new = book.copy(from.id)
+            book.save(how(new.copy(style = style)))
+            return book.look(new.id)
+        }
+        val moonFirst = { l: Look -> l.reordered(listOf(Sky.MOON, Sky.SUN)) }
+        page("themes-1", Theme.entries.take(4).map { made(Style(theme = it)) }, 350, 160)
+        page("themes-2", Theme.entries.drop(4).take(4).map { made(Style(theme = it), moonFirst) }, 350, 160)
+        page("backgrounds", Background.entries.map { made(Style(background = it)) }, 350, 160)
+        page("white-black", listOf(InkColor.WHITE, InkColor.BLACK, InkColor.PHONE).map { made(Style(background = Background.NONE, ink = it)) }, 350, 160)
+        page("small", listOf(0, 1, 5, 8).map { made(Style(theme = Theme.entries[it])) }, 172, 110, across = 2)
+    }
+
+    /** The screen the launcher opens when a widget is placed. */
+    private fun choosing() {
+        val id = host.allocateAppWidgetId()
+        val intent = Intent(app, PickLookActivity::class.java)
+            .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        startActivitySync(intent)
+        SystemClock.sleep(2500)
+        shot("choose-a-look")
+        tap("Second", part = true)
+        until("the look was chosen") { lookBook(app).showing(id).look.name == "Second" }
+        host.deleteAppWidgetId(id)
+    }
+
+    // ---- Eyes and hands
+
+    private fun shell(command: String): String =
+        ParcelFileDescriptor.AutoCloseInputStream(ui.executeShellCommand(command)).bufferedReader().use { it.readText() }
+
+    private fun settle() {
+        runCatching { ui.waitForIdle(400, 6000) }
+        SystemClock.sleep(500)
+    }
+
+    private fun check(what: String, right: Boolean) {
+        check(right) { "Not so: $what" }
+        checks++
+        Log.i(TAG, "ok: $what")
+    }
+
+    private fun until(what: String, right: () -> Boolean) {
+        val end = SystemClock.uptimeMillis() + 20_000
+        while (SystemClock.uptimeMillis() < end) {
+            var now = false
+            runOnMainSync { now = right() }
+            if (now) return check(what, true)
+            SystemClock.sleep(150)
+        }
+        check(what, false)
+    }
+
+    private fun nodes(from: AccessibilityNodeInfo? = ui.rootInActiveWindow): List<AccessibilityNodeInfo> =
+        if (from == null) emptyList() else listOf(from) + (0 until from.childCount).flatMap { nodes(from.getChild(it)) }
+
+    private fun find(
+        words: String, kind: String? = null, part: Boolean = false, anyCase: Boolean = false, last: Boolean = false,
+    ): AccessibilityNodeInfo {
+        val end = SystemClock.uptimeMillis() + 20_000
+        while (SystemClock.uptimeMillis() < end) {
+            val found = nodes().filter { n ->
+                val said = listOfNotNull(n.text?.toString(), n.contentDescription?.toString())
+                (if (kind == null) n.className?.endsWith("Switch") != true else n.className?.endsWith(kind) == true) &&
+                    n.className?.endsWith("EditText") != true &&
+                    said.any { if (part) it.contains(words, anyCase) else it.equals(words, anyCase) }
+            }
+            (if (last) found.lastOrNull() else found.firstOrNull())?.let { return it }
+            SystemClock.sleep(200)
+        }
+        error("Nothing on screen says \"$words\"")
+    }
+
+    private fun tap(words: String, kind: String? = null, part: Boolean = false, anyCase: Boolean = false, last: Boolean = false) {
+        find(words, kind, part, anyCase, last).performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+        settle()
+        val on = Rect().also { find(words, kind, part, anyCase, last).getBoundsInScreen(it) }
+        touch(on.exactCenterX(), on.exactCenterY())
+        settle()
+    }
+
+    private fun type(words: String) {
+        val box = nodes().first { it.className?.endsWith("EditText") == true }
+        box.performAction(
+            AccessibilityNodeInfo.ACTION_SET_TEXT,
+            Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, words) },
+        )
+    }
+
+    private fun touch(x: Float, y: Float) {
+        val down = SystemClock.uptimeMillis()
+        for ((action, wait) in listOf(MotionEvent.ACTION_DOWN to 60L, MotionEvent.ACTION_UP to 0L)) {
+            val e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x, y, 0).apply { source = InputDevice.SOURCE_TOUCHSCREEN }
+            check(ui.injectInputEvent(e, true)) { "The system refused a touch at $x, $y" }
+            SystemClock.sleep(wait)
+        }
+    }
+
+    /** The screen, and everything on it a screen reader could say. */
+    private fun shot(name: String) {
+        settle()
+        val picture = ui.takeScreenshot() ?: error("No screenshot")
+        File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        File(folder, "spoken.txt").appendText("== $name (Android ${Build.VERSION.SDK_INT})\n" + nodes().mapNotNull { n ->
+            val said = listOfNotNull(n.text, n.contentDescription).joinToString(" | ").replace("\n", " ").take(300)
+            if (said.isEmpty()) null else "  ${n.className?.split(".")?.last()}: $said" +
+                (if (n.isCheckable) " [${if (n.isChecked) "on" else "off"}]" else "") +
+                n.actionList.filter { it.label != null }.joinToString("") { " <${it.label}>" }
+        }.joinToString("\n") + "\n")
+    }
+
+    private companion object {
+        const val TAG = "HippieTour"
+    }
+}

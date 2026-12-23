@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Installs the app and its tour (app/src/androidTest) on the running emulator,
+# takes the tour, photographs the loading screen, and collects the pictures.
+#   emulator-tour.sh FOLDER      FOLDER gets the pictures, spoken.txt and the log
+set -euo pipefail
+out=$1
+here=$(cd "$(dirname "$0")/.." && pwd)
+app=io.novemberfork.hippiewidgets
+mkdir -p "$out"
+
+# It wipes the app's settings.
+case $(adb shell getprop ro.kernel.qemu)$(adb shell getprop ro.boot.qemu) in *1*) ;; *) echo "Not an emulator."; exit 1 ;; esac
+
+adb install -r -g "$here/app/build/outputs/apk/debug/app-debug.apk"
+adb install -r "$here/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 0; done
+adb logcat -c || true
+
+result=0
+timeout 900 adb shell am instrument -w $app.test/$app.Tour | tee "$out/tour.txt"
+grep -q "TOUR OK" "$out/tour.txt" || result=1
+
+# Before the app runs, the system draws the loading screen, so it is caught
+# from out here: several pictures while the app starts from nothing.
+adb root >/dev/null && sleep 2 && adb wait-for-device
+sdk=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
+adb pull "/data/data/$app/files/tour/." "$out" >/dev/null
+for dress in DAY NIGHT; do
+  adb shell am force-stop $app
+  adb shell "sed -i 's/name=\"dayNight\">[A-Z]*/name=\"dayNight\">$dress/' /data/data/$app/shared_prefs/hippie-widgets.xml"
+  # The choice is told to the system by a run of the app, for the next one.
+  adb shell am start -W -n $app/.MainActivity >/dev/null; sleep 2
+  adb shell am force-stop $app; adb shell input keyevent HOME; sleep 2
+  adb shell "am start -n $app/.MainActivity >/dev/null 2>&1 & for i in 1 2 3 4 5 6; do screencap -p /data/local/tmp/loading-\$i.png; done; wait"
+  for i in 1 2 3 4 5 6; do adb pull "/data/local/tmp/loading-$i.png" "$out/loading-$dress-$i.png" >/dev/null; done
+  sleep 2
+done
+
+adb logcat -d > "$out/logcat.txt"
+adb logcat -d -b crash > "$out/crashes.txt" || true
+if grep -q "$app" "$out/crashes.txt"; then echo "The app crashed:"; cat "$out/crashes.txt"; result=1; fi
+echo "Android $sdk: $(ls "$out"/*.png | wc -l) pictures"
+exit $result

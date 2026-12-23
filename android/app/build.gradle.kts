@@ -16,6 +16,8 @@ android {
         targetSdk = 35
         versionCode = 27
         versionName = "0.10.1"
+        // The emulator's walk through the app (src/androidTest).
+        testInstrumentationRunner = "io.novemberfork.hippiewidgets.Tour"
     }
 
     // One debug key for every build, so each APK installs over the last.
