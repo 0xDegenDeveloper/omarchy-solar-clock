@@ -44,15 +44,24 @@ function skyTones(lat, lon, startMs, endMs, count) {
 }
 
 var SEASON_NAMES = ["winter", "spring", "summer", "fall"]
+// Where in the calendar year each starts; they are not quite the same length.
+var SEASON_STARTS = [-0.028, 0.215, 0.469, 0.726, 0.972, 1.215]
 
-// The calendar year's colors, each season's fullest halfway through it.
+function seasonsSince(year) {
+  var i = SEASON_STARTS.length - 2
+  while (i > 0 && SEASON_STARTS[i] > year) i--
+  return i + (year - SEASON_STARTS[i]) / (SEASON_STARTS[i + 1] - SEASON_STARTS[i])
+}
+
+// The calendar year's colors. A season has its own from the start, and gives
+// way to the next one's near its end.
 function yearTones(lat, count) {
   var out = []
   for (var i = 0; i <= count; i++) {
-    // Seasons since the middle of the winter before, which is early February.
-    var at = i / count * 4 - 0.37 + 4 + (lat < 0 ? 2 : 0)
+    // In seasons since the December solstice before.
+    var at = seasonsSince(i / count) + (lat < 0 ? 2 : 0)
     var whole = Math.floor(at)
-    out.push({ from: SEASON_NAMES[whole % 4], to: SEASON_NAMES[(whole + 1) % 4], t: toneEase(at - whole) })
+    out.push({ from: SEASON_NAMES[whole % 4], to: SEASON_NAMES[(whole + 1) % 4], t: toneEase((at - whole - 0.65) / 0.35) })
   }
   return out
 }

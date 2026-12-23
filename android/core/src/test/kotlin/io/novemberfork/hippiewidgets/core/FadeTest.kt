@@ -35,8 +35,8 @@ class FadeTest {
         // A month has no time of day, and a year has its seasons.
         assertEquals(emptyList(), shown(Sky.MOON, Face.MONTH).tones)
         assertNotNull(shown(Sky.MOON, Face.MONTH).tone)
-        assertEquals("fall", shown(Sky.SEASONS, Face.YEAR).tones.first().from)
-        assertEquals("spring", shown(Sky.SEASONS, Face.YEAR, place = woodstock.copy(latitude = -34.0)).tones.first().from)
+        assertEquals("winter", shown(Sky.SEASONS, Face.YEAR).tones.first().from)
+        assertEquals("summer", shown(Sky.SEASONS, Face.YEAR, place = woodstock.copy(latitude = -34.0)).tones.first().from)
     }
 
     @Test fun layersFade() {
@@ -91,6 +91,8 @@ class FadeTest {
         assertTrue(!s.hasCurve)
         val bar = assertNotNull(s.bar)
         assertTrue(bar.fraction in 0.97..0.98 && bar.tones.size == FADE_STEPS + 1)
+        // The mark is on the color of the season it says.
+        assertTrue(bar.tones[(bar.fraction * FADE_STEPS).toInt() + 1].let { it.from == "winter" && it.amount == 0.0 })
         // It has its colors whether or not the look fades.
         assertEquals(bar, clock.snapshot(woodstock, Sky.SEASONS, Face.SEASON, noon).bar)
         assertEquals("Summer", shown(Sky.SEASONS, Face.SEASON, place = Place("", "", -33.87, 151.21, "Australia/Sydney")).steps!!.big)

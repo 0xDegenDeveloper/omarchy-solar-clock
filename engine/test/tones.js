@@ -40,10 +40,12 @@ for (const lat of [0, 42, -34, 56, 64, 66, 69.65, -78]) for (const day of ["2026
   })
 }
 
-// Mid-January is winter in the north and summer in the south, all the way.
-const near = (list, f) => list[Math.round(f * (list.length - 1))]
-assert.strictEqual(near(Tones.yearTones(42, 120), 0.29).from === "spring" || near(Tones.yearTones(42, 120), 0.29).to === "spring", true)
-assert.deepStrictEqual([42, -34].map(lat => { const t = Tones.yearTones(lat, 120)[5]; return t.t < 0.5 ? t.from : t.to }), ["winter", "summer"])
-const year = Tones.yearTones(42, 120)
-assert.deepStrictEqual([year[0].from, year[120].to], ["fall", "winter"])
+// A few days into a season the year has its color, and just before it's nearly there.
+const start = Date.UTC(2026, 0, 1)
+const inYear = (ms, lat) => Tones.yearTones(lat, 365)[Math.round((ms - start) / 86400000)]
+for (const [lat, names] of [[42, ["spring", "summer", "fall", "winter"]], [-34, ["fall", "winter", "spring", "summer"]]]) Tones.seasonTurns(2026).forEach((turn, i) => {
+  assert.deepStrictEqual(inYear(turn + 3 * 86400000, lat).from + inYear(turn + 3 * 86400000, lat).t, names[i] + 0, `${lat} ${i}`)
+  const before = inYear(turn - 4 * 86400000, lat)
+  assert.ok(before.to === names[i] && before.t > 0.7, `${lat} ${i} ${JSON.stringify(before)}`)
+})
 console.log("tones.js: ok")
