@@ -7,7 +7,7 @@ One repo, three shells, one engine. `engine/` is the astronomy (sun, moon, place
 ## Omarchy
 
 ```bash
-omarchy plugin add https://github.com/0xDegenDeveloper/omarchy-solar-clock
+omarchy plugin add https://github.com/NovemberFork/omarchy-solar-clock
 ```
 
 
@@ -87,7 +87,7 @@ The menu bar app draws the same chart from `engine/` through JavaScriptCore. Cli
 macOS 14 or later. The Swift command line tools are enough; Xcode is not required. If `swift` is missing, run `xcode-select --install`.
 
 ```bash
-git clone https://github.com/0xDegenDeveloper/omarchy-solar-clock
+git clone https://github.com/NovemberFork/omarchy-solar-clock
 cd omarchy-solar-clock
 ./apple/run.sh
 ```
