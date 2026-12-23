@@ -1,5 +1,7 @@
 package io.novemberfork.hippiewidgets.core
 
+import kotlin.math.abs
+
 /** How strongly the place and the bottom line are drawn on a theme. */
 const val QUIET = 0.85
 
@@ -20,6 +22,11 @@ class ThemeColors(
 
     /** Whether the card is darker than its text. */
     val dark: Boolean = weight(this.paper) < weight(this.ink)
+
+    /** What picks one thing out from the rest: a stripe that shows up on the
+     *  card, or else whichever of the dot and the line isn't the text's colour. */
+    val accent: Int = listOfNotNull(this.stripes.getOrNull(2), this.stripes.getOrNull(1))
+        .firstOrNull { abs(weight(it) - weight(this.paper)) > 300 } ?: if (this.dot == this.ink) this.line else this.dot
 
     /** Whether what the text sits on is dark: the theme's own card, or the
      *  wallpaper when most of it shows. */

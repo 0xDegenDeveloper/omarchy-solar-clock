@@ -482,8 +482,6 @@ object Renderer {
             strokeCap = Paint.Cap.ROUND
         }
         val now = (steps.fraction * steps.count).toInt()
-        // The step it's on, in the theme's own colour.
-        val hot = theme?.run { stripes.getOrNull(2) ?: stripes.getOrNull(1) ?: if (dot == ink) line else dot }
         for (i in 0 until steps.count) {
             val from = left + i * each + dp(4f)
             val to = left + (i + 1) * each - dp(4f)
@@ -492,7 +490,7 @@ object Renderer {
             c.drawLine(from, y, to, y, row)
             if (i > now) continue
             shadow(row)
-            row.color = if (i == now) hot ?: alpha(1f) else alpha(1f)
+            row.color = if (i == now) theme?.accent ?: alpha(1f) else alpha(1f)
             val part = if (i == now) (steps.fraction * steps.count - now).toFloat() else 1f
             c.drawLine(from, y, from + (to - from) * part, y, row)
         }

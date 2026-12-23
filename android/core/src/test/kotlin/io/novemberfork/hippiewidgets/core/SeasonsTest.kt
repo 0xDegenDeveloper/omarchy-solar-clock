@@ -63,6 +63,14 @@ class SeasonsTest {
         assertEquals("2028, that is" to "366 days left", tokyo.steps!!.small to tokyo.fact)
     }
 
+    /** The month it's on has to show up on the card. */
+    @Test fun accentsAreNotTheCard() {
+        fun light(c: Int) = 3 * (c shr 16 and 255) + 6 * (c shr 8 and 255) + (c and 255)
+        for (t in Theme.entries) t.colors?.let { assertTrue(abs(light(it.accent) - light(it.paper)) > 300, t.label) }
+        assertEquals(0xFFEF7B26.toInt(), Theme.SUNSET_VAN.colors!!.accent)
+        assertEquals(0xFFD8DB7A.toInt(), Theme.AVOCADO_FRIDGE.colors!!.accent)
+    }
+
     /** Near the equator the year is flat, and should look it. */
     @Test fun aSmallWaveStaysSmall() {
         val heights = listOf(0.01, 0.02, 0.01)
