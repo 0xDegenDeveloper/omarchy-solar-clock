@@ -14,8 +14,8 @@ android {
         applicationId = "io.novemberfork.hippiewidgets"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.4.5"
+        versionCode = 15
+        versionName = "0.5.0"
     }
 
     // One debug key for every build, so each APK installs over the last.
@@ -52,7 +52,7 @@ kotlin {
 
 val copyEngine by tasks.registering(Copy::class) {
     from(rootProject.file("../engine")) {
-        include("*.js", "cities.json")
+        include("*.js")
     }
     into(layout.buildDirectory.dir("generated/engineAssets/engine"))
 }

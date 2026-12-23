@@ -166,25 +166,6 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         return Snapshot(heights, now, markers, spans, labelMode, line)
     }
 
-    /** Offline matches from the engine's city list (Omarchy Elsewhen's). */
-    fun searchCities(query: String): List<Place> = places(engine.call("searchCities", engine.cities, query))
-
-    /** The Open-Meteo geocoder URL for an online search, or "" for too short. */
-    fun geocodeUrl(query: String): String = engine.string("geocodeUrl", query)
-
-    /** Offline matches, then the geocoder's that aren't the same place. */
-    fun merge(offline: String, rawGeocode: String): List<Place> {
-        val local = engine.call("searchCities", engine.cities, offline)
-        val online = engine.call("parseGeocode", rawGeocode)
-        return places(engine.call("merge", local, online))
-    }
-
-    private fun places(value: Any?): List<Place> = value.items().mapNotNull {
-        val lat = it.num("latitude") ?: return@mapNotNull null
-        val lon = it.num("longitude") ?: return@mapNotNull null
-        Place(it.str("name") ?: "", it.str("description") ?: "", lat, lon, it.str("zone") ?: "")
-    }
-
     companion object {
         const val STEPS = 120
     }

@@ -40,8 +40,6 @@ import io.novemberfork.hippiewidgets.core.Showing
 import io.novemberfork.hippiewidgets.core.Style
 import io.novemberfork.hippiewidgets.core.TextFont
 import io.novemberfork.hippiewidgets.core.TextScale
-import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.concurrent.thread
 
 /**
@@ -152,7 +150,7 @@ class MainActivity : Activity() {
         }
         column.addView(placeText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
         search = EditText(this).apply {
-            hint = "Search a city"
+            hint = "Town, or latitude, longitude"
             setSingleLine()
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -169,7 +167,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
         column.addView(TextView(this).apply {
             text = "To add the widget, long-press your home screen and choose Widgets, then Hippie Widgets, then a look. " +
-                "The sky is computed on this device; searching beyond the built-in cities uses Open-Meteo."
+                "Everything is worked out on this device: the app has no internet access. Towns are from GeoNames (geonames.org), CC BY 4.0."
             alpha = 0.6f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
 
@@ -386,49 +384,20 @@ class MainActivity : Activity() {
     private fun onQuery(query: String) {
         val seq = ++searchSeq
         val q = query.trim()
-        if (q.isEmpty()) { showResults(emptyList()); return }
+        if (q.isEmpty()) { showResults(emptyList(), q); return }
         thread {
-            val offline = runCatching { SolarApp.withClock(this, scrubbable = true) { it.searchCities(q) } }.getOrDefault(emptyList())
-            main.post { if (seq == searchSeq) showResults(offline) }
-            if (q.length < 2) return@thread
-            Thread.sleep(350)
-            if (seq != searchSeq) return@thread
-            val url = SolarApp.withClock(this, scrubbable = true) { it.geocodeUrl(q) }
-            val raw = runCatching { fetch(url) }.getOrNull() ?: return@thread
-            val merged = runCatching { SolarApp.withClock(this, scrubbable = true) { it.merge(q, raw) } }.getOrNull() ?: return@thread
-            main.post { if (seq == searchSeq) showResults(merged) }
+            val found = SolarApp.towns(this).search(q)
+            main.post { if (seq == searchSeq) showResults(found, q) }
         }
     }
 
-    private fun fetch(url: String): String? {
-        if (url.isBlank()) return null
-        val conn = URL(url).openConnection() as HttpURLConnection
-        conn.connectTimeout = 5000
-        conn.readTimeout = 5000
-        return try {
-            if (conn.responseCode != 200) null
-            else conn.inputStream.use { input ->
-                val bytes = input.readNBytesCompat(65536)
-                String(bytes, Charsets.UTF_8)
-            }
-        } finally {
-            conn.disconnect()
-        }
-    }
-
-    private fun java.io.InputStream.readNBytesCompat(limit: Int): ByteArray {
-        val out = java.io.ByteArrayOutputStream()
-        val buf = ByteArray(8192)
-        while (out.size() < limit) {
-            val n = read(buf, 0, minOf(buf.size, limit - out.size()))
-            if (n < 0) break
-            out.write(buf, 0, n)
-        }
-        return out.toByteArray()
-    }
-
-    private fun showResults(places: List<Place>) {
+    private fun showResults(places: List<Place>, query: String) {
         results.removeAllViews()
+        if (places.isEmpty() && query.isNotEmpty()) results.addView(TextView(this).apply {
+            text = "No town found. Try a bigger one nearby, or its latitude and longitude, like 36.85, -75.98."
+            alpha = 0.7f
+            setPadding(0, dp(10), 0, dp(10))
+        })
         for (p in places) {
             results.addView(TextView(this).apply {
                 text = if (p.detail.isNotBlank()) "${p.name}  ·  ${p.detail}" else p.name
@@ -488,8 +457,11 @@ class MainActivity : Activity() {
     }
 
     private fun pickLocation(loc: Location, id: Int) {
-        // The device's own zone: "" means whatever the device is set to.
-        pick(Place("Here", "%.2f, %.2f".format(loc.latitude, loc.longitude), loc.latitude, loc.longitude, ""), id)
+        thread {
+            // The device's own zone: "" means whatever the device is set to.
+            val here = SolarApp.towns(this).at(loc.latitude, loc.longitude).copy(zone = "")
+            main.post { if (!isDestroyed) pick(here, id) }
+        }
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {

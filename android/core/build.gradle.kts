@@ -25,4 +25,5 @@ dependencies {
 tasks.test {
     // The tests load the same engine files the app ships.
     systemProperty("engineDir", rootProject.projectDir.resolve("../engine").absolutePath)
+    systemProperty("towns", rootProject.projectDir.resolve("app/src/main/assets/towns.txt").absolutePath)
 }

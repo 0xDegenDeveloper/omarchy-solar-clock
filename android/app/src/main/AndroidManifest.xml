@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only for searching towns beyond the offline list; the sky itself is
-         computed on the device. -->
-    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Optional: "Use this device's location". -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 

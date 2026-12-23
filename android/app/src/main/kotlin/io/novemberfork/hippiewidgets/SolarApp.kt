@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.res.Configuration
 import io.novemberfork.hippiewidgets.core.Clock
 import io.novemberfork.hippiewidgets.core.Engine
+import io.novemberfork.hippiewidgets.core.Towns
+import java.lang.ref.SoftReference
 
 /** Holds the engine: loading it takes a moment, so it is loaded once per
  *  process and shared by the widget and the screen. */
@@ -42,6 +44,13 @@ class SolarApp : Application() {
                 return block(clock)
             }
         }
+
+        private var towns = SoftReference<Towns>(null)
+
+        /** The towns to search. It is 11 MB and only for choosing a place, so
+         *  it goes when the memory is wanted. */
+        @Synchronized fun towns(context: Context): Towns = towns.get()
+            ?: Towns(context.applicationContext.assets.open("towns.txt").use { it.readBytes() }).also { towns = SoftReference(it) }
 
         private var widgetClock: Clock? = null
         private var screenClock: Clock? = null

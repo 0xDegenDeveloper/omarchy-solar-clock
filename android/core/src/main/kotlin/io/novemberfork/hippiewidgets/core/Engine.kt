@@ -22,7 +22,6 @@ class Engine(sources: (String) -> String) {
     val synodicMs: Double
     val eventPadMs: Double
     val phasePadMs: Double
-    val cities: Any?
 
     init {
         val cx = enter()
@@ -37,7 +36,6 @@ class Engine(sources: (String) -> String) {
             synodicMs = constant("SYNODIC_MS", 29.530588853 * 86_400_000)
             eventPadMs = constant("EVENT_PAD_MS", 8 * 86_400_000.0)
             phasePadMs = constant("PHASE_PAD_MS", 150 * 86_400_000.0)
-            cities = callIn(cx, "parseCities", arrayOf(sources("cities.json")))
         } finally {
             Context.exit()
         }

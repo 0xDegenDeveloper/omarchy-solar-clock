@@ -26,7 +26,6 @@ class EngineTest {
     @Test fun constantsLoad() {
         assertTrue(engine.scrubReach > 1)
         assertTrue(abs(engine.synodicMs / 86_400_000 - 29.53) < 0.01)
-        assertTrue(clock.searchCities("tok").first().name == "Tokyo")
     }
 
     @Test fun placesKeepTheirOwnMoon() {
