@@ -29,46 +29,65 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import io.novemberfork.hippiewidgets.core.Background
-import io.novemberfork.hippiewidgets.core.BottomLine
 import io.novemberfork.hippiewidgets.core.Choice
+import io.novemberfork.hippiewidgets.core.Face
 import io.novemberfork.hippiewidgets.core.InkColor
 import io.novemberfork.hippiewidgets.core.Look
 import io.novemberfork.hippiewidgets.core.LookBook
 import io.novemberfork.hippiewidgets.core.Place
 import io.novemberfork.hippiewidgets.core.Shading
 import io.novemberfork.hippiewidgets.core.Showing
+import io.novemberfork.hippiewidgets.core.Sky
+import io.novemberfork.hippiewidgets.core.Snapshot
 import io.novemberfork.hippiewidgets.core.Style
 import io.novemberfork.hippiewidgets.core.TextFont
 import io.novemberfork.hippiewidgets.core.TextScale
 import io.novemberfork.hippiewidgets.core.Theme
 import kotlin.concurrent.thread
+import kotlin.math.floor
 
 /**
- * The app's main screen: the saved looks, and the one being edited, shown full
- * width and working like the widget (tap the wave for the next view, ☀ ☾ to
- * switch body). Edits are kept as they are made, and reach its widgets. If a launcher can't hold widgets, this is the clock.
+ * The app: the saved looks, and the one being edited, shown at the top and
+ * working like the widget. Its first screen has what most people want; a row
+ * leads to each sky's own settings, the style and the place. Edits are kept
+ * as they are made, and reach its widgets. If a launcher can't hold widgets,
+ * this is the clock.
  */
 class MainActivity : Activity() {
+    private enum class Screen { LOOK, SKY, STYLE, PLACE }
+
     private val main = Handler(Looper.getMainLooper())
     private lateinit var book: LookBook
 
     /** The look shown and edited. */
     private val look: Look get() = book.look(book.editing)
-    private lateinit var page: ScrollView
-    private lateinit var lookRow: LinearLayout
-    private lateinit var deleteButton: Button
+
+    private var screen = Screen.LOOK
+
+    /** The one whose settings are open, on the SKY screen. */
+    private var sky = Sky.SUN
+
+    /** Where taps on the preview have taken it. Null is where it opens. */
+    private var tried: Showing? = null
+
+    private lateinit var header: LinearLayout
     private lateinit var preview: ImageView
-    private lateinit var placeText: TextView
-    private lateinit var search: EditText
-    private lateinit var results: LinearLayout
+    private lateinit var page: ScrollView
+    private lateinit var column: LinearLayout
+
+    // On the PLACE screen.
+    private var placeText: TextView? = null
+    private var search: EditText? = null
+    private var results: LinearLayout? = null
     private var searchSeq = 0
     private var drawSeq = 0
 
     /** The look the page was last filled in for. */
     private var shown = 0
 
-    /** Re-marks each setting's choices, when another look is opened. */
+    /** Re-marks each setting's choices on the open screen. */
     private val marks = mutableListOf<() -> Unit>()
 
     /** The look waiting for the location permission. */
@@ -83,125 +102,69 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         book = lookBook(this)
-        val pad = dp(24)
-        val column = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
-            // Take focus first, so the search box (and the keyboard) wait
-            // until it's tapped.
-            isFocusableInTouchMode = true
-            descendantFocusability = LinearLayout.FOCUS_BEFORE_DESCENDANTS
-        }
-        column.addView(TextView(this).apply {
-            text = "Hippie Widgets"
-            textSize = 22f
-            typeface = Typeface.MONOSPACE
-        })
-        lookRow = LinearLayout(this)
-        column.addView(HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(lookRow)
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         preview = ImageView(this).apply {
             adjustViewBounds = true
             setOnTouchListener { v, e -> onPreviewTouch(v, e) }
         }
-        column.addView(preview, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(260)).apply {
-            topMargin = dp(16)
-        })
-        column.addView(TextView(this).apply {
-            text = "This is what a widget with this look opens on. Tap the wave for the next view; " +
-                "tap ☀ or ☾ to switch between the sun and the moon."
-            alpha = 0.85f
-        })
-        deleteButton = Button(this).apply {
-            text = "Delete"
-            setOnClickListener { askDelete() }
+        column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(8), dp(24), dp(32))
         }
-        column.addView(LinearLayout(this).apply {
-            addView(Button(context).apply {
-                text = "Rename"
-                setOnClickListener { askName() }
-            })
-            addView(deleteButton)
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        column.addView(TextView(this).apply {
-            text = "Style"
-            textSize = 16f
-            typeface = Typeface.MONOSPACE
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
-        addThemes(column)
-        addChoices(column, "Background", Background.entries, { it.background }) { s, v -> s.copy(background = v) }
-        addChoices(column, "Font", TextFont.entries, { it.font }) { s, v -> s.copy(font = v) }
-        addChoices(column, "Text size", TextScale.entries, { it.size }) { s, v -> s.copy(size = v) }
-        val colour = addChoices(column, "Text color", InkColor.entries, { it.ink }) { s, v -> s.copy(ink = v) }
-        // A theme's own card has its own text; off it, the wallpaper decides.
-        marks += {
-            val themed = look.style.theme != Theme.PLAIN && look.style.background == Background.SOLID
-            colour.visibility = if (themed) View.GONE else View.VISIBLE
-        }
-        addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
-        addChoices(column, "Bottom line", BottomLine.entries, { it.bottomLine }) { s, v -> s.copy(bottomLine = v) }
-
-        placeText = TextView(this).apply {
-            textSize = 16f
-            typeface = Typeface.MONOSPACE
-        }
-        column.addView(placeText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
-        search = EditText(this).apply {
-            hint = "Town, or latitude, longitude"
-            setSingleLine()
-            addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-                override fun afterTextChanged(s: Editable?) = onQuery(s?.toString() ?: "")
-            })
-        }
-        column.addView(search)
-        results = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        column.addView(results)
-        column.addView(Button(this).apply {
-            text = "Use this device's location"
-            setOnClickListener { useDeviceLocation(look.id) }
-        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
-        column.addView(TextView(this).apply {
-            text = "To add the widget, long-press your home screen and choose Widgets, then Hippie Widgets, then a look. " +
-                "Everything is worked out on this device. The app has no internet access. We prefer it out here. Towns are from GeoNames (geonames.org), CC BY 4.0."
-            alpha = 0.85f
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
-
         page = ScrollView(this).apply { addView(column) }
-        // The keyboard opening takes the bottom of the page, search and all.
-        var room = 0
-        page.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-            val now = page.height - page.paddingTop - page.paddingBottom
-            if (now < room) showSearch()
-            room = now
+        val all = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            // Take focus first, so the search box (and the keyboard) wait
+            // until it's tapped.
+            isFocusableInTouchMode = true
+            descendantFocusability = LinearLayout.FOCUS_BEFORE_DESCENDANTS
+            addView(header, LinearLayout.LayoutParams(-1, dp(64)))
+            addView(preview, LinearLayout.LayoutParams(-1, previewHeight()).apply { setMargins(dp(24), dp(4), dp(24), dp(8)) })
+            addView(page, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        setContentView(page)
-        keepClearOfBars(page)
-        // After a rotation, stay on the look that was open.
+        setContentView(all)
+        keepClearOfBars(all)
+        // After a rotation, stay on the look and the screen that were open.
+        if (savedInstanceState != null) {
+            screen = Screen.entries.firstOrNull { it.name == savedInstanceState.getString("screen") } ?: Screen.LOOK
+            sky = Sky.of(savedInstanceState.getString("sky")) ?: Sky.SUN
+        }
         openedFrom(intent, choose = savedInstanceState == null)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("screen", screen.name)
+        outState.putString("sky", sky.name)
+    }
+
+    /** It stays put while the settings scroll, so it can't take the page. */
+    private fun previewHeight() = minOf(dp(210), resources.displayMetrics.heightPixels * 3 / 10)
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        @Suppress("DEPRECATION")
+        if (screen == Screen.LOOK) super.onBackPressed() else go(Screen.LOOK)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        screen = Screen.LOOK
         openedFrom(intent, choose = true)
-        page.scrollTo(0, 0)
     }
 
     /** Opened from a widget: show that widget's look. */
     private fun openedFrom(intent: Intent, choose: Boolean) {
         val widget = intent.getIntExtra(SolarWidget.EXTRA_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
         if (choose && widget in SolarWidget.allIds(this)) book.editing = book.showing(widget).look.id
-        showLook()
+        go(screen)
     }
 
     override fun onResume() {
         super.onResume()
         // The page must name the look that edits go to.
-        if (shown != look.id) showLook()
+        if (shown != look.id) go(Screen.LOOK)
         main.post(tick)
     }
 
@@ -216,44 +179,245 @@ class MainActivity : Activity() {
     }
 
     /** Fills the page in for the look being edited. */
-    private fun showLook() {
+    private fun go(to: Screen, message: String = "") {
+        screen = to
         shown = look.id
-        showLookRow()
-        marks.forEach { it() }
-        deleteButton.isEnabled = book.looks().size > 1
-        // Also drops any search still running, which was for another look.
+        tried = if (to == Screen.SKY && look.of(sky).on) look.open(sky) else null
+        // Also drops any search still running.
         leaveSearch()
-        search.setText("")
-        showPlace()
+        searchSeq++
+        placeText = null
+        search = null
+        results = null
+        marks.clear()
+        header.removeAllViews()
+        column.removeAllViews()
+        // The keyboard needs the room.
+        preview.visibility = if (to == Screen.PLACE) View.GONE else View.VISIBLE
+        when (to) {
+            Screen.LOOK -> { showTabs(); fillLook() }
+            Screen.SKY -> { showBack(sky.label); fillSky() }
+            Screen.STYLE -> { showBack("Style"); fillStyle() }
+            Screen.PLACE -> { showBack("Place"); fillPlace() }
+        }
+        marks.forEach { it() }
+        page.scrollTo(0, 0)
         redraw()
+        if (message.isNotEmpty()) say(message)
     }
 
-    private fun showLookRow() {
-        val open = look.id
-        lookRow.removeAllViews()
-        fun add(label: String, on: Boolean, tapped: () -> Unit) {
-            val chip = TextView(this).apply {
-                text = label
-                gravity = Gravity.CENTER
-                minHeight = dp(44)
-                setPadding(dp(14), 0, dp(14), 0)
-                setOnClickListener { tapped() }
-            }
-            mark(chip, on)
-            lookRow.addView(chip, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+    private fun say(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
+
+    private fun showBack(title: String) {
+        header.addView(TextView(this).apply {
+            text = "‹  $title"
+            textSize = 22f
+            setTypeface(typeface, Typeface.BOLD)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(24), 0, dp(24), 0)
+            contentDescription = "Back from $title"
+            setOnClickListener { go(Screen.LOOK) }
+        }, LinearLayout.LayoutParams(-2, -1))
+    }
+
+    /** The looks, and a way to start another. */
+    private fun showTabs() {
+        val row = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(24), 0, dp(24), 0)
+        }
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row, LinearLayout.LayoutParams(-2, -1))
+        }
+        header.addView(scroller, LinearLayout.LayoutParams(-1, -1))
+        fun chip(label: String, tapped: () -> Unit) = TextView(this).apply {
+            text = label
+            textSize = 16f
+            gravity = Gravity.CENTER
+            minHeight = dp(44)
+            setPadding(dp(14), 0, dp(14), 0)
+            setOnClickListener { tapped() }
+            row.addView(this, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
+        }
+        for (l in book.looks()) {
+            val chip = chip(l.name) { edit(l.id) }
+            mark(chip, l.id == look.id)
             // Once it's laid out, bring the open look into view.
-            if (on) chip.post { (lookRow.parent as HorizontalScrollView).scrollTo(chip.left - dp(24), 0) }
+            if (l.id == look.id) chip.post { scroller.scrollTo(chip.left - dp(24), 0) }
         }
-        for (l in book.looks()) add(l.name, l.id == open) { edit(l.id) }
-        add("+ New", false) {
-            edit(book.copy(look.id).id)
-            askName()
+        chip("+ New") { edit(book.fresh(look.id).id, if (look.place == null) "A fresh look." else "A fresh look, with your place filled in.") }
+    }
+
+    private fun heading(name: String) = column.addView(TextView(this).apply {
+        text = name
+        textSize = 16f
+        setTypeface(typeface, Typeface.BOLD)
+    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(18); bottomMargin = dp(6) })
+
+    private fun note(words: String) = column.addView(TextView(this).apply {
+        text = words
+        alpha = 0.85f
+    }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+
+    private fun button(name: String, tapped: () -> Unit) = Button(this).apply {
+        text = name
+        isAllCaps = false
+        textSize = 16f
+        setOnClickListener { tapped() }
+    }
+
+    private fun fillLook() {
+        heading("Theme")
+        addThemes(column)
+
+        heading("Shows")
+        val skies = Rows<Sky>(this) { order ->
+            keep(look.reordered(order))
+            marks.forEach { it() }
+        }
+        for (s in look.skies.map { it.sky }) {
+            val row = skies.add(
+                s.label, item = s, on = look.of(s).on,
+                open = { sky = s; go(Screen.SKY) },
+                flip = { on -> look.of(s).on == on || accept(look.toggled(s)) },
+            )
+            marks += {
+                val views = look.of(s).showing.size
+                row.detail = when {
+                    !look.of(s).on -> "Off"
+                    look.opening().sky == s -> "Opens on this"
+                    else -> if (views == 1) "1 view" else "$views views"
+                }
+            }
+        }
+        column.addView(skies)
+
+        val more = Rows<Sky>(this)
+        more.add("Style", look.style.run { "${background.label}, ${font.label}, ${size.label}" }, open = { go(Screen.STYLE) })
+        more.add(
+            "Place", look.place?.let { p -> listOf(p.name, p.detail).filter { it.isNotBlank() }.joinToString(", ") }
+                ?: "Not chosen yet. The sun is somewhere.",
+            open = { go(Screen.PLACE) },
+        )
+        column.addView(more, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+
+        val buttons = LinearLayout(this)
+        fun add(b: Button) = buttons.addView(b, LinearLayout.LayoutParams(0, dp(56), 1f))
+        add(button("Duplicate") { edit(book.copy(look.id).id, "Copied. Change whatever you like.") })
+        add(button("Rename") { askName() })
+        add(button("Delete") { askDelete() })
+        column.addView(buttons, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+
+        note(
+            "To add the widget, long-press your home screen and choose Widgets, then Hippie Widgets, then a look. " +
+                "Everything is worked out on this device. The app has no internet access. We prefer it out here. " +
+                "Towns are from GeoNames (geonames.org), CC BY 4.0.",
+        )
+    }
+
+    private fun fillSky() {
+        val s = sky
+        heading("Tapping goes through")
+        val views = Rows<Face>(this) { order ->
+            keep(look.reordered(s, order))
+            marks.forEach { it() }
+        }
+        val examples = mutableMapOf<Face, Snapshot>()
+        for (f in look.of(s).faces.map { it.face }) {
+            val row = views.add(
+                f.label, item = f, on = f in look.of(s).showing,
+                flip = { on -> (f in look.of(s).showing) == on || accept(look.toggled(s, f)) },
+            )
+            marks += {
+                val words = examples[f]?.example.orEmpty().ifEmpty { f.about }
+                row.detail = if (look.of(s).showing.first() == f) "$words · shows first" else words
+            }
+        }
+        column.addView(views)
+
+        heading("Bottom line")
+        val lines = Rows<Face>(this)
+        val time = lines.add("Current time", on = look.of(s).time, flip = { keep(look.lines(s, it, look.of(s).fact)); true })
+        val noon = if (s == Sky.SUN) "Solar noon and other facts" else "Lunar noon and other facts"
+        val fact = lines.add(noon, on = look.of(s).fact, flip = { keep(look.lines(s, look.of(s).time, it)); true })
+        column.addView(lines)
+        marks += {
+            examples[Face.TIMES]?.let {
+                time.detail = it.time
+                fact.detail = it.fact
+            }
+        }
+
+        // What each says right now, once it's worked out.
+        val place = look.place ?: return
+        val id = look.id
+        thread(name = "hippie-widgets-examples") {
+            val now = System.currentTimeMillis().toDouble()
+            val found = runCatching {
+                s.faces.associateWith { f -> SolarApp.withClock(this) { it.snapshot(place, s, f, now) } }
+            }.getOrNull() ?: return@thread
+            main.post {
+                if (screen != Screen.SKY || sky != s || look.id != id) return@post
+                examples += found
+                marks.forEach { it() }
+            }
         }
     }
 
-    private fun edit(id: Int) {
+    private fun fillStyle() {
+        addChoices(column, "Background", Background.entries, { it.background }) { s, v -> s.copy(background = v) }
+        val colour = addChoices(column, "Text color", InkColor.entries, { it.ink }) { s, v -> s.copy(ink = v) }
+        // A theme's own card has its own text; off it, the wallpaper decides.
+        marks += {
+            val themed = look.style.theme != Theme.PLAIN && look.style.background == Background.SOLID
+            colour.visibility = if (themed) View.GONE else View.VISIBLE
+        }
+        addChoices(column, "Font", TextFont.entries, { it.font }) { s, v -> s.copy(font = v) }
+        addChoices(column, "Text size", TextScale.entries, { it.size }) { s, v -> s.copy(size = v) }
+        addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
+    }
+
+    private fun fillPlace() {
+        placeText = TextView(this).apply {
+            textSize = 16f
+            column.addView(this)
+        }
+        search = EditText(this).apply {
+            hint = "Town, or latitude, longitude"
+            setSingleLine()
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) = onQuery(s?.toString() ?: "")
+            })
+            column.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        }
+        results = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            column.addView(this)
+        }
+        column.addView(
+            button("Use this device's location") { useDeviceLocation(look.id) },
+            LinearLayout.LayoutParams(-2, dp(56)).apply { topMargin = dp(12) },
+        )
+        showPlace()
+    }
+
+    /** Keeps a change to what's on, or says why not. */
+    private fun accept(edited: Look?): Boolean {
+        if (edited == null) {
+            say("One has to stay on. It gets lonely out there.")
+            return false
+        }
+        keep(edited)
+        marks.forEach { it() }
+        return true
+    }
+
+    private fun edit(id: Int, message: String = "") {
         book.editing = id
-        showLook()
+        go(Screen.LOOK, message)
     }
 
     private fun askName() {
@@ -273,7 +437,7 @@ class MainActivity : Activity() {
             .setView(box)
             .setPositiveButton("Save") { _, _ ->
                 book.save(book.look(named.id).copy(name = field.text.toString()))
-                showLookRow()
+                go(Screen.LOOK)
             }
             .setNegativeButton("Cancel", null)
             .show()
@@ -281,7 +445,11 @@ class MainActivity : Activity() {
 
     private fun askDelete() {
         val doomed = look
-        val next = book.looks().firstOrNull { it.id != doomed.id } ?: return
+        val next = book.looks().firstOrNull { it.id != doomed.id }
+        if (next == null) {
+            say("This is your last look. It stays.")
+            return
+        }
         AlertDialog.Builder(this)
             .setMessage("Delete \"${doomed.name}\"? The sun won't mind. Widgets using it will switch to \"${next.name}\".")
             .setPositiveButton("Delete") { _, _ ->
@@ -295,7 +463,7 @@ class MainActivity : Activity() {
 
     private fun showPlace() {
         val place = look.place
-        placeText.text = if (place == null) "No place for this look yet. The sun is somewhere." else "Place for this look: ${place.name}" +
+        placeText?.text = if (place == null) "No place for this look yet. The sun is somewhere." else "Place for this look: ${place.name}" +
             (if (place.detail.isNotBlank()) ", ${place.detail}" else "")
     }
 
@@ -344,10 +512,6 @@ class MainActivity : Activity() {
 
     /** The themes, each shown in its own colours, in a row that scrolls. */
     private fun addThemes(column: LinearLayout) {
-        column.addView(TextView(this).apply {
-            text = "Theme"
-            alpha = 0.85f
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         val row = LinearLayout(this)
         val scroller = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
@@ -385,16 +549,18 @@ class MainActivity : Activity() {
                 }
             }
         }
-        column.addView(scroller, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        column.addView(scroller, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun redraw() {
         val width = preview.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(48))
-        val showing = look.opening()
+        if (preview.visibility != View.VISIBLE) return
+        val height = previewHeight()
+        val showing = tried ?: look.opening()
         // A slow drawing of an earlier look mustn't land on top of this one.
         val seq = ++drawSeq
         thread(name = "hippie-widgets-preview") {
-            val bitmap = drawShowing(this, showing, width, dp(260), noPlace = "Choose a place below")
+            val bitmap = drawShowing(this, showing, width, height, noPlace = "Tap Place below to choose a town")
             val backdrop = backdrop(showing.look)
             main.post {
                 if (seq != drawSeq) return@post
@@ -409,24 +575,35 @@ class MainActivity : Activity() {
     private fun onPreviewTouch(v: View, e: MotionEvent): Boolean {
         if (e.action != MotionEvent.ACTION_UP) return true
         val density = resources.displayMetrics.density
-        val header = Renderer.HEADER_DP * density
-        val right = v.width - Renderer.RIGHT_DP * density
+        val buttonsHigh = Renderer.HEADER_DP * density
         val toggle = Renderer.TOGGLE_DP * density
+        val now = tried ?: look.opening()
+        // Counting from the right-hand button.
+        val fromRight = floor((v.width - Renderer.RIGHT_DP * density - e.x) / toggle).toInt()
+        val sky = now.buttons.asReversed().getOrNull(maxOf(0, fromRight))
         when {
-            e.y < header && e.x in (right - 2 * toggle)..(right - toggle) -> open(look.opening().viewTapped("sun"))
-            e.y < header && e.x in (right - toggle)..right -> open(look.opening().viewTapped("moon"))
-            e.y >= header -> open(look.opening().waveTapped())
-            else -> search.requestFocus()
+            e.y >= buttonsHigh -> now.waveTapped().let {
+                if (it == now) say("Only one view is on, so tapping does nothing. Restful.")
+                tried = it
+            }
+            sky != null -> tried = now.skyTapped(sky)
+            else -> { go(Screen.PLACE); return true }
         }
+        redraw()
         return true
     }
 
-    /** What the preview shows is what the look opens on. */
-    private fun open(showing: Showing) = keep(showing.look.copy(view = showing.view, state = showing.state))
-
     /** Saves an edited look, and redraws the preview and the widgets. */
     private fun keep(edited: Look) {
+        val before = look
         book.save(edited)
+        // Follow a change to what it shows; otherwise stay where taps led.
+        val kept = tried?.takeIf { before.skies == edited.skies }
+        tried = when {
+            kept != null -> kept.copy(look = look)
+            screen == Screen.SKY && look.of(sky).on -> look.open(sky)
+            else -> null
+        }
         redraw()
         SolarWidget.refreshAll(this)
     }
@@ -442,14 +619,15 @@ class MainActivity : Activity() {
     }
 
     private fun showResults(places: List<Place>, query: String) {
-        results.removeAllViews()
-        if (places.isEmpty() && query.isNotEmpty()) results.addView(TextView(this).apply {
+        val list = results ?: return
+        list.removeAllViews()
+        if (places.isEmpty() && query.isNotEmpty()) list.addView(TextView(this).apply {
             text = "Never heard of it. Try a bigger town nearby, or its latitude and longitude, like 36.85, -75.98."
             alpha = 0.85f
             setPadding(0, dp(10), 0, dp(10))
         })
         for (p in places) {
-            results.addView(TextView(this).apply {
+            list.addView(TextView(this).apply {
                 text = if (p.detail.isNotBlank()) "${p.name}  ·  ${p.detail}" else p.name
                 textSize = 16f
                 setPadding(0, dp(10), 0, dp(10))
@@ -457,18 +635,12 @@ class MainActivity : Activity() {
                 setOnClickListener { pick(p, look.id) }
             })
         }
-        showSearch()
     }
 
-    /** The box keeps the focus until told otherwise, and the page follows it. */
     private fun leaveSearch() {
-        search.clearFocus()
-        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(search.windowToken, 0)
-    }
-
-    /** While searching, keeps the box and what it found above the keyboard. */
-    private fun showSearch() {
-        page.post { if (search.hasFocus()) page.smoothScrollTo(0, placeText.top) }
+        val box = search ?: return
+        box.clearFocus()
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(box.windowToken, 0)
     }
 
     /** Gives a look its place. A location can take a while to arrive, so the
@@ -477,9 +649,7 @@ class MainActivity : Activity() {
         val target = book.looks().firstOrNull { it.id == id } ?: return
         keep(target.copy(place = place))
         if (id != look.id) return
-        leaveSearch()
-        search.setText("")
-        showPlace()
+        if (screen == Screen.PLACE) go(Screen.LOOK)
     }
 
     private fun useDeviceLocation(id: Int) {
@@ -516,7 +686,7 @@ class MainActivity : Activity() {
 
     /** How finding the location is going, while its look is still open. */
     private fun say(id: Int, text: String) {
-        if (id == look.id) placeText.text = text
+        if (id == look.id) placeText?.text = text
     }
 
     private fun pickLocation(loc: Location, id: Int) {

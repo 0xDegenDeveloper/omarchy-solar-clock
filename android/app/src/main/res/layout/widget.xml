@@ -37,12 +37,12 @@
                     android:layout_weight="1" />
 
                 <FrameLayout
-                    android:id="@+id/tap_sun"
+                    android:id="@+id/tap_first"
                     android:layout_width="36dp"
                     android:layout_height="match_parent" />
 
                 <FrameLayout
-                    android:id="@+id/tap_moon"
+                    android:id="@+id/tap_second"
                     android:layout_width="36dp"
                     android:layout_height="match_parent" />
 

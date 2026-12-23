@@ -17,9 +17,10 @@ class LookBookTest {
     private val home = Place("Virginia Beach", "", 36.85293, -75.97799, "America/New_York")
     private val tokyo = Place("Tokyo", "Japan", 35.6895, 139.69171, "Asia/Tokyo")
     private val book = book()
+    private val moonFirst = startingSkies().reversed()
 
     @Test fun startsWithOneLook() {
-        assertEquals(listOf(Look(1, "My look", null, "sun", 0, Style())), book.looks())
+        assertEquals(listOf(Look(1, "My look", null, startingSkies(), Style())), book.looks())
     }
 
     @Test fun oldSettingsBecomeTheFirstLook() {
@@ -30,18 +31,22 @@ class LookBookTest {
         val s = old.showing(42)
         assertEquals("My look", s.look.name)
         assertEquals(tokyo, s.look.place)
-        assertEquals("moon", s.view)
-        assertEquals(1, s.mode)
-        assertEquals(Style(background = Background.GLASS, bottomLine = BottomLine.HIDDEN), s.look.style)
+        // It opened on the moon's third view, with no line under it.
+        assertEquals(Sky.MOON to Face.MONTH, s.sky to s.face)
+        assertEquals(Face.TIMES, s.waveTapped().face)
+        assertEquals(listOf(Sky.MOON, Sky.SUN), s.buttons)
+        assertTrue(s.look.skies.none { it.time || it.fact })
+        assertEquals(Style(background = Background.GLASS), s.look.style)
     }
 
     @Test fun looksKeepTheirOwnPlaceAndStyle() {
         val b = book.copy(1)
         assertEquals("My look copy", b.name)
-        book.save(b.copy(name = "Lock", place = tokyo, view = "moon", style = Style(ink = InkColor.WHITE)))
+        book.save(b.copy(name = "Lock", place = tokyo, skies = moonFirst, style = Style(ink = InkColor.WHITE)))
         book.save(book.look(1).copy(place = home))
         assertEquals(home, book.look(1).place)
         assertEquals(tokyo, book.look(b.id).place)
+        assertEquals(moonFirst, book.look(b.id).skies)
         assertEquals(Style(), book.look(1).style)
         assertEquals(listOf("My look", "Lock"), book.looks().map { it.name })
     }
@@ -68,20 +73,35 @@ class LookBookTest {
         assertEquals(24, book.look(1).name.length)
     }
 
+    /** Looks and widgets saved by 0.7 and before. */
+    @Test fun olderLooksAndTapsCarryOver() {
+        val old = book(
+            "looks" to "1,2", "nextLook" to "3", "look.1.view" to "sun", "look.1.state" to "1", "look.2.view" to "moon",
+            "look.2.bottomLine" to "HIDDEN", "widgets" to "10,11", "widget.10.look" to "1", "widget.10.view" to "moon",
+            "widget.10.state" to "2", "widget.11.look" to "2",
+        )
+        assertEquals(Sky.SUN to Face.COUNTDOWN, old.look(1).opening().let { it.sky to it.face })
+        assertEquals(Sky.MOON to Face.MONTH, old.showing(10).let { it.sky to it.face })
+        assertEquals(Sky.MOON to Face.TIMES, old.showing(11).let { it.sky to it.face })
+        assertTrue(old.look(1).skies.all { it.time && it.fact && it.on })
+        assertTrue(old.look(2).skies.none { it.time || it.fact })
+        val before = old.look(2)
+        old.save(before)
+        assertEquals(before, old.look(2))
+    }
+
     @Test fun tapsStayOnOneWidget() {
         book.assign(10, 1)
         book.assign(11, 1)
         book.tapWave(10)
-        assertEquals(1, book.showing(10).state)
-        book.tapView(10, "moon")
-        assertEquals("moon", book.showing(10).view)
-        assertEquals(0, book.showing(10).state)
-        book.tapView(10, "moon")
-        assertEquals("sun", book.showing(10).view)
+        assertEquals(Face.COUNTDOWN, book.showing(10).face)
+        book.tapSky(10, Sky.MOON)
+        assertEquals(Sky.MOON to Face.TIMES, book.showing(10).let { it.sky to it.face })
+        book.tapSky(10, Sky.MOON)
+        assertEquals(Sky.SUN, book.showing(10).sky)
         repeat(3) { book.tapWave(10) }
-        assertEquals(0, book.showing(10).state)
-        assertEquals(Showing(book.look(1), "sun", 0), book.showing(11))
-        assertEquals("sun", book.look(1).view)
+        assertEquals(Face.TIMES, book.showing(10).face)
+        assertEquals(book.look(1).opening(), book.showing(11))
     }
 
     @Test fun editsReachWidgets() {
@@ -89,21 +109,40 @@ class LookBookTest {
         book.tapWave(10)
         book.save(book.look(1).copy(style = Style(background = Background.NONE)))
         assertEquals(Background.NONE, book.showing(10).look.style.background)
-        assertEquals(1, book.showing(10).state) // a style edit keeps the widget's own tap
-        book.save(book.look(1).copy(view = "moon"))
-        assertEquals("moon", book.showing(10).view)
-        assertEquals(0, book.showing(10).state)
+        assertEquals(Face.COUNTDOWN, book.showing(10).face) // a style edit keeps the widget's own tap
+        book.save(book.look(1).lines(Sky.SUN, time = false, fact = true))
+        assertEquals(Face.COUNTDOWN, book.showing(10).face)
+        book.save(book.look(1).copy(skies = moonFirst))
+        assertEquals(Sky.MOON to Face.TIMES, book.showing(10).let { it.sky to it.face })
         book.tapWave(10)
         book.save(book.look(1).copy(place = tokyo))
-        assertEquals(0, book.showing(10).state)
+        assertEquals(Face.TIMES, book.showing(10).face)
+    }
+
+    @Test fun aWidgetLeavesWhatIsTurnedOff() {
+        book.assign(10, 1)
+        book.tapWave(10)
+        book.save(book.look(1).toggled(Sky.SUN, Face.COUNTDOWN)!!)
+        assertEquals(Face.TIMES, book.showing(10).face)
+        book.tapSky(10, Sky.MOON)
+        book.save(book.look(1).toggled(Sky.MOON)!!)
+        assertEquals(book.look(1).opening(), book.showing(10))
     }
 
     /** Widgets from before this version have no entry until they're tapped. */
     @Test fun editsReachWidgetsNeverAssigned() {
         book.tapWave(42)
-        assertEquals(1, book.showing(42).state)
-        book.save(book.look(1).copy(view = "moon"))
-        assertEquals(Showing(book.look(1), "moon", 0), book.showing(42))
+        assertEquals(Face.COUNTDOWN, book.showing(42).face)
+        book.save(book.look(1).copy(skies = moonFirst))
+        assertEquals(book.look(1).opening(), book.showing(42))
+    }
+
+    @Test fun aFreshLookKeepsOnlyThePlace() {
+        book.save(book.look(1).copy(place = tokyo, skies = moonFirst, style = Style(theme = Theme.ALMANAC)))
+        val fresh = book.fresh(1)
+        assertEquals(Look(2, "Look 2", tokyo, startingSkies(), Style()), fresh)
+        assertEquals(fresh, book.look(2))
+        assertEquals(book.look(1).copy(id = 3, name = "My look copy"), book.copy(1))
     }
 
     @Test fun deletingMovesWidgetsToTheFirst() {
@@ -112,7 +151,7 @@ class LookBookTest {
         book.tapWave(10)
         book.editing = b.id
         assertTrue(book.delete(b.id))
-        assertEquals(Showing(book.look(1), "sun", 0), book.showing(10))
+        assertEquals(book.look(1).opening(), book.showing(10))
         assertEquals(1, book.editing)
         assertFalse(book.delete(1))
         assertTrue(book.copy(1).id != b.id)

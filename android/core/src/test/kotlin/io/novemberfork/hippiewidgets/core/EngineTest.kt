@@ -31,11 +31,11 @@ class EngineTest {
     @Test fun placesKeepTheirOwnMoon() {
         val tokyo = Place("Tokyo", "", 35.6895, 139.69171, "Asia/Tokyo")
         val shared = Clock(engine)
-        val a = shared.snapshot(home, "moon", 0, false, now)
-        val b = shared.snapshot(tokyo, "moon", 0, false, now)
-        assertEquals(a, shared.snapshot(home, "moon", 0, false, now))
-        assertEquals(b, shared.snapshot(tokyo, "moon", 0, false, now))
-        assertEquals(b, Clock(engine).snapshot(tokyo, "moon", 0, false, now))
+        val a = shared.snapshot(home, Sky.MOON, Face.TIMES, now)
+        val b = shared.snapshot(tokyo, Sky.MOON, Face.TIMES, now)
+        assertEquals(a, shared.snapshot(home, Sky.MOON, Face.TIMES, now))
+        assertEquals(b, shared.snapshot(tokyo, Sky.MOON, Face.TIMES, now))
+        assertEquals(b, Clock(engine).snapshot(tokyo, Sky.MOON, Face.TIMES, now))
         assertEquals(2, shared.moonEventRuns)
     }
 
@@ -69,35 +69,45 @@ class EngineTest {
     }
 
     @Test fun eachViewsLine() {
-        assertEquals("7:08 PM now · Solar noon tomorrow 11:53 AM", clock.snapshot(home, "sun", 0, false, now).line)
-        assertEquals("7:08 PM now · Solar noon in 16h 45m", clock.snapshot(home, "sun", 0, true, now).line)
-        assertEquals("Day 1m 7s shorter than yesterday", clock.snapshot(home, "sun", 1, false, now).line)
-        assertEquals("7:08 PM now · Lunar noon tomorrow 6:13 AM", clock.snapshot(home, "moon", 0, false, now).line)
-        assertEquals("53% · 8 days until new moon", clock.snapshot(home, "moon", 1, false, now).line)
+        fun lines(sky: Sky, face: Face) = clock.snapshot(home, sky, face, now).let { it.time to it.fact }
+        assertEquals("7:08 PM now" to "Solar noon tomorrow 11:53 AM", lines(Sky.SUN, Face.TIMES))
+        assertEquals("7:08 PM now" to "Solar noon in 16h 45m", lines(Sky.SUN, Face.COUNTDOWN))
+        assertEquals("7:08 PM now" to "Day 1m 7s shorter than yesterday", lines(Sky.SUN, Face.LENGTH))
+        assertEquals("7:08 PM now" to "Lunar noon tomorrow 6:13 AM", lines(Sky.MOON, Face.TIMES))
+        assertEquals("7:08 PM now" to "53% · 8 days until new moon", lines(Sky.MOON, Face.MONTH))
         assertEquals("Sunrise @ 6:58 AM, 11h 50m", clock.tooltip(home, now))
     }
 
+    @Test fun eachViewsExample() {
+        assertEquals("Sunrise 6:58 AM", clock.snapshot(home, Sky.SUN, Face.TIMES, now).example)
+        assertEquals("Sunrise in 11h 50m", clock.snapshot(home, Sky.SUN, Face.COUNTDOWN, now).example)
+        assertEquals("Daylight 9h 51m", clock.snapshot(home, Sky.SUN, Face.LENGTH, now).example)
+        assertEquals("Moonrise 11:39 PM", clock.snapshot(home, Sky.MOON, Face.TIMES, now).example)
+        assertEquals("New moon Dec 8", clock.snapshot(home, Sky.MOON, Face.MONTH, now).example)
+        assertEquals("", Snapshot.EMPTY.example)
+    }
+
     @Test fun eachViewsPicture() {
-        val sun = clock.snapshot(home, "sun", 0, false, now)
+        val sun = clock.snapshot(home, Sky.SUN, Face.TIMES, now)
         assertEquals(Clock.STEPS + 1, sun.heights.size)
         assertEquals(LabelMode.CLOCK, sun.labelMode)
         assertNotNull(sun.nowFraction)
         assertEquals(listOf("6:57 AM", "4:48 PM", "6:58 AM"), sun.markers.map { it.clock })
 
-        val lengths = clock.snapshot(home, "sun", 1, false, now)
+        val lengths = clock.snapshot(home, Sky.SUN, Face.LENGTH, now)
         assertEquals(LabelMode.SECTIONS, lengths.labelMode)
         assertEquals(listOf(true to "9h 51m", false to "14h 10m"), lengths.sections.map { it.day to it.text })
 
-        val moon = clock.snapshot(home, "moon", 0, true, now)
+        val moon = clock.snapshot(home, Sky.MOON, Face.COUNTDOWN, now)
         assertEquals(LabelMode.WHEN, moon.labelMode)
         assertTrue(moon.markers.isNotEmpty() && moon.markers.all { it.kind.startsWith("moon") })
         assertTrue(moon.heights.all { it in -1.0..1.0 })
 
-        val cycle = clock.snapshot(home, "moon", 1, false, now)
+        val cycle = clock.snapshot(home, Sky.MOON, Face.MONTH, now)
         assertEquals(listOf("Nov 24" to "peak", "Dec 8" to "trough"), cycle.markers.map { it.text to it.place })
     }
 
     @Test fun noPlaceDrawsNothing() {
-        assertEquals(Snapshot.EMPTY, clock.snapshot(null, "sun", 0, false, now))
+        assertEquals(Snapshot.EMPTY, clock.snapshot(null, Sky.SUN, Face.TIMES, now))
     }
 }

@@ -24,23 +24,29 @@ class LookBook(private val settings: Settings) {
     /** The look, or the first one if there is none by that id. */
     fun look(id: Int): Look = looks().let { all -> all.firstOrNull { it.id == id } ?: all.first() }
 
-    /** Keeps an edited look. If what it opens on or its place changed, its
+    /** Keeps an edited look. If what it opens on, or its place, changed, its
      *  widgets go back to that, forgetting their own taps. */
     fun save(look: Look) {
         val old = looks().firstOrNull { it.id == look.id } ?: return
         val changes = write(look.copy(name = tidy(look.name).ifEmpty { old.name }))
-        if (look.view != old.view || look.state != old.state || look.place != old.place) {
+        val opens = look.opening()
+        val opened = old.opening()
+        if (opens.sky != opened.sky || opens.face != opened.face || look.place != old.place) {
             widgetsOf(look.id).forEach { changes += untapped(it) }
         }
         settings.edit(changes)
     }
 
     /** A new look that starts out the same as this one. */
-    fun copy(id: Int): Look {
-        val from = look(id)
+    fun copy(id: Int): Look = look(id).let { from -> add { from.copy(id = it, name = tidy("${from.name} copy")) } }
+
+    /** A new look with nothing changed yet, for the same place as this one. */
+    fun fresh(id: Int): Look = look(id).let { from -> add { Look(it, "Look $it", from.place, startingSkies(), Style()) } }
+
+    private fun add(make: (Int) -> Look): Look {
         val ids = ids()
         val new = settings.get("nextLook")?.toIntOrNull() ?: (ids.max() + 1)
-        val made = from.copy(id = new, name = tidy("${from.name} copy"))
+        val made = make(new)
         settings.edit(write(made) + mapOf("looks" to (ids + new).joinToString(","), "nextLook" to "${new + 1}"))
         return made
     }
@@ -51,7 +57,7 @@ class LookBook(private val settings: Settings) {
         val left = ids() - id
         if (left.isEmpty() || left.size == ids().size) return false
         val changes = mutableMapOf<String, String?>("looks" to left.joinToString(","))
-        (FIELDS + "title").forEach { changes["look.$id.$it"] = null }
+        (FIELDS + OLDER + "title").forEach { changes["look.$id.$it"] = null }
         widgetsOf(id).forEach {
             changes["widget.$it.look"] = "${left.first()}"
             changes += untapped(it)
@@ -67,11 +73,12 @@ class LookBook(private val settings: Settings) {
 
     fun showing(widget: Int): Showing {
         val look = look(settings.get("widget.$widget.look")?.toIntOrNull() ?: 0)
-        return Showing(
-            look,
-            view(settings.get("widget.$widget.view")) ?: look.view,
-            state(settings.get("widget.$widget.state")) ?: look.state,
-        )
+        // Its own taps, unless what they led to has been turned off.
+        val sky = Sky.of(settings.get("widget.$widget.view"))?.takeIf { look.of(it).on } ?: return look.opening()
+        val face = settings.get("widget.$widget.state").let { kept ->
+            sky.faces.firstOrNull { it.name == kept } ?: state(kept)?.let { sky.faces[it] }
+        }
+        return if (face != null && face in look.of(sky).showing) Showing(look, sky, face) else look.open(sky)
     }
 
     fun assign(widget: Int, look: Int) =
@@ -79,7 +86,7 @@ class LookBook(private val settings: Settings) {
 
     fun tapWave(widget: Int) = keep(widget, showing(widget).waveTapped())
 
-    fun tapView(widget: Int, name: String) = keep(widget, showing(widget).viewTapped(name))
+    fun tapSky(widget: Int, sky: Sky) = keep(widget, showing(widget).skyTapped(sky))
 
     fun forget(widget: Int) =
         settings.edit(untapped(widget) + listed(widgets() - widget) + ("widget.$widget.look" to null))
@@ -98,8 +105,8 @@ class LookBook(private val settings: Settings) {
     private fun keep(widget: Int, now: Showing) = settings.edit(
         listed(widgets() + widget) + mapOf(
             "widget.$widget.look" to "${now.look.id}",
-            "widget.$widget.view" to now.view,
-            "widget.$widget.state" to "${now.state}",
+            "widget.$widget.view" to now.sky.name,
+            "widget.$widget.state" to now.face.name,
         ),
     )
 
@@ -133,10 +140,12 @@ class LookBook(private val settings: Settings) {
         val d = Style()
         val style = Style(
             choice(text("background"), d.background), choice(text("font"), d.font), choice(text("size"), d.size),
-            choice(text("ink"), d.ink), choice(text("shading"), d.shading), choice(text("bottomLine"), d.bottomLine),
+            choice(text("ink"), d.ink), choice(text("shading"), d.shading),
             choice(text("theme"), d.theme),
         )
-        return Look(id, name, place, view(text("view")) ?: "sun", state(text("state")) ?: 0, style)
+        val skies = text("skies")?.let { skiesFrom(it) }
+            ?: olderSkies(text("view"), state(text("state")) ?: 0, line = text("bottomLine") != "HIDDEN")
+        return Look(id, name, place, skies, style)
     }
 
     private fun write(look: Look): MutableMap<String, String?> {
@@ -148,19 +157,16 @@ class LookBook(private val settings: Settings) {
             "latitude" to look.place?.latitude?.toString(),
             "longitude" to look.place?.longitude?.toString(),
             "zone" to look.place?.zone,
-            "view" to look.view,
-            "state" to "${look.state}",
+            "skies" to look.skies.asText(),
             "background" to s.background.name,
             "font" to s.font.name,
             "size" to s.size.name,
             "ink" to s.ink.name,
             "shading" to s.shading.name,
-            "bottomLine" to s.bottomLine.name,
             "theme" to s.theme.name,
-        ).mapKeysTo(mutableMapOf()) { "look.${look.id}.${it.key}" }
+        ).plus(OLDER.map { it to null }).mapKeysTo(mutableMapOf()) { "look.${look.id}.${it.key}" }
     }
 
-    private fun view(text: String?) = text?.takeIf { it == "sun" || it == "moon" }
     private fun state(text: String?) = text?.toIntOrNull()?.takeIf { it in 0..2 }
     private fun numbers(text: String?) = text.orEmpty().split(",").mapNotNull { it.toIntOrNull() }
     private fun tidy(name: String) = name.trim().take(MAX_NAME).trim()
@@ -173,8 +179,11 @@ class LookBook(private val settings: Settings) {
         const val MAX_NAME = 24
         private val WIDGET_FIELDS = listOf("look", "view", "state")
         private val FIELDS = listOf(
-            "name", "detail", "latitude", "longitude", "zone", "view", "state",
-            "background", "font", "size", "ink", "shading", "bottomLine", "theme",
+            "name", "detail", "latitude", "longitude", "zone", "skies",
+            "background", "font", "size", "ink", "shading", "theme",
         )
+
+        /** Now in "skies". */
+        private val OLDER = listOf("view", "state", "bottomLine")
     }
 }

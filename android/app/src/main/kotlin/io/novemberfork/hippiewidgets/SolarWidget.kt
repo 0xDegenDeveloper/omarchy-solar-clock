@@ -15,7 +15,9 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.util.SizeF
 import android.util.TypedValue
+import android.view.View
 import android.widget.RemoteViews
+import io.novemberfork.hippiewidgets.core.Sky
 import io.novemberfork.hippiewidgets.core.WidgetSize
 import io.novemberfork.hippiewidgets.core.guessSizes
 import kotlin.concurrent.thread
@@ -24,7 +26,7 @@ import kotlin.math.roundToInt
 /**
  * The home-screen widget. A launcher shows a picture the app hands it, so the
  * card is drawn into a bitmap (Renderer) with transparent tap areas over it:
- * the wave steps through the views, ☀ ☾ switch body, the place opens the app.
+ * the wave steps through the views, ☀ ☾ switch between them, the place opens the app.
  * Each widget draws the look it was given and keeps its own taps (LookBook).
  * Everything is computed on the device; it refreshes every 15 minutes, on
  * each tap, and when the clock or time zone changes.
@@ -64,7 +66,7 @@ class SolarWidget : AppWidgetProvider() {
                 renderAsync(context, intArrayOf(id))
             }
             ACTION_VIEW -> if (known) {
-                lookBook(context).tapView(id, intent.getStringExtra(EXTRA_VIEW) ?: "sun")
+                Sky.of(intent.getStringExtra(EXTRA_VIEW))?.let { lookBook(context).tapSky(id, it) }
                 renderAsync(context, intArrayOf(id))
             }
             ACTION_TICK -> renderAsync(context, if (known) intArrayOf(id) else allIds(context))
@@ -125,7 +127,7 @@ class SolarWidget : AppWidgetProvider() {
             fun px(dp: Int) = (dp * metrics.density).roundToInt()
             fun draw(sizes: List<WidgetSize>) = drawShowing(
                 context, showing, sizes.map { px(it.width) to px(it.height) }, noPlace = "Tap the place to choose one",
-            ).map { card(context, id, it) }
+            ).map { card(context, id, it, showing.buttons) }
 
             val told = size(context.resources.configuration, manager.getAppWidgetOptions(id))
             if (told != null) return draw(listOf(told)).first()
@@ -147,12 +149,19 @@ class SolarWidget : AppWidgetProvider() {
         }
 
         /** The picture, with its tap areas over it. */
-        private fun card(context: Context, id: Int, picture: Bitmap) =
+        private fun card(context: Context, id: Int, picture: Bitmap, buttons: List<Sky>) =
             RemoteViews(context.packageName, R.layout.widget).apply {
                 setImageViewBitmap(R.id.picture, picture)
                 setOnClickPendingIntent(R.id.tap_wave, tap(context, id, ACTION_WAVE, null))
-                setOnClickPendingIntent(R.id.tap_sun, tap(context, id, ACTION_VIEW, "sun"))
-                setOnClickPendingIntent(R.id.tap_moon, tap(context, id, ACTION_VIEW, "moon"))
+                // Said each time, since a launcher can reuse the last views.
+                listOf(R.id.tap_first, R.id.tap_second).forEachIndexed { i, area ->
+                    val sky = buttons.getOrNull(i)
+                    setViewVisibility(area, if (sky == null) View.GONE else View.VISIBLE)
+                    if (sky != null) {
+                        setOnClickPendingIntent(area, tap(context, id, ACTION_VIEW, sky.name))
+                        setContentDescription(area, sky.label)
+                    }
+                }
                 setOnClickPendingIntent(R.id.tap_place, openApp(context, id))
             }
 

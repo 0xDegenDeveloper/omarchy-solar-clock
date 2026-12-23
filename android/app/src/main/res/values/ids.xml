@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What a screen reader offers on a row that can be moved. -->
+<resources>
+    <item name="move_up" type="id" />
+    <item name="move_down" type="id" />
+</resources>

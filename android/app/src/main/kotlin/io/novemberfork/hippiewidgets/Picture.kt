@@ -19,7 +19,7 @@ fun drawShowing(context: Context, showing: Showing, sizes: List<Pair<Int, Int>>,
     val style = showing.look.style
     val snapshot = runCatching {
         SolarApp.withClock(context) {
-            it.snapshot(place, showing.view, showing.mode, showing.alt, System.currentTimeMillis().toDouble())
+            it.snapshot(place, showing.sky, showing.face, System.currentTimeMillis().toDouble())
         }
     }.getOrNull()
     val ink = style.resolveInk(context)
@@ -27,8 +27,8 @@ fun drawShowing(context: Context, showing: Showing, sizes: List<Pair<Int, Int>>,
         Renderer.draw(
             snapshot ?: Snapshot.EMPTY,
             (place?.name?.takeIf { it.isNotBlank() } ?: "Set location").uppercase(),
-            showing.view, width, height, density, density * res.configuration.fontScale,
-            ink, style,
+            width, height, density, density * res.configuration.fontScale,
+            ink, showing,
             message = when {
                 place == null -> noPlace
                 snapshot == null -> "Couldn't work out the sky. It's still up there."

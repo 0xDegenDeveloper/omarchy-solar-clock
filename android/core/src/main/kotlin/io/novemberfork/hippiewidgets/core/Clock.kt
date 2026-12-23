@@ -30,19 +30,23 @@ data class Section(val day: Boolean, val a: Double, val b: Double, val text: Str
 enum class LabelMode { CLOCK, WHEN, SECTIONS }
 
 /** Everything one view draws: the wave's heights (121 samples, -1..1), where
- *  now is, the labels, and the line under the wave. */
+ *  now is, the labels, and what the line under the wave can say: the time,
+ *  and a fact such as the next noon. `example` is what the view says, in a
+ *  few words, for choosing it by. */
 data class Snapshot(
     val heights: List<Double>,
     val nowFraction: Double?,
     val markers: List<Marker>,
     val sections: List<Section>,
     val labelMode: LabelMode,
-    val line: String,
+    val time: String,
+    val fact: String,
+    val example: String,
 ) {
     val hasCurve: Boolean get() = heights.size > 1
 
     companion object {
-        val EMPTY = Snapshot(emptyList(), null, emptyList(), emptyList(), LabelMode.CLOCK, "")
+        val EMPTY = Snapshot(emptyList(), null, emptyList(), emptyList(), LabelMode.CLOCK, "", "", "")
     }
 }
 
@@ -50,12 +54,12 @@ data class Snapshot(
  * What each view shows, from the engine. A port of the Mac app's
  * `ClockModel.recompute`, so the three viewers agree:
  *
- *   sun  view 1: rise/set times,   "7:08 PM now · Solar noon tomorrow 11:53 AM"
- *          alt:  ago/in,           "7:08 PM now · Solar noon in 16h 45m"
- *        view 2: day/night lengths, "Day 1m 7s shorter than yesterday"
- *   moon view 1: rise/set times,   "7:08 PM now · Lunar noon tomorrow 6:13 AM"
- *          alt:  ago/in,           "7:08 PM now · Lunar noon in 11h 5m"
- *        view 2: the lunar cycle,  "53% · 8 days until new moon"
+ *   sun  TIMES      rise/set times,    "Solar noon tomorrow 11:53 AM"
+ *        COUNTDOWN  ago/in,            "Solar noon in 16h 45m"
+ *        LENGTH     day/night lengths, "Day 1m 7s shorter than yesterday"
+ *   moon TIMES      rise/set times,    "Lunar noon tomorrow 6:13 AM"
+ *        COUNTDOWN  ago/in,            "Lunar noon in 11h 5m"
+ *        MONTH      the lunar cycle,   "53% · 8 days until new moon"
  *
  * `scrubbable` keeps the engine's full padding for dragging; the widget can't
  * be dragged, so it asks for only the days it draws, which is much faster.
@@ -87,13 +91,17 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
     private fun report(place: Place, nowMs: Double): Any? =
         engine.call("localReport", place.latitude, place.longitude, nowMs, offsetSeconds(place.zone, nowMs))
 
-    /** `view` is "sun" or "moon"; `mode` 0 or 1; `alt` the first view's
-     *  alternate; `shift` the drag, in chart widths. */
-    fun snapshot(place: Place?, view: String, mode: Int, alt: Boolean, nowMs: Double, shift: Double = 0.0): Snapshot {
+    /** `shift` is the drag, in chart widths. */
+    fun snapshot(place: Place?, sky: Sky, face: Face, nowMs: Double, shift: Double = 0.0): Snapshot {
         if (place == null) return Snapshot.EMPTY
         val lat = place.latitude
         val lon = place.longitude
         val offset = offsetSeconds(place.zone, nowMs)
+        val alt = face == Face.COUNTDOWN
+        val time = engine.string("clockFromMs", nowMs, offset) + " now"
+        /** The engine writes "7:08 PM now · Solar noon ..." as one line. */
+        fun noonFact(name: String, at: Double?) =
+            engine.string("nowLine", name, at, nowMs, offset, alt).substringAfter(" · ", "")
         val report = engine.call("localReport", lat, lon, nowMs, offset) ?: return Snapshot.EMPTY
 
         val resting = engine.call("daylightCurve", report, nowMs, 0.0)
@@ -107,17 +115,17 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
             cachedPhases = null
         }
 
-        if (view == "moon" && mode == 1) {
+        if (face == Face.MONTH) {
             val pad = if (scrubbable) engine.phasePadMs else 40 * 86_400_000.0
             val phases = cachedPhases ?: engine.call("principalPhases", hour - pad, hour + pad).also { cachedPhases = it }
             val dateFn = engine.call("makeDate", offset)
             val curve = engine.call("cycleCurve", nowMs, shift * engine.synodicMs, phases, dateFn)
             val illumination = engine.call("phase", nowMs).num("illumination") ?: 0.0
-            val line = engine.string("cycleLine", illumination, phases, nowMs)
-            return picture(curve, sampled = true, labelMode = LabelMode.CLOCK, line = line, sections = false)
+            val fact = engine.string("cycleLine", illumination, phases, nowMs)
+            return picture(curve, face, sampled = true, labelMode = LabelMode.CLOCK, time = time, fact = fact)
         }
 
-        if (view == "moon") {
+        if (sky == Sky.MOON) {
             // Without a drag, the window ends within 29 hours of now.
             val pad = if (scrubbable) engine.eventPadMs else 36 * 3_600_000.0
             val events = cachedMoonEvents.getOrPut("$lat|$lon") {
@@ -130,19 +138,16 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
             val whenFn = engine.call("makeWhen", nowMs)
             val curve = engine.call("moonCurve", lat, lon, events, start, end, nowMs, clock, whenFn)
             val transit = engine.number("nextTransit", floor(nowMs / 60_000) * 60_000, lat, lon)
-            val line = engine.string("nowLine", "Lunar", transit, nowMs, offset, alt)
-            return picture(curve, sampled = true, labelMode = if (alt) LabelMode.WHEN else LabelMode.CLOCK, line = line, sections = false)
+            return picture(curve, face, sampled = true, if (alt) LabelMode.WHEN else LabelMode.CLOCK, time, noonFact("Lunar", transit))
         }
 
-        val noonAt = noon.num("noonMs")
-        val line = if (mode == 1) engine.string("changeLine", noon)
-        else engine.string("nowLine", "Solar", noonAt, nowMs, offset, alt)
-        val label = if (mode == 1) LabelMode.SECTIONS else if (alt) LabelMode.WHEN else LabelMode.CLOCK
-        return picture(sunCurve, sampled = false, labelMode = label, line = line, sections = mode == 1)
+        if (face == Face.LENGTH) return picture(sunCurve, face, sampled = false, LabelMode.SECTIONS, time, engine.string("changeLine", noon))
+        val label = if (alt) LabelMode.WHEN else LabelMode.CLOCK
+        return picture(sunCurve, face, sampled = false, label, time, noonFact("Solar", noon.num("noonMs")))
     }
 
-    private fun picture(curve: Any?, sampled: Boolean, labelMode: LabelMode, line: String, sections: Boolean): Snapshot {
-        if (curve == null) return Snapshot(emptyList(), null, emptyList(), emptyList(), labelMode, line)
+    private fun picture(curve: Any?, face: Face, sampled: Boolean, labelMode: LabelMode, time: String, fact: String): Snapshot {
+        if (curve == null) return Snapshot(emptyList(), null, emptyList(), emptyList(), labelMode, time, fact, "")
         val fn = if (sampled) "sampledHeight" else "solarHeight"
         val heights = (0..STEPS).map { step ->
             val h = engine.number(fn, curve, step.toDouble() / STEPS) ?: 0.0
@@ -160,10 +165,19 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
                 place = it.str("place"),
             )
         }
-        val spans = if (sections) engine.call("sections", curve).items().map {
+        val spans = if (labelMode == LabelMode.SECTIONS) engine.call("sections", curve).items().map {
             Section(it.bool("day"), it.num("a") ?: 0.0, it.num("b") ?: 0.0, it.str("text") ?: "")
         } else emptyList()
-        return Snapshot(heights, now, markers, spans, labelMode, line)
+        val next = markers.firstOrNull { it.role == "next" }
+        val name = next?.kind.orEmpty().replaceFirstChar { it.uppercase() }
+        val example = when (face) {
+            Face.TIMES -> next?.let { "$name ${it.clock}" }
+            Face.COUNTDOWN -> next?.let { "$name ${it.whenText}" }
+            Face.LENGTH -> spans.firstOrNull { it.day }?.let { "Daylight ${it.text}" }
+            Face.MONTH -> markers.firstOrNull { it.text != null && it.fraction > (now ?: 0.0) }
+                ?.let { (if (it.place == "peak") "Full moon " else "New moon ") + it.text }
+        }
+        return Snapshot(heights, now, markers, spans, labelMode, time, fact, example.orEmpty())
     }
 
     companion object {

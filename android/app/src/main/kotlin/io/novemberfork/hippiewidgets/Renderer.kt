@@ -8,11 +8,11 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import io.novemberfork.hippiewidgets.core.Background
-import io.novemberfork.hippiewidgets.core.BottomLine
 import io.novemberfork.hippiewidgets.core.LabelMode
 import io.novemberfork.hippiewidgets.core.Shading
+import io.novemberfork.hippiewidgets.core.Showing
+import io.novemberfork.hippiewidgets.core.Sky
 import io.novemberfork.hippiewidgets.core.Snapshot
-import io.novemberfork.hippiewidgets.core.Style
 import io.novemberfork.hippiewidgets.core.QUIET
 import io.novemberfork.hippiewidgets.core.ThemeColors
 import io.novemberfork.hippiewidgets.core.placeWave
@@ -51,15 +51,15 @@ object Renderer {
     fun draw(
         snapshot: Snapshot,
         title: String,
-        view: String,
         widthPx: Int,
         heightPx: Int,
         density: Float,
         scaledDensity: Float,
         ink: Ink,
-        style: Style,
+        showing: Showing,
         message: String? = null,
     ): Bitmap {
+        val style = showing.look.style
         val w = max(1, widthPx)
         val h = max(1, heightPx)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
@@ -92,17 +92,26 @@ object Renderer {
         text.color = quiet(0.62f)
         text.letterSpacing = 0.08f
         val titleY = headerH / 2 - (text.ascent() + text.descent()) / 2
-        val iconsLeft = w - dp(RIGHT_DP) - 2 * dp(TOGGLE_DP)
+        val iconsLeft = w - dp(RIGHT_DP) - showing.buttons.size * dp(TOGGLE_DP)
         c.drawText(ellipsize(title, text, iconsLeft - dp(SIDE_DP) - dp(8f)), dp(SIDE_DP), titleY, text)
         text.letterSpacing = 0f
-        drawSun(c, iconsLeft + dp(TOGGLE_DP) / 2, headerH / 2, dp(5f), withAlpha(if (view == "sun") 0.9f else 0.3f), dp(1.5f))
-        drawMoon(c, iconsLeft + dp(TOGGLE_DP) * 1.5f, headerH / 2, dp(6f), withAlpha(if (view == "moon") 0.9f else 0.3f))
+        showing.buttons.forEachIndexed { i, sky ->
+            val x = iconsLeft + dp(TOGGLE_DP) * (i + 0.5f)
+            val color = withAlpha(if (sky == showing.sky) 0.9f else 0.3f)
+            when (sky) {
+                Sky.SUN -> drawSun(c, x, headerH / 2, dp(5f), color, dp(1.5f))
+                Sky.MOON -> drawMoon(c, x, headerH / 2, dp(6f), color)
+            }
+        }
 
-        // The line under the wave. Hiding it leaves the messages, which say
-        // what to do when there is no wave.
+        // The line under the wave. Turning it off leaves the messages, which
+        // say what to do when there is no wave.
         val lineH = text.descent() - text.ascent()
         val lineTop = h - dp(14f) - lineH
-        val bottomText = message ?: if (style.bottomLine == BottomLine.SHOWN) snapshot.line else ""
+        val setting = showing.look.of(showing.sky)
+        val time = if (setting.time) snapshot.time else ""
+        val fact = if (setting.fact) snapshot.fact else ""
+        var bottomText = message ?: listOf(time, fact).filter { it.isNotEmpty() }.joinToString(" · ")
         if (bottomText.isNotEmpty()) {
             text.color = quiet(0.72f)
             // Shrink a little before cutting the end off, on the same baseline.
@@ -110,7 +119,16 @@ object Renderer {
             val baseline = lineTop - text.ascent()
             val full = text.textSize
             val room = w - 2 * dp(SIDE_DP)
-            while (text.measureText(bottomText) > room && text.textSize > full * 0.8f) text.textSize -= full * 0.02f
+            fun shrink() {
+                text.textSize = full
+                while (text.measureText(bottomText) > room && text.textSize > full * 0.8f) text.textSize -= full * 0.02f
+            }
+            shrink()
+            // The fact alone beats both with the end cut off.
+            if (message == null && fact.isNotEmpty() && text.measureText(bottomText) > room) {
+                bottomText = fact
+                shrink()
+            }
             c.drawText(ellipsize(bottomText, text, room), dp(SIDE_DP), baseline, text)
             text.textSize = full
         }

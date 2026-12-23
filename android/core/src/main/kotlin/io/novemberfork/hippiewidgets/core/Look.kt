@@ -26,11 +26,6 @@ enum class Shading(override val label: String) : Choice {
     FILLED("Shaded"), LINE("Line only")
 }
 
-/** The line under the wave: the time now and the next noon, and so on. */
-enum class BottomLine(override val label: String) : Choice {
-    SHOWN("Shown"), HIDDEN("Hidden")
-}
-
 /** How a look is drawn. */
 data class Style(
     val background: Background = Background.SOLID,
@@ -38,39 +33,60 @@ data class Style(
     val size: TextScale = TextScale.SMALL,
     val ink: InkColor = InkColor.AUTO,
     val shading: Shading = Shading.FILLED,
-    val bottomLine: BottomLine = BottomLine.SHOWN,
     val theme: Theme = Theme.PLAIN,
 )
 
 /**
  * A saved design any number of widgets can use: its place, its style, and
- * what it opens on. `view` is "sun" or "moon". `state` steps through that
- * body's views a tap at a time, since a widget has no right click: 0 view 1,
- * 1 view 1's alternate, 2 view 2.
+ * what it shows. It opens on the first thing that is on, and that thing's
+ * first view that is on.
  */
 data class Look(
     val id: Int,
     val name: String,
     val place: Place?,
-    val view: String,
-    val state: Int,
+    val skies: List<SkySetting>,
     val style: Style,
 ) {
-    /** What the look opens on. */
-    fun opening() = Showing(this, view, state)
+    fun opening(): Showing = open(skies.first { it.on }.sky)
+
+    /** Showing one of its skies, at its first view. */
+    fun open(sky: Sky): Showing = Showing(this, sky, of(sky).showing.first())
+
+    fun of(sky: Sky): SkySetting = skies.first { it.sky == sky }
+
+    /** Null if it is the last one on, which has to stay. */
+    fun toggled(sky: Sky): Look? = change(sky) { it.copy(on = !it.on) }.takeIf { l -> l.skies.any { it.on } }
+
+    fun toggled(sky: Sky, face: Face): Look? = change(sky) { s ->
+        s.copy(faces = s.faces.map { if (it.face == face) it.copy(on = !it.on) else it })
+    }.takeIf { it.of(sky).showing.isNotEmpty() }
+
+    fun reordered(order: List<Sky>): Look = copy(skies = skies.sortedBy { order.indexOf(it.sky) })
+
+    fun reordered(sky: Sky, order: List<Face>): Look =
+        change(sky) { s -> s.copy(faces = s.faces.sortedBy { order.indexOf(it.face) }) }
+
+    /** What the line under the wave says. */
+    fun lines(sky: Sky, time: Boolean, fact: Boolean): Look = change(sky) { it.copy(time = time, fact = fact) }
+
+    private fun change(sky: Sky, how: (SkySetting) -> SkySetting) =
+        copy(skies = skies.map { if (it.sky == sky) how(it) else it })
 }
 
 /** What one widget draws: its look, and where its own taps have taken it. */
-data class Showing(val look: Look, val view: String, val state: Int) {
-    val mode: Int get() = if (state == 2) 1 else 0
-    val alt: Boolean get() = state == 1
+data class Showing(val look: Look, val sky: Sky, val face: Face) {
+    /** What to offer switching to. Nothing, when there is only one. */
+    val buttons: List<Sky> get() = look.skies.filter { it.on }.map { it.sky }.takeIf { it.size > 1 }.orEmpty()
 
-    fun waveTapped() = copy(state = (state + 1) % 3)
+    fun waveTapped(): Showing = copy(face = after(look.of(sky).showing, face))
 
-    /** Switch body; the view starts over. Tapping the one showing switches
-     *  to the other, as the ☀ ☾ icons do in Omarchy and on the Mac. */
-    fun viewTapped(name: String): Showing {
-        val other = if (view == "sun") "moon" else "sun"
-        return copy(view = if (name == view) other else name, state = 0)
+    /** Switch to a sky, at its first view. Tapping the one showing goes to
+     *  the next, as the ☀ ☾ icons do in Omarchy and on the Mac. */
+    fun skyTapped(tapped: Sky): Showing {
+        val on = look.skies.filter { it.on }.map { it.sky }
+        return look.open(if (tapped == sky || tapped !in on) after(on, sky) else tapped)
     }
+
+    private fun <T> after(all: List<T>, now: T): T = all[(all.indexOf(now) + 1) % all.size]
 }
