@@ -1,7 +1,6 @@
 package io.novemberfork.hippiewidgets.core
 
 import java.time.Instant
-import java.time.ZoneId
 import kotlin.math.floor
 
 /** A place to compute the sky for. `zone` is an IANA id, or "" for the device's. */
@@ -29,7 +28,8 @@ data class Section(val day: Boolean, val a: Double, val b: Double, val text: Str
 
 enum class LabelMode { CLOCK, WHEN, SECTIONS }
 
-/** A row of steps, filled as far as `fraction`, and the words over it. */
+/** A row of steps, filled as far as `fraction`, and the words over it. With
+ *  no steps, only the words. */
 data class Steps(val count: Int, val fraction: Double, val big: String, val small: String)
 
 /** Everything one view draws: the wave's heights (121 samples, -1..1), where
@@ -92,11 +92,12 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
     internal var moonEventRuns = 0
         private set
 
-    fun offsetSeconds(zone: String, nowMs: Double): Double {
-        val id = runCatching { if (zone.isBlank()) ZoneId.systemDefault() else ZoneId.of(zone) }
-            .getOrDefault(ZoneId.systemDefault())
-        return id.rules.getOffset(Instant.ofEpochMilli(nowMs.toLong())).totalSeconds.toDouble()
-    }
+    fun offsetSeconds(zone: String, nowMs: Double): Double =
+        zoneOf(zone).rules.getOffset(Instant.ofEpochMilli(nowMs.toLong())).totalSeconds.toDouble()
+
+    /** The same for any instant around now, as a function of the engine's, so
+     *  that tomorrow's times are right when the clocks change tonight. */
+    private fun offsets(zone: String, nowMs: Double): Any? = engine.call("offsetSchedule", *zoneOf(zone).offsetsAround(nowMs))
 
     /** The bar's hover text, e.g. "Sunset @ 4:48 PM, 1h 02m". */
     fun tooltip(place: Place, nowMs: Double): String {
@@ -107,7 +108,7 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
     }
 
     private fun report(place: Place, nowMs: Double): Any? =
-        engine.call("localReport", place.latitude, place.longitude, nowMs, offsetSeconds(place.zone, nowMs))
+        engine.call("localReport", place.latitude, place.longitude, nowMs, offsets(place.zone, nowMs))
 
     /** `shift` is the drag, in chart widths. `hours24` writes 19:08, not
      *  7:08 PM. */
@@ -119,19 +120,20 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         val lat = place.latitude
         val lon = place.longitude
         val offset = offsetSeconds(place.zone, nowMs)
+        val offsets = offsets(place.zone, nowMs)
         val alt = face == Face.COUNTDOWN
         val time = engine.string("clockFromMs", nowMs, offset) + " now"
         /** The engine writes "7:08 PM now · Solar noon ..." as one line. */
         fun noonFact(name: String, at: Double?) =
-            engine.string("nowLine", name, at, nowMs, offset, alt).substringAfter(" · ", "")
+            engine.string("nowLine", name, at, nowMs, offsets, alt).substringAfter(" · ", "")
         if (face == Face.PROGRESS) return progress(engine.call("yearSoFar", nowMs, offset), time)
         if (face == Face.YEAR) return year(lat, lon, nowMs, offset)
-        val report = engine.call("localReport", lat, lon, nowMs, offset) ?: return Snapshot.EMPTY
+        val report = engine.call("localReport", lat, lon, nowMs, offsets) ?: return Snapshot.EMPTY
 
-        val resting = engine.call("daylightCurve", report, nowMs, 0.0)
+        val resting = engine.call("chartWindow", report, nowMs, 0.0)
         val span = (resting.num("windowEnd") ?: 0.0) - (resting.num("windowStart") ?: 0.0)
         val sunCurve = engine.call("daylightCurve", report, nowMs, shift * span)
-        val noon = engine.call("nextNoon", lat, lon, nowMs, offset)
+        val noon = engine.call("nextNoon", lat, lon, nowMs, offsets)
         val hour = floor(nowMs / 3_600_000) * 3_600_000
         if (hour != cachedHour) {
             cachedHour = hour
@@ -142,7 +144,7 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         if (face == Face.MONTH) {
             val pad = if (scrubbable) engine.phasePadMs else 40 * 86_400_000.0
             val phases = cachedPhases ?: engine.call("principalPhases", hour - pad, hour + pad).also { cachedPhases = it }
-            val dateFn = engine.call("makeDate", offset)
+            val dateFn = engine.call("makeDate", offsets)
             val curve = engine.call("cycleCurve", nowMs, shift * engine.synodicMs, phases, dateFn)
             val illumination = engine.call("phase", nowMs).num("illumination") ?: 0.0
             val fact = engine.string("cycleLine", illumination, phases, nowMs)
@@ -156,18 +158,27 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
                 moonEventRuns++
                 engine.call("moonEvents", lat, lon, hour - pad, hour + pad)
             }
-            val start = sunCurve.num("windowStart") ?: 0.0
-            val end = sunCurve.num("windowEnd") ?: 0.0
-            val clock = engine.call("makeClock", offset)
+            // The sun's window, or one like it while the sun has none.
+            val window = engine.call("chartWindow", report, nowMs, shift * span)
+            val start = window.num("windowStart") ?: 0.0
+            val end = window.num("windowEnd") ?: 0.0
+            val clock = engine.call("makeClock", offsets)
             val whenFn = engine.call("makeWhen", nowMs)
             val curve = engine.call("moonCurve", lat, lon, events, start, end, nowMs, clock, whenFn)
             val transit = engine.number("nextTransit", floor(nowMs / 60_000) * 60_000, lat, lon)
             return picture(curve, face, sampled = true, if (alt) LabelMode.WHEN else LabelMode.CLOCK, time, noonFact("Lunar", transit))
         }
 
+        if (sunCurve == null) return noWave(engine.call("sunIsUp", lat, lon, nowMs) == true, time)
         if (face == Face.LENGTH) return picture(sunCurve, face, sampled = false, LabelMode.SECTIONS, time, engine.string("changeLine", noon))
         val label = if (alt) LabelMode.WHEN else LabelMode.CLOCK
         return picture(sunCurve, face, sampled = false, label, time, noonFact("Solar", noon.num("noonMs")))
+    }
+
+    /** Far enough north or south, the sun can skip a day, or stay for it. */
+    private fun noWave(up: Boolean, time: String): Snapshot {
+        val steps = if (up) Steps(0, 0.0, "Sun up all day", "And all night.") else Steps(0, 0.0, "No sunrise today", "It'll be back.")
+        return Snapshot(emptyList(), null, emptyList(), emptyList(), LabelMode.CLOCK, time, "", steps.big, steps = steps)
     }
 
     private fun progress(year: Any?, time: String): Snapshot {

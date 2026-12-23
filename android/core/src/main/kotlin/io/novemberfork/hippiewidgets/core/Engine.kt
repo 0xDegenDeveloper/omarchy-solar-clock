@@ -95,7 +95,7 @@ class Engine(sources: (String) -> String) {
             };
             clockFromMs = function(ms, offset) {
               if (!hours24 || !isFinite(ms)) return msIn12(ms, offset);
-              return clockFromIso(new Date(ms + (Number(offset) || 0) * 1000).toISOString());
+              return clockFromIso(new Date(ms + (Number(offsetAt(offset, ms)) || 0) * 1000).toISOString());
             };
             function makeClock(offset) {
               return function(ms) { return clockFromMs(ms, offset); };
@@ -106,7 +106,7 @@ class Engine(sources: (String) -> String) {
             function makeDate(offset) {
               var months = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
               return function(ms) {
-                var d = new Date(ms + offset * 1000);
+                var d = new Date(ms + offsetAt(offset, ms) * 1000);
                 return months[d.getUTCMonth()] + " " + d.getUTCDate();
               };
             }

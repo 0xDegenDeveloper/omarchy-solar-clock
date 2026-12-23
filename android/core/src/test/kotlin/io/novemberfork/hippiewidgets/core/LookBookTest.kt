@@ -51,6 +51,24 @@ class LookBookTest {
         assertEquals(listOf("My look", "Lock"), book.looks().map { it.name })
     }
 
+    /** Places found by location used to be kept without a zone. */
+    @Test fun missingZonesAreFilledIn() {
+        val b = book.copy(1)
+        book.save(book.look(1).copy(place = home.copy(zone = "")))
+        book.save(b.copy(place = tokyo))
+        book.assign(7, 1)
+        book.tapWave(7)
+        val shown = book.showing(7).face
+        var asked = 0
+        fun find(lat: Double, lon: Double): String { asked++; assertEquals(home.latitude to home.longitude, lat to lon); return home.zone }
+        book.fillZones(::find)
+        assertEquals(home, book.look(1).place)
+        assertEquals(tokyo, book.look(b.id).place)
+        assertEquals(shown, book.showing(7).face)
+        book.fillZones(::find)
+        assertEquals(1, asked)
+    }
+
     @Test fun matchPhoneIsKept() {
         book.save(book.look(1).copy(style = Style(ink = InkColor.PHONE)))
         assertEquals(InkColor.PHONE, book.look(1).style.ink)

@@ -66,6 +66,17 @@ class LookBook(private val settings: Settings) {
         return true
     }
 
+    /** Gives a zone to places kept without one, as those found by location
+     *  used to be: they followed the phone, and were wrong once it travelled. */
+    fun fillZones(find: (Double, Double) -> String) {
+        for (look in looks()) {
+            val place = look.place?.takeIf { it.zone.isBlank() } ?: continue
+            val zone = find(place.latitude, place.longitude)
+            // Finding it takes a moment, and the place can change meanwhile.
+            if (look(look.id).place == place) settings.edit(mapOf("look.${look.id}.zone" to zone))
+        }
+    }
+
     /** The look open in the app. */
     var editing: Int
         get() = look(settings.get("editing")?.toIntOrNull() ?: 0).id
