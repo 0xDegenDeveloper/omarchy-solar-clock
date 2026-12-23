@@ -17,8 +17,10 @@ import io.novemberfork.hippiewidgets.core.QUIET
 import io.novemberfork.hippiewidgets.core.ThemeColors
 import io.novemberfork.hippiewidgets.core.placeWave
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
@@ -324,7 +326,13 @@ object Renderer {
             val w = text.measureText(label)
             val aboveX = if (rise) x - gapX - w else x + gapX
             val fitsAbove = aboveX >= 0 && aboveX + w <= width
-            val belowX = if (rise) x + gapX else x - gapX - w
+            // Below the horizon the stripes are on the label's side: go past
+            // them, which takes further the flatter the wave is there.
+            val i = (m.fraction * (ys.size - 1)).toInt().coerceIn(0, ys.size - 2)
+            val run = width / (ys.size - 1)
+            val drop = abs(ys[i + 1] - ys[i])
+            val past = if (band == 0f) 0f else min(3 * band, band * hypot(run, drop) / max(drop, 0.01f))
+            val belowX = if (rise) x + gapX + past else x - gapX - past - w
             out += Label(label, m.role == "context", fitsAbove, w, h,
                 clampX(if (fitsAbove) aboveX else belowX, w),
                 if (fitsAbove) mid - gapY - h else mid + gapY)
