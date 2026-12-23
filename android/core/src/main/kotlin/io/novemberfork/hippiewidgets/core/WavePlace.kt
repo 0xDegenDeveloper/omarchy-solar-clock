@@ -1,5 +1,7 @@
 package io.novemberfork.hippiewidgets.core
 
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.max
 import kotlin.math.min
 
@@ -28,16 +30,27 @@ fun placeWave(heights: List<Double>, height: Float, pad: Float, room: Float, lea
     return WavePlace(horizon, max(1f, scale))
 }
 
-/** The wave moved `away` below itself, square to it, as x and y. Inside a bend
- *  tighter than that the ends would cross, so what comes too near is left out. */
-fun below(xs: List<Float>, ys: List<Float>, away: Float): List<Pair<Float, Float>> {
-    if (away <= 0f) return xs.zip(ys)
+/** Rows of dots along a wave, the first on it and each a step further below:
+ *  as many in every row, one under another, with a whole column at each end.
+ *  The rows are `size` apart square to the wave, as solid bands would be. */
+fun dots(xs: List<Float>, ys: List<Float>, rows: Int, size: Float): List<List<Pair<Float, Float>>> {
     val n = xs.size - 1
-    val least = away * away * 0.96f
-    return xs.indices.map { i ->
-        val dx = xs[minOf(n, i + 1)] - xs[maxOf(0, i - 1)]
-        val dy = ys[minOf(n, i + 1)] - ys[maxOf(0, i - 1)]
-        val by = away / maxOf(0.01f, kotlin.math.hypot(dx, dy))
-        xs[i] - dy * by to ys[i] + dx * by
-    }.filter { (x, y) -> xs.indices.all { k -> (xs[k] - x) * (xs[k] - x) + (ys[k] - y) * (ys[k] - y) >= least } }
+    // How far along the wave each point is.
+    val along = FloatArray(n + 1)
+    for (i in 1..n) along[i] = along[i - 1] + hypot(xs[i] - xs[i - 1], ys[i] - ys[i - 1])
+    val inset = size / 2
+    val room = along[n] - 2 * inset
+    val count = maxOf(1, (room / (size * 1.3f)).roundToInt())
+    var at = 0
+    val columns = (0..count).map { k ->
+        val far = inset + room * k / count
+        while (at < n - 1 && along[at + 1] < far) at++
+        val t = (far - along[at]) / maxOf(0.001f, along[at + 1] - along[at])
+        // The slope over a few points, so that rows bend smoothly.
+        val from = maxOf(0, at - 2)
+        val to = minOf(n, at + 3)
+        val slope = (ys[to] - ys[from]) / maxOf(0.001f, xs[to] - xs[from])
+        Triple(xs[at] + (xs[at + 1] - xs[at]) * t, ys[at] + (ys[at + 1] - ys[at]) * t, size * minOf(2.5f, hypot(1f, slope)))
+    }
+    return List(rows) { row -> columns.map { (x, y, down) -> x to y + down * row } }
 }

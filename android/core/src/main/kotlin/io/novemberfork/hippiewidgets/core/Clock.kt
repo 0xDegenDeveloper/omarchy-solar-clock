@@ -127,11 +127,14 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         if (place == null) return Snapshot.EMPTY
         val drawn = uncoloured(place, sky, face, nowMs, shift, hours24)
         if (!tones) return drawn
-        val along = when (face) {
-            Face.YEAR -> engine.call("yearTones", place.latitude, FADE_STEPS)
-            else -> drawn.window?.let { (from, to) -> engine.call("skyTones", place.latitude, place.longitude, from, to, FADE_STEPS) }
+        val along = when {
+            face == Face.YEAR -> yearTones(place.latitude)
+            drawn.window == null -> emptyList()
+            // The moon's wave is up at night, and has its colours then.
+            sky == Sky.MOON -> heightTones(drawn.heights)
+            else -> drawn.window.let { (from, to) -> engine.call("skyTones", place.latitude, place.longitude, from, to, FADE_STEPS).items().map(::tone) }
         }
-        return drawn.copy(tones = along.items().map(::tone), tone = tone(engine.call("skyTone", place.latitude, place.longitude, nowMs)))
+        return drawn.copy(tones = along, tone = tone(engine.call("skyTone", place.latitude, place.longitude, nowMs)))
     }
 
     private fun tone(t: Any?) = Tone(t.str("from").orEmpty(), t.str("to").orEmpty(), t.num("t") ?: 0.0)
@@ -147,7 +150,7 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         /** The engine writes "7:08 PM now · Solar noon ..." as one line. */
         fun noonFact(name: String, at: Double?) =
             engine.string("nowLine", name, at, nowMs, offsets, alt).substringAfter(" · ", "")
-        if (face == Face.PROGRESS) return progress(engine.call("yearSoFar", nowMs, offset), time)
+        if (face == Face.PROGRESS) return progress(lat, engine.call("yearSoFar", nowMs, offset), time)
         if (face == Face.SEASON) return season(lat, nowMs, offset, time)
         if (face == Face.YEAR) return year(lat, lon, nowMs, offset)
         val report = engine.call("localReport", lat, lon, nowMs, offsets) ?: return Snapshot.EMPTY
@@ -212,10 +215,13 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         return Snapshot(emptyList(), null, emptyList(), emptyList(), LabelMode.CLOCK, time, "", steps.big, steps = steps)
     }
 
-    private fun progress(year: Any?, time: String): Snapshot {
+    private fun yearTones(lat: Double) = engine.call("yearTones", lat, FADE_STEPS).items().map(::tone)
+
+    private fun progress(lat: Double, year: Any?, time: String): Snapshot {
         val done = year.str("done").orEmpty()
-        val steps = Steps(12, year.num("fraction") ?: 0.0, done, "${year.num("year")?.toInt()}, that is")
-        return Snapshot(emptyList(), null, emptyList(), emptyList(), LabelMode.CLOCK, time, year.str("left").orEmpty(), done, steps = steps)
+        val fraction = year.num("fraction") ?: 0.0
+        val steps = Steps(12, fraction, done, "${year.num("year")?.toInt()}, that is")
+        return Snapshot(emptyList(), null, emptyList(), emptyList(), LabelMode.CLOCK, time, year.str("left").orEmpty(), done, steps = steps, bar = Bar(fraction, yearTones(lat)))
     }
 
     private fun season(lat: Double, nowMs: Double, offset: Double, time: String): Snapshot {
@@ -223,7 +229,7 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         val steps = Steps(0, 0.0, now.str("name").orEmpty(), "Day ${now.num("day")?.toInt()} of ${now.num("days")?.toInt()}")
         val bar = Bar(
             engine.call("yearSoFar", nowMs, offset).num("fraction") ?: 0.0,
-            engine.call("yearTones", lat, FADE_STEPS).items().map(::tone),
+            yearTones(lat),
         )
         val example = "${steps.big}, ${steps.small.replaceFirstChar { it.lowercase() }}"
         return Snapshot(emptyList(), null, emptyList(), emptyList(), LabelMode.CLOCK, time, now.str("line").orEmpty(), example, steps = steps, bar = bar)

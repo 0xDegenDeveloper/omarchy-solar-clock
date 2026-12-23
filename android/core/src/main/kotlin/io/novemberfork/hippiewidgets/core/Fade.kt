@@ -17,7 +17,7 @@ data class Bar(val fraction: Double, val tones: List<Tone>)
 
 /** What the card and the wave's layers are at night, and at sunrise and
  *  sunset, which are two themes of their own. And each season's layers. */
-private val NIGHT = ThemeColors(0x0B1230, 0xFFFFFF, stripes = listOf(0xD5DCFF, 0x96A3E6, 0x626CC0, 0x434A95))
+private val NIGHT = ThemeColors(0x0B1230, 0xFFFFFF, stripes = listOf(0xD5DCFF, 0xA9B5F0, 0x7F8BDC, 0x5F69C0))
 private val SEASONS = mapOf(
     "winter" to listOf(0xDCEBFF, 0x9DC3F5, 0x6390DA, 0x3F5FA8),
     "spring" to listOf(0xE9F5A8, 0xA8D86A, 0x5DB565, 0xF08FB8),
@@ -35,10 +35,28 @@ private fun skyOf(name: String): ThemeColors? = when (name) {
 /** The wave's layers at a moment, the first along its top edge; one, for a
  *  theme with a line. The first is kept apart from `behind`, what it's on. */
 fun ThemeColors.layersAt(tone: Tone, behind: Int): List<Int> {
-    val own = stripes.ifEmpty { listOf(line) }
+    // A line in the text's colour has none of its own to show by day.
+    val own = stripes.ifEmpty { listOf(if (line == ink) GOLD else line) }
     fun layers(name: String) = (SEASONS[name] ?: skyOf(name)?.stripes)?.let { spread(it, own.size) } ?: own
     val mixed = layers(tone.from).zip(layers(tone.to)) { a, b -> mix(a, b, tone.amount) }
     return listOf(apart(mixed.first(), behind)) + mixed.drop(1)
+}
+
+/** The colours for a wave by its own heights: the theme's while it's above the
+ *  horizon, the night's while it's below. As engine/Tones.js has it for the sun. */
+internal fun heightTones(heights: List<Double>): List<Tone> {
+    if (heights.size < 2) return emptyList()
+    val top = heights.max()
+    val bottom = heights.min()
+    val n = heights.size - 1
+    return (0..FADE_STEPS).map { step ->
+        val i = step * n / FADE_STEPS
+        val h = heights[i]
+        val from = if (heights[min(n, i + 1)] > heights[max(0, i - 1)]) "rise" else "set"
+        val way = if (h > 0) h / top else if (bottom < 0) h / bottom else 0.0
+        val x = ((way - 0.25) / 0.72).coerceIn(0.0, 1.0)
+        Tone(from, if (h > 0) "day" else "night", x * x * (3 - 2 * x))
+    }
 }
 
 /** The whole theme at a moment, card and all. */
@@ -65,6 +83,7 @@ private fun apart(color: Int, behind: Int): Int {
     return (0..20).map { mix(color, end, it / 20.0) }.firstOrNull { contrast(it, behind) >= 3 } ?: end
 }
 
+private const val GOLD = 0xFFFFC83D.toInt()
 private const val WHITE = -1
 private const val BLACK = 0xFF000000.toInt()
 

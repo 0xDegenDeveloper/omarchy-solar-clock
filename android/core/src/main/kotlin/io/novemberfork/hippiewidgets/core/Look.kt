@@ -30,9 +30,9 @@ enum class LineKind(override val label: String) : Choice {
     SOLID("Solid"), DOTTED("Dotted")
 }
 
-/** WAVE colors each part of the wave as the sky is then. */
+/** WAVE colors each part of the wave by how high the sun or moon is then. */
 enum class Fade(override val label: String) : Choice {
-    NONE("Off"), WAVE("Follow the sun")
+    NONE("Off"), WAVE("Follow the sky")
 }
 
 /** How a look is drawn. */

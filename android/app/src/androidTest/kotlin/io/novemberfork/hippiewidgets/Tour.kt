@@ -406,6 +406,8 @@ class Tour : Instrumentation() {
             Place("Singapore", "", 1.35, 103.82, "Asia/Singapore"),
             Place("Tromsø", "", 69.65, 18.96, "Europe/Oslo"),
         )
+        val dotted = themes.map { it.copy(line = LineKind.DOTTED) }
+        for ((name, face) in listOf("so-far" to Face.PROGRESS, "season" to Face.SEASON)) page("$name-dotted", listOf(0, 1, 6, 10).map { made(dotted[it], face) }, 350, 160)
         page("year-places", places.map { made(Style(), Face.YEAR, at = it) }, 350, 160)
         page("year-places-striped", places.map { made(themes[1], Face.YEAR, at = it) }, 350, 160)
     }

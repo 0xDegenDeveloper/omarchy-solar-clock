@@ -27,7 +27,9 @@ class FadeTest {
         for (sky in listOf(Sky.SUN, Sky.MOON)) {
             val s = shown(sky, Face.TIMES)
             assertEquals(FADE_STEPS + 1, s.tones.size)
-            assertEquals("day", s.tones[(s.nowFraction!! * FADE_STEPS).toInt()].to)
+            // Its own colours while it's up, whichever it is.
+            for (i in 0..FADE_STEPS) s.heights[i * 2].let { h -> if (kotlin.math.abs(h) > 0.05) assertEquals(if (h > 0) "day" else "night", s.tones[i].to, "$sky $i $h") }
+            assertTrue(s.tones.any { it.to == "day" && it.amount == 1.0 })
             assertTrue(s.tones.any { it.to == "night" && it.amount == 1.0 })
         }
         assertEquals("day", shown(Sky.SUN, Face.TIMES).tone!!.to)
@@ -37,6 +39,19 @@ class FadeTest {
         assertNotNull(shown(Sky.MOON, Face.MONTH).tone)
         assertEquals("winter", shown(Sky.SEASONS, Face.YEAR).tones.first().from)
         assertEquals("summer", shown(Sky.SEASONS, Face.YEAR, place = woodstock.copy(latitude = -34.0)).tones.first().from)
+    }
+
+    /** Day has a colour, even where the line is only the text's. */
+    @Test fun daysAreGold() {
+        val day = Tone("rise", "day", 1.0)
+        val night = Tone("rise", "night", 1.0)
+        fun warm(c: Int) = (c shr 16 and 255) - (c and 255)
+        for (t in Theme.entries.filter { it.colors != null && it.colors!!.stripes.isEmpty() }) {
+            val c = t.colors!!
+            assertTrue(warm(c.layersAt(day, c.paper).first()) > 50, t.label)
+            if (c.line != c.ink) assertEquals(c.line, c.layersAt(day, c.paper).first(), t.label)
+            assertTrue(warm(c.layersAt(night, c.paper).first()) < 0, t.label)
+        }
     }
 
     @Test fun layersFade() {

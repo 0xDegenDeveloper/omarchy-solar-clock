@@ -19,7 +19,7 @@ import io.novemberfork.hippiewidgets.core.Snapshot
 import io.novemberfork.hippiewidgets.core.Steps
 import io.novemberfork.hippiewidgets.core.QUIET
 import io.novemberfork.hippiewidgets.core.ThemeColors
-import io.novemberfork.hippiewidgets.core.below
+import io.novemberfork.hippiewidgets.core.dots
 import io.novemberfork.hippiewidgets.core.layersAt
 import io.novemberfork.hippiewidgets.core.placeWave
 import io.novemberfork.hippiewidgets.core.season
@@ -162,7 +162,7 @@ object Renderer {
             }
             drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shaded, style.line == LineKind.DOTTED, fade, density, ink.theme)
         }
-        snapshot.steps?.let { drawSteps(c, plot, it, snapshot.bar, text, ::withAlpha, ::quiet, shadow, density, ink) }
+        snapshot.steps?.let { drawSteps(c, plot, it, snapshot.bar, style.line == LineKind.DOTTED, text, ::withAlpha, ::quiet, shadow, density, ink) }
         return bitmap
     }
 
@@ -250,7 +250,12 @@ object Renderer {
         }
         if (dotted) {
             if (stripes.isEmpty()) shadow(line)
-            drawDots(c, xs, ys, layers.size, ::colour, line, if (stripes.isEmpty()) dp(2.8f) else stripe)
+            line.style = Paint.Style.FILL
+            val size = if (stripes.isEmpty()) dp(2.8f) else stripe
+            dots(xs, ys, layers.size, size).forEachIndexed { layer, row ->
+                colour(line, layer)
+                for ((x, y) in row) c.drawCircle(x, y, size * 0.42f, line)
+            }
         } else if (stripes.isNotEmpty()) drawStripes(c, xs, ys, height, stripes.size, ::colour, stripe, dp(1.5f))
         else {
             shadow(line)
@@ -340,19 +345,6 @@ object Renderer {
         paint.strokeWidth = edge
         c.drawPath(path, paint)
         c.restore()
-    }
-
-    /** The same bands as rows of dots, each a step further below the wave. */
-    private fun drawDots(c: Canvas, xs: List<Float>, ys: List<Float>, count: Int, colour: (Paint, Int) -> Unit, paint: Paint, size: Float) {
-        paint.strokeWidth = size * 0.82f
-        paint.strokeCap = Paint.Cap.ROUND
-        paint.pathEffect = DashPathEffect(floatArrayOf(0.01f, size * 1.45f), 0f)
-        for (layer in 0 until count) {
-            val path = Path()
-            below(xs, ys, size * layer).forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
-            colour(paint, layer)
-            c.drawPath(path, paint)
-        }
     }
 
     private class Label(
@@ -480,13 +472,15 @@ object Renderer {
         c.drawPath(ring, p)
     }
 
-    /** A row of steps filled as far as it has got, or a coloured bar with a
-     *  mark on it, under a few words. */
+    /** How far a year has got, under a few words. In steps it's filled so far;
+     *  without, there's a mark on it. Solid, it's a bar in the year's colours;
+     *  dotted, one piece for each month. */
     private fun drawSteps(
         c: Canvas,
         plot: RectF,
         steps: Steps,
         bar: Bar?,
+        dotted: Boolean,
         text: Paint,
         alpha: (Float) -> Int,
         quiet: (Float) -> Int,
@@ -501,7 +495,7 @@ object Renderer {
         val lineH = text.descent() - text.ascent()
 
         // The words, centred above the row, as many as there's height for.
-        val high = plot.height() - if (bar != null) dp(26f) else if (steps.count > 0) dp(18f) else 0f
+        val high = plot.height() - if (bar != null && !(dotted && steps.count > 0)) dp(26f) else if (steps.count > 0) dp(18f) else 0f
         if (high >= lineH) {
             text.textSize = (full * 2.3f).coerceAtMost(max(full, high * 0.5f))
             while (text.measureText(steps.big) > room && text.textSize > full) text.textSize -= full * 0.05f
@@ -517,12 +511,20 @@ object Renderer {
             }
         }
 
-        if (bar != null && plot.height() >= dp(18f)) {
+        if (bar != null && !(dotted && steps.count > 0) && plot.height() >= dp(18f)) {
             val y = plot.bottom - dp(10f)
             val p = Paint(Paint.ANTI_ALIAS_FLAG)
             shadow(p)
             p.shader = LinearGradient(left, 0f, left + room, 0f, IntArray(bar.tones.size) { bar.tones[it].season() }, null, Shader.TileMode.CLAMP)
-            c.drawRoundRect(RectF(left, y - dp(6f), left + room, y + dp(6f)), dp(6f), dp(6f), p)
+            fun piece(from: Float, to: Float) = c.drawRoundRect(RectF(from, y - dp(6f), to, y + dp(6f)), dp(6f), dp(6f), p)
+            if (steps.count > 0) {
+                val rest = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = alpha(0.22f) }
+                c.drawRoundRect(RectF(left, y - dp(6f), left + room, y + dp(6f)), dp(6f), dp(6f), rest)
+                piece(left, left + max(dp(12f), room * bar.fraction.toFloat()))
+                return
+            }
+            val pieces = if (dotted) 12 else 1
+            for (i in 0 until pieces) piece(left + room * i / pieces + (if (i > 0) dp(2f) else 0f), left + room * (i + 1) / pieces - (if (i < pieces - 1) dp(2f) else 0f))
             p.shader = null
             p.clearShadowLayer()
             // Kept on the bar's straight part, as a slider's is.
@@ -532,7 +534,7 @@ object Renderer {
             p.color = ink.theme?.dot?.takeIf { it != ink.theme.ink } ?: alpha(1f)
             c.drawCircle(x, y, dp(6.5f), p)
         }
-        if (steps.count == 0) return
+        if (steps.count == 0 || (bar != null && !dotted)) return
         val y = plot.bottom - dp(8f)
         val each = room / steps.count
         val row = Paint(Paint.ANTI_ALIAS_FLAG).apply {

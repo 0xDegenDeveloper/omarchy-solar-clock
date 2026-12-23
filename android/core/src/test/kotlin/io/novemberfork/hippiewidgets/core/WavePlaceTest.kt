@@ -34,15 +34,21 @@ class WavePlaceTest {
         assertEquals(15f, placeWave(listOf(-0.3, 1.0), 30f, 6f, 20f).horizon)
     }
 
-    /** Seven layers under a narrow crest. */
-    @Test fun rowsOfDotsDontCross() {
+    /** Seven rows under a narrow crest: as many dots in each, in columns. */
+    @Test fun dotsKeepTheirColumns() {
         val xs = (0..120).map { it * 2f }
         val ys = xs.map { 50f - 40f * kotlin.math.cos(it / 240f * 4 * Math.PI).toFloat() }
-        assertEquals(xs.zip(ys), below(xs, ys, 0f))
-        for (away in listOf(3f, 9f, 18f)) {
-            val row = below(xs, ys, away)
-            assertTrue(row.size > 60, "$away: ${row.size}")
-            assertTrue(row.zipWithNext().all { (a, b) -> b.first > a.first }, "$away")
+        for (size in listOf(2f, 3.4f, 5f)) {
+            val rows = dots(xs, ys, 7, size)
+            assertEquals(7, rows.size)
+            assertEquals(1, rows.map { it.size }.toSet().size)
+            for (row in rows) {
+                assertTrue(row.zipWithNext().all { (a, b) -> b.first > a.first })
+                assertEquals(rows[0].map { it.first }, row.map { it.first })
+            }
+            // Both ends are whole, inside the edges, and no rows touch.
+            assertTrue(rows[0].first().first in size * 0.2f..size && 240f - rows[0].last().first in size * 0.2f..size, "$size")
+            for ((a, b) in rows.zipWithNext()) for (i in a.indices) assertTrue(b[i].second - a[i].second >= size * 0.99f)
         }
     }
 }
