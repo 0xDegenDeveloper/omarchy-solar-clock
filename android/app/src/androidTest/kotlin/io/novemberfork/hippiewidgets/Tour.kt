@@ -28,6 +28,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
 import io.novemberfork.hippiewidgets.core.Background
+import io.novemberfork.hippiewidgets.core.Bought
 import io.novemberfork.hippiewidgets.core.DayNight
 import io.novemberfork.hippiewidgets.core.Face
 import io.novemberfork.hippiewidgets.core.InkColor
@@ -88,6 +89,7 @@ class Tour : Instrumentation() {
         for (dress in listOf(DayNight.DAY, DayNight.NIGHT)) screens(dress.name.lowercase(), open(dress))
         edits()
         backs()
+        shop()
         widgets()
     }
 
@@ -123,6 +125,16 @@ class Tour : Instrumentation() {
         tap("Delete"); shot("$dress-delete"); tap("Delete", anyCase = true, last = true)
         check("the copy is deleted", lookBook(app).looks().size == 1)
         close(activity)
+    }
+
+    /** There is no Play Store here, so it can't open, and mustn't mind. */
+    private fun shop() {
+        var shop: Shop? = null
+        runOnMainSync { shop = Shop(app) {}.also { it.ask() } }
+        until("the shop says it's closed") { shop?.open == false }
+        SystemClock.sleep(3000)
+        check("nothing was bought", fullVersion(app) == Bought.NO)
+        runOnMainSync { shop?.close() }
     }
 
     /** The phone's own Back goes up one screen at a time, then leaves. */

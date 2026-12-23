@@ -1,8 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Optional: "Use this device's location". -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- Google's billing library would add these. Paying happens in the Play
+         Store app, which has its own. The build fails if they come back. -->
+    <uses-permission android:name="android.permission.INTERNET" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" tools:node="remove" />
 
     <!-- Else Google Play would hide it from devices without one. -->
     <uses-feature android:name="android.hardware.location" android:required="false" />
@@ -48,5 +54,11 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/solar_widget_info" />
         </receiver>
+
+        <!-- Where the library would find a way to send Google its usage
+             notes. Without it, it writes none. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"
+            tools:node="remove" />
     </application>
 </manifest>

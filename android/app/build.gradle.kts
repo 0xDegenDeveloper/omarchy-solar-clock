@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
@@ -72,10 +73,37 @@ val copyEngine by tasks.registering(Copy::class) {
     into(layout.buildDirectory.dir("generated/engineAssets/engine"))
 }
 
+/** The app says it has no internet access. A library can add it without a
+ *  word, so every build is checked. */
+abstract class CheckPermissions : DefaultTask() {
+    @get:InputFile abstract val manifest: RegularFileProperty
+    @get:Input abstract val allowed: SetProperty<String>
+    @get:Input abstract val own: Property<String>
+
+    @TaskAction fun check() {
+        val asked = Regex("""<uses-permission[^>]*android:name="([^"]+)"""").findAll(manifest.get().asFile.readText())
+            .map { it.groupValues[1] }.filterNot { it.startsWith(own.get() + ".") }.toSet()
+        val extra = asked - allowed.get()
+        if (extra.isNotEmpty()) throw GradleException("The app would ask for ${extra.joinToString()}. See android/app/build.gradle.kts.")
+        logger.lifecycle("Asks for: ${asked.joinToString()}")
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val name = variant.name.replaceFirstChar { it.uppercase() }
+    val check = tasks.register<CheckPermissions>("check${name}Permissions") {
+        manifest.set(variant.artifacts.get(SingleArtifact.MERGED_MANIFEST))
+        allowed.set(setOf("android.permission.ACCESS_COARSE_LOCATION", "com.android.vending.BILLING"))
+        own.set("io.novemberfork.hippiewidgets")
+    }
+    tasks.matching { it.name == "assemble$name" || it.name == "bundle$name" }.configureEach { dependsOn(check) }
+}
+
 tasks.named("preBuild") {
     dependsOn(copyEngine, ":core:licenses")
 }
 
 dependencies {
     implementation(project(":core"))
+    implementation("com.android.billingclient:billing:9.2.1")
 }

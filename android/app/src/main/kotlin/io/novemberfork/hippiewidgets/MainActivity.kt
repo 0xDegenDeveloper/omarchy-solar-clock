@@ -41,6 +41,7 @@ import android.widget.Toast
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import io.novemberfork.hippiewidgets.core.Background
+import io.novemberfork.hippiewidgets.core.Bought
 import io.novemberfork.hippiewidgets.core.Choice
 import io.novemberfork.hippiewidgets.core.DayNight
 import io.novemberfork.hippiewidgets.core.Face
@@ -98,6 +99,8 @@ class MainActivity : Screen() {
     private var results: LinearLayout? = null
     private var searchSeq = 0
     private var drawSeq = 0
+
+    private var shop: Shop? = null
 
     /** When the preview was last asked for, and whether it has arrived. */
     private var drawnAt = 0L
@@ -221,12 +224,19 @@ class MainActivity : Screen() {
         // Its examples are written in the phone's 12 or 24 hours.
         else if (screen == Shown.SKY && hours24 != DateFormat.is24HourFormat(this)) go(Shown.SKY)
         // Opening the app has just drawn it.
+        // Someone may have paid, or been paid back, since.
+        if (SELLING && screen == Shown.SETTINGS) shop?.ask()
         main.postDelayed(tick, if (SystemClock.uptimeMillis() - drawnAt < 1000) 30_000 else 0)
     }
 
     override fun onPause() {
         super.onPause()
         main.removeCallbacks(tick)
+    }
+
+    override fun onDestroy() {
+        shop?.close()
+        super.onDestroy()
     }
 
     override fun onStop() {
@@ -405,9 +415,11 @@ class MainActivity : Screen() {
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
         heading("Full version")
-        val card = Rows<Sky>(this)
-        card.add("Coming soon", "Everything is free for now. Nothing to buy yet, so relax.")
-        column.addView(card)
+        if (SELLING) fillShop() else {
+            val card = Rows<Sky>(this)
+            card.add("Coming soon", "Everything is free for now. Nothing to buy yet, so relax.")
+            column.addView(card)
+        }
 
         heading("About")
         val about = Rows<Sky>(this)
@@ -415,6 +427,30 @@ class MainActivity : Screen() {
         about.add("Privacy", "We know nothing about you. It's nicer this way.", open = { browse("https://hippie-widgets.novemberfork.io/privacy/") })
         about.add("Version", packageManager.getPackageInfo(packageName, 0).versionName.orEmpty())
         column.addView(about)
+    }
+
+    /** One payment, and what became of it. */
+    private fun fillShop() {
+        val place = LinearLayout(this)
+        column.addView(place)
+        val shop = shop ?: Shop(this) { marks.forEach { it() } }.also { shop = it }
+        marks += {
+            place.removeAllViews()
+            val card = Rows<Sky>(this)
+            when (fullVersion(this)) {
+                Bought.YES -> card.add("It's yours", "Thank you. The sun says nothing, but it noticed.")
+                Bought.WAITING -> card.add("Almost yours", "Google is waiting for the payment to arrive.")
+                Bought.NO -> when (shop.open) {
+                    null -> card.add("One payment", "Asking the Play Store what it costs.")
+                    false -> card.add("One payment", "The Play Store isn't answering. It may be outside.")
+                    true -> card.add("One payment", "${shop.price}, once. No subscription, ever.", open = {
+                        if (!shop.buy(this)) say("The Play Store didn't open. Try again in a bit.")
+                    }, action = "Buy")
+                }
+            }
+            place.addView(card, LinearLayout.LayoutParams(-1, -2))
+        }
+        shop.ask()
     }
 
     /** Words to tap, underlined, tall enough for a thumb. */
@@ -466,6 +502,10 @@ class MainActivity : Screen() {
             "The engine", "Rhino, by Mozilla, runs the astronomy. Mozilla Public License 2.0, with parts from Google's V8 and from Sun Microsystems " +
                 "(no relation) under their own. We haven't changed it. Its source is here:",
             "github.com/mozilla/rhino/tree/Rhino1_7_15_Release", "rhino", "rhino-notice", "rhino-notice-tools",
+        )
+        credit(
+            "The shop", "Google Play Billing, under the Android Software Development Kit License, and the Android libraries it uses, under Apache License 2.0.",
+            "developer.android.com/studio/terms", "apache",
         )
         credit("The rest", "Written in Kotlin, by JetBrains, whose standard library comes along. Apache License 2.0.", "kotlinlang.org", "apache")
     }
