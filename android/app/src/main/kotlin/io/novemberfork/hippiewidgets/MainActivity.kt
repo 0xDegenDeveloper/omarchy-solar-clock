@@ -226,7 +226,7 @@ class MainActivity : Screen() {
         else if (screen == Shown.SKY && hours24 != DateFormat.is24HourFormat(this)) go(Shown.SKY)
         // Opening the app has just drawn it.
         // Someone may have paid, or been paid back, since.
-        if (SELLING && screen == Shown.SETTINGS) shop?.ask()
+        if (SELLING) shop().ask()
         main.postDelayed(tick, if (SystemClock.uptimeMillis() - drawnAt < 1000) 30_000 else 0)
     }
 
@@ -434,7 +434,7 @@ class MainActivity : Screen() {
     private fun fillShop() {
         val place = LinearLayout(this)
         column.addView(place)
-        val shop = shop ?: Shop(this) { marks.forEach { it() } }.also { shop = it }
+        val shop = shop()
         marks += {
             place.removeAllViews()
             val card = Rows<Sky>(this)
@@ -451,8 +451,9 @@ class MainActivity : Screen() {
             }
             place.addView(card, LinearLayout.LayoutParams(-1, -2))
         }
-        shop.ask()
     }
+
+    private fun shop() = shop ?: Shop(this) { if (screen == Shown.SETTINGS) marks.forEach { it() } }.also { shop = it }
 
     /** Words to tap, underlined, tall enough for a thumb. */
     private fun link(words: String, tapped: () -> Unit) = TextView(this).apply {

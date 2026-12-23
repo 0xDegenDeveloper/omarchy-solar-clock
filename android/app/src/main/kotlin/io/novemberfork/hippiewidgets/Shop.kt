@@ -30,7 +30,7 @@ const val SELLING = false
  * the talking to Google. This app has no internet access, and the manifest
  * keeps the library from bringing any.
  *
- * It asks Google again whenever it's opened, so a purchase follows its owner
+ * It asks Google again whenever the app is opened, so a purchase follows its owner
  * to a new phone, and a refund ends it. `changed` is called on the main
  * thread when there's something new to show.
  */
@@ -38,6 +38,7 @@ class Shop(context: Context, private val changed: () -> Unit) {
     private val app = context.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private var product: ProductDetails? = null
+    private var connecting = false
 
     /** Null until Google has answered; then whether this phone can buy. */
     var open: Boolean? = null
@@ -55,9 +56,15 @@ class Shop(context: Context, private val changed: () -> Unit) {
     /** Asks what it costs, and whether it has been bought. */
     fun ask() {
         if (client.isReady) return query()
+        // Asking to connect twice is answered with an error.
+        if (connecting) return
+        connecting = true
         client.startConnection(object : BillingClientStateListener {
-            override fun onBillingSetupFinished(result: BillingResult) = if (result.ok) query() else tell { open = false }
-            override fun onBillingServiceDisconnected() {}
+            override fun onBillingSetupFinished(result: BillingResult) {
+                main.post { connecting = false }
+                if (result.ok) query() else tell { open = false }
+            }
+            override fun onBillingServiceDisconnected() { main.post { connecting = false } }
         })
     }
 
@@ -87,16 +94,42 @@ class Shop(context: Context, private val changed: () -> Unit) {
     private fun settle(purchases: List<Purchase>, all: Boolean) {
         val receipts = purchases.flatMap { p -> p.products.map { Receipt(it, p.purchaseState == Purchase.PurchaseState.PURCHASED) } }
         tell { if (all || receipts.isNotEmpty()) keepFullVersion(app, bought(receipts, fullVersion(app))) }
-        // Google gives the money back after three days without this.
-        for (p in purchases) if (p.purchaseState == Purchase.PurchaseState.PURCHASED && !p.isAcknowledged) {
-            client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(p.purchaseToken).build()) {}
+        for (p in purchases) if (p.purchaseState == Purchase.PurchaseState.PURCHASED && !p.isAcknowledged) thank(p.purchaseToken, tries = 4)
+    }
+
+    /** Tells Google they have what they paid for. It gives the money back
+     *  after three days without this, so it's tried until it works, and again
+     *  each time the app or a widget asks. */
+    private fun thank(token: String, tries: Int) {
+        keepOwedThanks(app, true)
+        client.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(token).build()) { result ->
+            if (result.ok) keepOwedThanks(app, false)
+            else if (tries > 1) main.postDelayed({ if (!closed) thank(token, tries - 1) }, 5_000L * (5 - tries))
         }
     }
 
-    fun close() = client.endConnection()
+    private var closed = false
+
+    fun close() {
+        closed = true
+        client.endConnection()
+    }
 
     private fun tell(what: () -> Unit) {
         main.post { what(); changed() }
+    }
+
+    companion object {
+        private var waiting: Shop? = null
+
+        /** For someone who paid the slow way and only looks at the widget:
+         *  asks again while a payment, or our answer to it, is unfinished.
+         *  Call it on the main thread. */
+        fun followUp(context: Context) {
+            if (!SELLING || fullVersion(context) != Bought.WAITING && !owesThanks(context)) return
+            val shop = waiting ?: Shop(context) {}.also { waiting = it }
+            shop.ask()
+        }
     }
 
     private val BillingResult.ok get() = responseCode == BillingResponseCode.OK

@@ -42,6 +42,7 @@ class SolarWidget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
         scheduleTicks(context)
         renderAsync(context, ids)
+        Shop.followUp(context)
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {

@@ -9,6 +9,7 @@ import io.novemberfork.hippiewidgets.core.Settings
 
 private const val DAY_NIGHT = "dayNight"
 private const val BOUGHT = "fullVersion"
+private const val OWES_THANKS = "owesThanks"
 
 private fun prefs(context: Context): SharedPreferences =
     (context.applicationContext ?: context).getSharedPreferences("hippie-widgets", Context.MODE_PRIVATE)
@@ -35,3 +36,8 @@ fun keepDayNight(context: Context, choice: DayNight) = prefs(context).edit().put
 fun fullVersion(context: Context) = Bought.of(prefs(context).getString(BOUGHT, null))
 
 fun keepFullVersion(context: Context, bought: Bought) = prefs(context).edit().putString(BOUGHT, bought.name).apply()
+
+/** Whether Google has yet to be told that a purchase arrived. */
+fun owesThanks(context: Context) = prefs(context).getBoolean(OWES_THANKS, false)
+
+fun keepOwedThanks(context: Context, owed: Boolean) = prefs(context).edit().putBoolean(OWES_THANKS, owed).apply()
