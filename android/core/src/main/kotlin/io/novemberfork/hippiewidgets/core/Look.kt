@@ -39,6 +39,7 @@ data class Style(
     val ink: InkColor = InkColor.AUTO,
     val shading: Shading = Shading.FILLED,
     val bottomLine: BottomLine = BottomLine.SHOWN,
+    val theme: Theme = Theme.PLAIN,
 )
 
 /**

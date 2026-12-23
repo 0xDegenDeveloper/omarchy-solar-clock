@@ -31,7 +31,7 @@ fun drawShowing(context: Context, showing: Showing, sizes: List<Pair<Int, Int>>,
             ink, style,
             message = when {
                 place == null -> noPlace
-                snapshot == null -> "Couldn't compute the sky"
+                snapshot == null -> "Couldn't work out the sky. It's still up there."
                 else -> null
             },
         )

@@ -1,0 +1,40 @@
+package io.novemberfork.hippiewidgets.core
+
+/** How strongly the place and the bottom line are drawn on a theme. */
+const val QUIET = 0.85
+
+/**
+ * A theme's colours, opaque ARGB. `fill` shades between the wave and the
+ * horizon. `stripes` replace the line and the shading: bands under the wave,
+ * the first along its top edge.
+ */
+class ThemeColors(
+    paper: Long, ink: Long, line: Long = ink, fill: Long? = null, dot: Long = ink, stripes: List<Long> = emptyList(),
+) {
+    val paper = opaque(paper)
+    val ink = opaque(ink)
+    val line = opaque(line)
+    val fill = fill?.let(::opaque)
+    val dot = opaque(dot)
+    val stripes = stripes.map(::opaque)
+
+    private fun opaque(rgb: Long) = (rgb or 0xFF000000).toInt()
+}
+
+/** Ready-made colours for a look. PLAIN has none: it uses the look's own
+ *  colour setting. Stored by enum name. */
+enum class Theme(override val label: String, val colors: ThemeColors?) : Choice {
+    PLAIN("Plain", null),
+    SUNSET_VAN("Sunset Van", ThemeColors(0x17595C, 0xFFF1CF, dot = 0xFFFFFF, stripes = listOf(0xFFF1CF, 0xF7C548, 0xEF7B26, 0xC93F17))),
+    SHAG_CARPET("Shag Carpet", ThemeColors(0x7A2E12, 0xFFE3B0, dot = 0xFFFFFF, stripes = listOf(0xF7C548, 0xEF7B26, 0xD9531E))),
+    AVOCADO_FRIDGE("Avocado Fridge", ThemeColors(0x56611F, 0xFFF6D6, dot = 0xFFFFFF, stripes = listOf(0xFFF1CF, 0xD8DB7A, 0x3F4A14))),
+    DESERT_MOTEL("Desert Motel", ThemeColors(0xFFE9C2, 0x3A190C, stripes = listOf(0x17595C, 0xEF7B26, 0xC93F17))),
+    ALMANAC("Almanac", ThemeColors(0xF1F5E6, 0x123F31, fill = 0xC9DDC0, dot = 0xE8562F)),
+    FIELD_NOTES("Field Notes", ThemeColors(0xFFFFFF, 0x1C2B26, dot = 0xE8562F)),
+    NIGHT_SHIFT("Night Shift", ThemeColors(0x0B1F2A, 0xCFE3EA, fill = 0x1D4152, dot = 0xFF8B6B)),
+    PLAIN_OATS("Plain Oats", ThemeColors(0xD9C9A3, 0x3B2E17, fill = 0xC2AE80, dot = 0x8A2F12)),
+    FLOWER_POWER("Flower Power", ThemeColors(0x34083A, 0xFFE9F1, line = 0xFFD84A, fill = 0x7A1C6B, dot = 0xFF9A2E)),
+    MAIN_STAGE("Main Stage", ThemeColors(0xFF9A2E, 0x34083A, fill = 0xFF5A9E, dot = 0xFFF3C4)),
+    LAVA_LAMP("Lava Lamp", ThemeColors(0x5B1260, 0xFFD9E8, line = 0xFF6A3D, fill = 0xB4236F, dot = 0xFFD84A)),
+    DAISY_CHAIN("Daisy Chain", ThemeColors(0xFFFFFF, 0x34083A, line = 0xE0357F, fill = 0xFFE27A)),
+}

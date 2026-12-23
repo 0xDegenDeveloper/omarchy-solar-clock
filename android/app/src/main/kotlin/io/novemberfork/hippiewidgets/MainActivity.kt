@@ -41,6 +41,7 @@ import io.novemberfork.hippiewidgets.core.Showing
 import io.novemberfork.hippiewidgets.core.Style
 import io.novemberfork.hippiewidgets.core.TextFont
 import io.novemberfork.hippiewidgets.core.TextScale
+import io.novemberfork.hippiewidgets.core.Theme
 import kotlin.concurrent.thread
 
 /**
@@ -111,7 +112,7 @@ class MainActivity : Activity() {
         column.addView(TextView(this).apply {
             text = "This is what a widget with this look opens on. Tap the wave for the next view; " +
                 "tap ☀ or ☾ to switch between the sun and the moon."
-            alpha = 0.7f
+            alpha = 0.85f
         })
         deleteButton = Button(this).apply {
             text = "Delete"
@@ -129,10 +130,13 @@ class MainActivity : Activity() {
             textSize = 16f
             typeface = Typeface.MONOSPACE
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
+        addThemes(column)
         addChoices(column, "Background", Background.entries, { it.background }) { s, v -> s.copy(background = v) }
         addChoices(column, "Font", TextFont.entries, { it.font }) { s, v -> s.copy(font = v) }
         addChoices(column, "Text size", TextScale.entries, { it.size }) { s, v -> s.copy(size = v) }
-        addChoices(column, "Colour", InkColor.entries, { it.ink }) { s, v -> s.copy(ink = v) }
+        val colour = addChoices(column, "Colour", InkColor.entries, { it.ink }) { s, v -> s.copy(ink = v) }
+        // A theme brings its own colours.
+        marks += { colour.visibility = if (look.style.theme == Theme.PLAIN) View.VISIBLE else View.GONE }
         addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
         addChoices(column, "Bottom line", BottomLine.entries, { it.bottomLine }) { s, v -> s.copy(bottomLine = v) }
 
@@ -159,8 +163,8 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
         column.addView(TextView(this).apply {
             text = "To add the widget, long-press your home screen and choose Widgets, then Hippie Widgets, then a look. " +
-                "Everything is worked out on this device: the app has no internet access. Towns are from GeoNames (geonames.org), CC BY 4.0."
-            alpha = 0.6f
+                "Everything is worked out on this device. The app has no internet access. We prefer it out here. Towns are from GeoNames (geonames.org), CC BY 4.0."
+            alpha = 0.85f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
 
         page = ScrollView(this).apply { addView(column) }
@@ -276,7 +280,7 @@ class MainActivity : Activity() {
         val doomed = look
         val next = book.looks().firstOrNull { it.id != doomed.id } ?: return
         AlertDialog.Builder(this)
-            .setMessage("Delete \"${doomed.name}\"? Widgets using it will switch to \"${next.name}\".")
+            .setMessage("Delete \"${doomed.name}\"? The sun won't mind. Widgets using it will switch to \"${next.name}\".")
             .setPositiveButton("Delete") { _, _ ->
                 book.delete(doomed.id)
                 edit(next.id)
@@ -288,17 +292,17 @@ class MainActivity : Activity() {
 
     private fun showPlace() {
         val place = look.place
-        placeText.text = if (place == null) "No place for this look yet" else "Place for this look: ${place.name}" +
+        placeText.text = if (place == null) "No place for this look yet. The sun is somewhere." else "Place for this look: ${place.name}" +
             (if (place.detail.isNotBlank()) ", ${place.detail}" else "")
     }
 
     private fun mark(chip: TextView, on: Boolean) {
         chip.isSelected = on
-        chip.setTextColor(if (on) Color.WHITE else Color.BLACK)
+        chip.setTextColor(getColor(if (on) R.color.van_cream else R.color.van_ink))
         chip.background = GradientDrawable().apply {
             cornerRadius = dp(10).toFloat()
-            setColor(if (on) Color.BLACK else Color.TRANSPARENT)
-            setStroke(dp(1), Color.BLACK)
+            setColor(if (on) getColor(R.color.van_ink) else Color.TRANSPARENT)
+            setStroke(dp(1), getColor(R.color.van_ink))
         }
     }
 
@@ -306,10 +310,12 @@ class MainActivity : Activity() {
      *  filled in. Picking one redraws the preview and the widgets. */
     private fun <T : Choice> addChoices(
         column: LinearLayout, name: String, options: List<T>, current: (Style) -> T, with: (Style, T) -> Style,
-    ) {
-        column.addView(TextView(this).apply {
+    ): View {
+        val setting = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(setting, LinearLayout.LayoutParams(-1, -2))
+        setting.addView(TextView(this).apply {
             text = name
-            alpha = 0.7f
+            alpha = 0.85f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         val row = LinearLayout(this)
         val chips = options.map { option ->
@@ -329,7 +335,55 @@ class MainActivity : Activity() {
             }
             row.addView(chip, LinearLayout.LayoutParams(0, -2, 1f).apply { if (i > 0) marginStart = dp(6) })
         }
-        column.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        setting.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        return setting
+    }
+
+    /** The themes, each shown in its own colours, in a row that scrolls. */
+    private fun addThemes(column: LinearLayout) {
+        column.addView(TextView(this).apply {
+            text = "Theme"
+            alpha = 0.85f
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        val row = LinearLayout(this)
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+        val chips = Theme.entries.map { theme ->
+            TextView(this).apply {
+                text = theme.label
+                gravity = Gravity.CENTER
+                minHeight = dp(56)
+                setPadding(dp(16), 0, dp(16), 0)
+                contentDescription = "Theme: ${theme.label}"
+                setTextColor(theme.colors?.ink ?: getColor(R.color.van_ink))
+                setOnClickListener {
+                    // A theme's text is made for its own card, so bring one.
+                    val bare = look.style.background == Background.NONE && theme != Theme.PLAIN
+                    val background = if (bare) Background.SOLID else look.style.background
+                    keep(look.copy(style = look.style.copy(theme = theme, background = background)))
+                    marks.forEach { it() }
+                }
+                row.addView(this, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+            }
+        }
+        marks += {
+            chips.forEachIndexed { i, chip ->
+                val on = Theme.entries[i] == look.style.theme
+                chip.isSelected = on
+                chip.background = GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat()
+                    setColor(Theme.entries[i].colors?.paper ?: getColor(R.color.van))
+                    setStroke(dp(if (on) 4 else 1), getColor(R.color.van_ink))
+                }
+                // Bring the look's theme into view, wherever it is in the row.
+                if (on) chip.post {
+                    if (chip.left < scroller.scrollX || chip.right > scroller.scrollX + scroller.width) scroller.smoothScrollTo(chip.left - dp(24), 0)
+                }
+            }
+        }
+        column.addView(scroller, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
     }
 
     private fun redraw() {
@@ -388,8 +442,8 @@ class MainActivity : Activity() {
     private fun showResults(places: List<Place>, query: String) {
         results.removeAllViews()
         if (places.isEmpty() && query.isNotEmpty()) results.addView(TextView(this).apply {
-            text = "No town found. Try a bigger one nearby, or its latitude and longitude, like 36.85, -75.98."
-            alpha = 0.7f
+            text = "Never heard of it. Try a bigger town nearby, or its latitude and longitude, like 36.85, -75.98."
+            alpha = 0.85f
             setPadding(0, dp(10), 0, dp(10))
         })
         for (p in places) {
@@ -438,10 +492,10 @@ class MainActivity : Activity() {
         if (last != null) { pickLocation(last, id); return }
         val provider = lm.getProviders(true).firstOrNull { it != LocationManager.PASSIVE_PROVIDER }
         if (provider == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            say(id, "This device has no location to offer. Search for a city instead.")
+            say(id, "This device has no location to offer. Search for a town instead.")
             return
         }
-        say(id, "Finding this device…")
+        say(id, "Finding this device. It can't have gone far.")
         // Some devices (a Wi-Fi tablet without a network location service)
         // never answer, so give up after a while.
         val cancel = android.os.CancellationSignal()
@@ -449,12 +503,12 @@ class MainActivity : Activity() {
         main.postDelayed({
             if (!answered) {
                 cancel.cancel()
-                say(id, "This device didn't share a location. Search for a city instead.")
+                say(id, "This device didn't share a location. Search for a town instead.")
             }
         }, 15_000)
         lm.getCurrentLocation(provider, cancel, mainExecutor) { loc ->
             answered = true
-            if (loc != null) pickLocation(loc, id) else say(id, "No location found. Search for a city instead.")
+            if (loc != null) pickLocation(loc, id) else say(id, "No location found. Search for a town instead.")
         }
     }
 

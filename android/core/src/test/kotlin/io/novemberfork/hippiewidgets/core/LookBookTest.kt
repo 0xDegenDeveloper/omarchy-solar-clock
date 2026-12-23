@@ -51,6 +51,14 @@ class LookBookTest {
         assertEquals(InkColor.PHONE, book.look(1).style.ink)
     }
 
+    @Test fun aThemeIsKept() {
+        for (theme in Theme.entries) {
+            book.save(book.look(1).copy(style = Style(theme = theme)))
+            assertEquals(theme, book.look(1).style.theme)
+        }
+        assertEquals(Theme.PLAIN, book("theme" to "NOT_A_THEME").look(1).style.theme)
+    }
+
     @Test fun namesAreTidied() {
         book.save(book.look(1).copy(name = "  Home  "))
         assertEquals("Home", book.look(1).name)

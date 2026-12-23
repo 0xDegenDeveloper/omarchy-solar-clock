@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's own screens, painted like the van. -->
+<resources>
+    <color name="van">#F4B93A</color>
+    <color name="van_ink">#3A190C</color>
+    <color name="van_cream">#FFF1CF</color>
+    <color name="van_teal">#17595C</color>
+</resources>

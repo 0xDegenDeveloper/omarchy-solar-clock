@@ -13,6 +13,8 @@ import io.novemberfork.hippiewidgets.core.LabelMode
 import io.novemberfork.hippiewidgets.core.Shading
 import io.novemberfork.hippiewidgets.core.Snapshot
 import io.novemberfork.hippiewidgets.core.Style
+import io.novemberfork.hippiewidgets.core.QUIET
+import io.novemberfork.hippiewidgets.core.ThemeColors
 import io.novemberfork.hippiewidgets.core.placeWave
 import kotlin.math.PI
 import kotlin.math.ceil
@@ -37,7 +39,7 @@ object Renderer {
     private const val SIDE_DP = 16f
     private const val PLOT_INSET_DP = 8f
 
-    class Ink(val ink: Int, val paper: Int)
+    class Ink(val ink: Int, val paper: Int, val theme: ThemeColors? = null)
 
     val LIGHT = Ink(0xFF111111.toInt(), 0xFFFFFFFF.toInt())
     val DARK = Ink(0xFFEEEEEE.toInt(), 0xFF111111.toInt())
@@ -71,7 +73,7 @@ object Renderer {
         val seeThrough = style.background != Background.SOLID
         fun withAlpha(a: Float) = tint(ink.ink, a)
         // Quiet text needs more ink when the wallpaper is behind it.
-        fun quiet(a: Float) = withAlpha(if (seeThrough) a + 0.18f else a)
+        fun quiet(a: Float) = withAlpha(if (ink.theme != null) max(a, QUIET.toFloat()) else if (seeThrough) a + 0.18f else a)
         val shadow: (Paint) -> Unit = { p ->
             if (seeThrough) p.setShadowLayer(dp(2.5f), 0f, dp(0.5f), tint(ink.paper, 0.45f))
         }
@@ -113,7 +115,7 @@ object Renderer {
         val plotBottom = if (bottomText.isNotEmpty()) lineTop - dp(6f) else h - dp(PLOT_INSET_DP)
         val plot = RectF(dp(PLOT_INSET_DP), headerH, w - dp(PLOT_INSET_DP), plotBottom)
         if (snapshot.hasCurve && plot.height() > dp(30f)) {
-            drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shading == Shading.FILLED, density)
+            drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shading == Shading.FILLED, density, ink.theme)
         }
         return bitmap
     }
@@ -128,13 +130,18 @@ object Renderer {
         shadow: (Paint) -> Unit,
         shaded: Boolean,
         density: Float,
+        theme: ThemeColors?,
     ) {
         fun dp(v: Float) = v * density
         val width = plot.width()
         val height = plot.height()
         val pad = dp(6f)
+        // The stripes hang below the wave, so it is fitted above them.
+        val stripes = if (shaded) theme?.stripes.orEmpty() else emptyList()
+        val stripe = (height * 0.035f).coerceIn(dp(2f), dp(5f))
+        val band = stripe * stripes.size
         // Room for two lines of labels, which can stack.
-        val place = placeWave(s.heights, height, pad, 2 * (text.descent() - text.ascent()) + dp(4f))
+        val place = placeWave(s.heights, height - band, pad, 2 * (text.descent() - text.ascent()) + dp(4f))
         val mid = place.horizon
         c.save()
         c.translate(plot.left, plot.top)
@@ -147,7 +154,7 @@ object Renderer {
 
         // Day (above) and night (below) filled to the horizon.
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (above in if (shaded) listOf(true, false) else emptyList()) {
+        for (above in if (shaded && (theme == null || theme.fill != null)) listOf(true, false) else emptyList()) {
             val path = Path()
             var drawing = false
             for (i in 0..n) {
@@ -160,7 +167,7 @@ object Renderer {
                 }
             }
             if (drawing) path.lineTo(xs[n], mid)
-            fill.color = alpha(if (above) 0.16f else 0.10f)
+            fill.color = theme?.fill ?: alpha(if (above) 0.16f else 0.10f)
             c.drawPath(path, fill)
         }
 
@@ -179,16 +186,17 @@ object Renderer {
             for (i in 1..n) lineTo(xs[i], ys[i])
         }
         line.pathEffect = null
-        shadow(line)
+        if (stripes.isNotEmpty()) drawStripes(c, xs, ys, height, stripes, stripe)
+        else shadow(line)
         line.strokeWidth = dp(2f)
         line.strokeCap = Paint.Cap.ROUND
         line.strokeJoin = Paint.Join.ROUND
-        line.color = alpha(0.9f)
+        line.color = stripes.firstOrNull() ?: theme?.line ?: alpha(0.9f)
         c.drawPath(wave, line)
 
         // Labels, placed as the Omarchy chart places them.
         text.color = alpha(1f)
-        val labels = layout(s, width, mid, text, density, ys)
+        val labels = layout(s, width, mid, text, density, ys, band)
         val measure = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = max(1f, dp(1f))
@@ -214,8 +222,48 @@ object Renderer {
             val lo = i.toInt().coerceAtMost(n - 1)
             val t = i - lo
             val h = s.heights[lo] * (1 - t) + s.heights[lo + 1] * t
-            fill.color = alpha(1f)
+            if (theme != null) {
+                fill.color = theme.paper
+                c.drawCircle(xAt(f), yAt(h), dp(6f), fill)
+            }
+            fill.color = theme?.dot ?: alpha(1f)
             c.drawCircle(xAt(f), yAt(h), dp(4f), fill)
+        }
+        c.restore()
+    }
+
+    /** Bands of colour following the wave's lower side. Each is a stroke
+     *  centred on the wave, widest first, with the upper half cut away: that
+     *  keeps them even around tight bends. */
+    private fun drawStripes(c: Canvas, xs: List<Float>, ys: List<Float>, height: Float, colors: List<Int>, stripe: Float) {
+        val n = xs.size - 1
+        val reach = stripe * colors.size * 2
+        fun beyond(end: Int, next: Int): Pair<Float, Float> {
+            val dx = xs[end] - xs[next]
+            val out = if (end == 0) -reach else reach
+            return xs[end] + out to ys[end] + (if (dx == 0f) 0f else (ys[end] - ys[next]) / dx * out)
+        }
+        val from = beyond(0, 1)
+        val to = beyond(n, n - 1)
+        // Run past both ends, so the bands are cut off straight.
+        val path = Path().apply {
+            moveTo(from.first, from.second)
+            for (i in 0..n) lineTo(xs[i], ys[i])
+            lineTo(to.first, to.second)
+        }
+        val below = Path(path).apply {
+            lineTo(to.first, height + reach)
+            lineTo(from.first, height + reach)
+            close()
+        }
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeJoin = Paint.Join.ROUND }
+        c.save()
+        c.clipRect(xs[0], -reach, xs[n], height + reach)
+        c.clipPath(below)
+        for (i in colors.indices.reversed()) {
+            paint.color = colors[i]
+            paint.strokeWidth = 2 * stripe * (i + 1)
+            c.drawPath(path, paint)
         }
         c.restore()
     }
@@ -231,7 +279,7 @@ object Renderer {
      *  the card; lengths centred between measuring lines; the lunar cycle's
      *  dates under a peak or over a trough, clear of the wave. Overlaps stack away from the
      *  horizon. */
-    private fun layout(s: Snapshot, width: Float, mid: Float, text: Paint, density: Float, ys: List<Float>): List<Label> {
+    private fun layout(s: Snapshot, width: Float, mid: Float, text: Paint, density: Float, ys: List<Float>, band: Float): List<Label> {
         val gapX = 5 * density
         val gapY = 3 * density
         val h = text.descent() - text.ascent()
@@ -266,7 +314,7 @@ object Renderer {
                 val from = ((left - clear) / width * n).toInt().coerceIn(0, n)
                 val to = ceil((left + w + clear) / width * n).toInt().coerceIn(from, n)
                 val span = ys.subList(from, to + 1)
-                val y = if (peak) min(span.max() + clear, mid - gapY - h)
+                val y = if (peak) min(span.max() + band + clear, mid - gapY - h)
                     else max(span.min() - clear - h, mid + gapY)
                 out += Label(own, m.role == "context", peak, w, h, left, y)
                 continue

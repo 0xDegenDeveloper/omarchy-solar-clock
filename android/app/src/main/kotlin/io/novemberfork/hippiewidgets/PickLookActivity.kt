@@ -59,7 +59,7 @@ class PickLookActivity : Activity() {
         }
         column.addView(TextView(this).apply {
             text = "Make and edit looks in the Hippie Widgets app."
-            alpha = 0.6f
+            alpha = 0.85f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
 
         val page = ScrollView(this).apply { addView(column) }

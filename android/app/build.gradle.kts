@@ -14,8 +14,8 @@ android {
         applicationId = "io.novemberfork.hippiewidgets"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.5.3"
+        versionCode = 19
+        versionName = "0.6.0"
     }
 
     // One debug key for every build, so each APK installs over the last.

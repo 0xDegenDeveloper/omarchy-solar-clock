@@ -134,6 +134,7 @@ class LookBook(private val settings: Settings) {
         val style = Style(
             choice(text("background"), d.background), choice(text("font"), d.font), choice(text("size"), d.size),
             choice(text("ink"), d.ink), choice(text("shading"), d.shading), choice(text("bottomLine"), d.bottomLine),
+            choice(text("theme"), d.theme),
         )
         return Look(id, name, place, view(text("view")) ?: "sun", state(text("state")) ?: 0, style)
     }
@@ -155,6 +156,7 @@ class LookBook(private val settings: Settings) {
             "ink" to s.ink.name,
             "shading" to s.shading.name,
             "bottomLine" to s.bottomLine.name,
+            "theme" to s.theme.name,
         ).mapKeysTo(mutableMapOf()) { "look.${look.id}.${it.key}" }
     }
 
@@ -172,7 +174,7 @@ class LookBook(private val settings: Settings) {
         private val WIDGET_FIELDS = listOf("look", "view", "state")
         private val FIELDS = listOf(
             "name", "detail", "latitude", "longitude", "zone", "view", "state",
-            "background", "font", "size", "ink", "shading", "bottomLine",
+            "background", "font", "size", "ink", "shading", "bottomLine", "theme",
         )
     }
 }

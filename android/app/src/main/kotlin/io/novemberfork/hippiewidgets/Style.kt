@@ -11,11 +11,12 @@ import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.InkColor
 import io.novemberfork.hippiewidgets.core.Style
 
-/** Auto follows dark mode on a solid card, which brings its own paper, and
+/** A theme brings its own colours. Otherwise, Auto follows dark mode on a solid card, which brings its own paper, and
  *  the wallpaper on anything the wallpaper shows through. Phone does the
  *  same in the phone's own colours, which came with Android 12; before that
  *  it is the same as Auto. */
 fun Style.resolveInk(context: Context): Renderer.Ink {
+    theme.colors?.let { return Renderer.Ink(it.ink, it.paper, it) }
     val light = when (ink) {
         InkColor.WHITE -> true
         InkColor.BLACK -> false
