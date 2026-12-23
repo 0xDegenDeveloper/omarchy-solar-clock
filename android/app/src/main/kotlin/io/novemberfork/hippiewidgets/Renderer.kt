@@ -9,15 +9,17 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.Bar
+import io.novemberfork.hippiewidgets.core.Box
 import io.novemberfork.hippiewidgets.core.LabelMode
 import io.novemberfork.hippiewidgets.core.LineKind
+import io.novemberfork.hippiewidgets.core.QUIET
 import io.novemberfork.hippiewidgets.core.Showing
 import io.novemberfork.hippiewidgets.core.Sky
 import io.novemberfork.hippiewidgets.core.Snapshot
 import io.novemberfork.hippiewidgets.core.Steps
-import io.novemberfork.hippiewidgets.core.QUIET
 import io.novemberfork.hippiewidgets.core.ThemeColors
 import io.novemberfork.hippiewidgets.core.dots
 import io.novemberfork.hippiewidgets.core.layersAt
@@ -32,6 +34,7 @@ import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -65,6 +68,7 @@ object Renderer {
         ink: Ink,
         showing: Showing,
         message: String? = null,
+        face: Drawable? = null,
     ): Bitmap {
         val style = showing.look.style
         val w = max(1, widthPx)
@@ -154,15 +158,18 @@ object Renderer {
         // The wave, between the header and the line, or the card's edge.
         val plotBottom = if (bottomText.isNotEmpty()) lineTop - dp(6f) else h - dp(PLOT_INSET_DP)
         val plot = RectF(dp(PLOT_INSET_DP), headerH, w - dp(PLOT_INSET_DP), plotBottom)
+        // Between a face's rays the card shows, not the wave. A see-through
+        // card has no colour to do that with.
+        val behindFace = if (seeThrough) null else ink.paper
         if (snapshot.hasCurve && plot.height() > leastPlot) {
             val fade = if (!style.fades) emptyList() else {
-                // A line in the text's colour stays so where it's day.
+                // Without a theme, the line is the text's colour.
                 val own = ink.theme?.takeIf { it.stripes.isNotEmpty() || it.line != it.ink } ?: ThemeColors(ink.paper.toLong(), ink.ink.toLong())
                 snapshot.tones.map { own.layersAt(it, ink.halo) }
             }
-            drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shaded, style.line == LineKind.DOTTED, fade, density, ink.theme)
+            drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shaded, style.line == LineKind.DOTTED, fade, density, ink.theme, face, behindFace)
         }
-        snapshot.steps?.let { drawSteps(c, plot, it, snapshot.bar, style.line == LineKind.DOTTED, text, ::withAlpha, ::quiet, shadow, density, ink) }
+        snapshot.steps?.let { drawSteps(c, plot, it, snapshot.bar, style.line == LineKind.DOTTED, text, ::withAlpha, ::quiet, shadow, density, ink, face, behindFace) }
         return bitmap
     }
 
@@ -180,11 +187,15 @@ object Renderer {
         fade: List<List<Int>>,
         density: Float,
         theme: ThemeColors?,
+        face: Drawable?,
+        behindFace: Int?,
     ) {
         fun dp(v: Float) = v * density
         val width = plot.width()
         val height = plot.height()
-        val pad = dp(6f)
+        // A face is bigger than a dot, though less so on a short card.
+        val faceR = if (face == null) 0f else (height * 0.15f).coerceIn(dp(8f), dp(12f))
+        val pad = max(dp(6f), faceR)
         // The stripes hang below the wave, so it is fitted above them.
         val stripes = theme?.stripes.orEmpty()
         // Many of them are thinner, to leave the wave its shape.
@@ -266,9 +277,28 @@ object Renderer {
             c.drawPath(wave, line)
         }
 
+        // Where now is. A face stays on the card at either end.
+        val now = s.nowFraction?.let { f ->
+            val i = (f * n).coerceIn(0.0, n.toDouble())
+            val lo = i.toInt().coerceAtMost(n - 1)
+            val t = i - lo
+            val x = xAt(f)
+            (if (face == null) x else x.coerceIn(faceR - dp(4f), width - faceR + dp(4f))) to yAt(s.heights[lo] * (1 - t) + s.heights[lo + 1] * t)
+        }
+
         // Labels, placed as the Omarchy chart places them.
         text.color = alpha(1f)
         val labels = if (s.outside && !outside) emptyList() else layout(s, width, mid, text, density, ys, band)
+        if (face != null && now != null) {
+            val r = faceR + dp(2f)
+            val taken = Box(now.first - r, now.second - r, 2 * r, 2 * r)
+            for (l in labels) {
+                val others = labels.filter { it !== l }.map { Box(it.x, it.y, it.w, it.h) }
+                val clear = Box(l.x, l.y, l.w, l.h).clearOf(taken, others, width, height)
+                l.x = clear.x
+                l.y = clear.y
+            }
+        }
         val measure = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = max(1f, dp(1f))
@@ -289,19 +319,26 @@ object Renderer {
         }
 
         // Now.
-        s.nowFraction?.let { f ->
-            val i = (f * n).coerceIn(0.0, n.toDouble())
-            val lo = i.toInt().coerceAtMost(n - 1)
-            val t = i - lo
-            val h = s.heights[lo] * (1 - t) + s.heights[lo + 1] * t
+        now?.let { (x, y) ->
+            if (face != null) {
+                drawFace(c, face, x, y, faceR, behindFace)
+                return@let
+            }
             if (theme != null) {
                 fill.color = theme.paper
-                c.drawCircle(xAt(f), yAt(h), dp(6f), fill)
+                c.drawCircle(x, y, dp(6f), fill)
             }
             fill.color = theme?.dot ?: alpha(1f)
-            c.drawCircle(xAt(f), yAt(h), dp(4f), fill)
+            c.drawCircle(x, y, dp(4f), fill)
         }
         c.restore()
+    }
+
+    /** The sun from the icon, as the dot. */
+    private fun drawFace(c: Canvas, face: Drawable, x: Float, y: Float, r: Float, behind: Int?) {
+        if (behind != null) c.drawCircle(x, y, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = behind })
+        face.setBounds((x - r).roundToInt(), (y - r).roundToInt(), (x + r).roundToInt(), (y + r).roundToInt())
+        face.draw(c)
     }
 
     /** Bands of colour following the wave's lower side. Each is a stroke
@@ -487,6 +524,8 @@ object Renderer {
         shadow: (Paint) -> Unit,
         density: Float,
         ink: Ink,
+        face: Drawable?,
+        behindFace: Int?,
     ) {
         fun dp(v: Float) = v * density
         val left = plot.left + dp(8f)
@@ -529,6 +568,10 @@ object Renderer {
             p.clearShadowLayer()
             // Kept on the bar's straight part, as a slider's is.
             val x = left + dp(6f) + (room - dp(12f)) * bar.fraction.toFloat()
+            if (face != null) {
+                drawFace(c, face, x, y, min(dp(12f), plot.height() - dp(10f)), behindFace)
+                return
+            }
             p.color = ink.halo
             c.drawCircle(x, y, dp(9f), p)
             p.color = ink.theme?.dot?.takeIf { it != ink.theme.ink } ?: alpha(1f)

@@ -51,6 +51,17 @@ class LookBookTest {
         assertEquals(listOf("My look", "Lock"), book.looks().map { it.name })
     }
 
+    @Test fun theDotIsKept() {
+        assertEquals(Dot.PLAIN, book.look(1).style.dot)
+        for (dot in Dot.entries) {
+            book.save(book.look(1).copy(style = Style(dot = dot)))
+            assertEquals(dot, book.look(1).style.dot)
+        }
+        // A sun doesn't ride the moon's wave.
+        val style = Style(dot = Dot.SUNSET)
+        assertEquals(listOf(Dot.SUNSET, Dot.PLAIN, Dot.SUNSET), listOf(Sky.SUN, Sky.MOON, Sky.SEASONS).map { style.dotOn(it) })
+    }
+
     /** Places found by location used to be kept without a zone. */
     @Test fun missingZonesAreFilledIn() {
         val b = book.copy(1)

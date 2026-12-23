@@ -255,7 +255,7 @@ class SolarWidget : AppWidgetProvider() {
 
         /** Opens the app on this widget's look, whether or not it's running. */
         private fun openApp(context: Context, id: Int): PendingIntent {
-            val intent = Intent(context, MainActivity::class.java)
+            val intent = Intent(context, LooksActivity::class.java)
                 .setData(address(id, "place"))
                 .putExtra(EXTRA_WIDGET, id)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

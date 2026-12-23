@@ -1,5 +1,6 @@
 package io.novemberfork.hippiewidgets.core
 
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.max
@@ -53,4 +54,18 @@ fun dots(xs: List<Float>, ys: List<Float>, rows: Int, size: Float): List<List<Pa
         Triple(xs[at] + (xs[at + 1] - xs[at]) * t, ys[at] + (ys[at + 1] - ys[at]) * t, size * minOf(2.5f, hypot(1f, slope)))
     }
     return List(rows) { row -> columns.map { (x, y, down) -> x to y + down * row } }
+}
+
+/** Something's place on the card. */
+data class Box(val x: Float, val y: Float, val w: Float, val h: Float) {
+    fun hits(o: Box) = x < o.x + o.w && o.x < x + w && y < o.y + o.h && o.y < y + h
+
+    /** Moved off `face`, the shortest way that stays on the card and off the
+     *  others. Where it was, if it isn't in the way or there's no such way. */
+    fun clearOf(face: Box, others: List<Box>, width: Float, height: Float): Box {
+        if (!hits(face)) return this
+        return listOf(copy(x = face.x - w), copy(x = face.x + face.w), copy(y = face.y - h), copy(y = face.y + face.h))
+            .filter { b -> b.x >= 0f && b.x + b.w <= width && b.y >= 0f && b.y + b.h <= height && others.none { b.hits(it) } }
+            .minByOrNull { abs(it.x - x) + abs(it.y - y) } ?: this
+    }
 }

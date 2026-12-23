@@ -51,4 +51,21 @@ class WavePlaceTest {
             for ((a, b) in rows.zipWithNext()) for (i in a.indices) assertTrue(b[i].second - a[i].second >= size * 0.99f)
         }
     }
+
+    /** A label under the face on the wave goes to the nearest free side. */
+    @Test fun labelsMakeRoomForTheFace() {
+        val face = Box(88f, 38f, 24f, 24f)
+        val far = Box(10f, 40f, 40f, 12f)
+        assertEquals(far, far.clearOf(face, emptyList(), 200f, 100f))
+        assertEquals(Box(48f, 45f, 40f, 12f), Box(55f, 45f, 40f, 12f).clearOf(face, emptyList(), 200f, 100f))
+        assertEquals(Box(112f, 45f, 40f, 12f), Box(105f, 45f, 40f, 12f).clearOf(face, emptyList(), 200f, 100f))
+        // Not onto another label, nor off the card.
+        val moved = Box(55f, 45f, 40f, 12f).clearOf(face, listOf(Box(20f, 45f, 32f, 12f)), 200f, 100f)
+        assertEquals(Box(55f, 62f, 40f, 12f), moved)
+        val edge = Box(0f, 45f, 40f, 12f).clearOf(Box(20f, 38f, 24f, 24f), emptyList(), 60f, 100f)
+        assertTrue(edge.x >= 0f && edge.x + edge.w <= 60f && !edge.hits(Box(20f, 38f, 24f, 24f)))
+        // Nowhere to go: better where it was.
+        val stuck = Box(5f, 5f, 40f, 12f)
+        assertEquals(stuck, stuck.clearOf(Box(10f, 0f, 24f, 24f), emptyList(), 50f, 24f))
+    }
 }

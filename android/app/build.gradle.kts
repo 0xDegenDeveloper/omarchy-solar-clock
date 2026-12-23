@@ -14,8 +14,8 @@ android {
         applicationId = "io.novemberfork.hippiewidgets"
         minSdk = 26
         targetSdk = 36
-        versionCode = 31
-        versionName = "0.13.1"
+        versionCode = 32
+        versionName = "0.14.0"
         // The emulator's walk through the app (src/androidTest).
         testInstrumentationRunner = "io.novemberfork.hippiewidgets.Tour"
     }

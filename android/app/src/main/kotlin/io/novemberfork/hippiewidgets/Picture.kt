@@ -46,6 +46,7 @@ fun drawShowing(context: Context, showing: Showing, sizes: List<Pair<Int, Int>>,
             width, height, density, density * res.configuration.fontScale,
             ink, showing,
             message = message,
+            face = style.dotOn(showing.sky).picture?.let { context.getDrawable(it) },
         )
     }
     return Drawn(pictures, showing.spoken(snapshot ?: Snapshot.EMPTY, message))

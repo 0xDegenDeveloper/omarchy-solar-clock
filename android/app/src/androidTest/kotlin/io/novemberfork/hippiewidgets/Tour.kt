@@ -29,6 +29,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.DayNight
+import io.novemberfork.hippiewidgets.core.Dot
 import io.novemberfork.hippiewidgets.core.Face
 import io.novemberfork.hippiewidgets.core.Fade
 import io.novemberfork.hippiewidgets.core.InkColor
@@ -90,6 +91,7 @@ class Tour : Instrumentation() {
         for (dress in listOf(DayNight.DAY, DayNight.NIGHT)) screens(dress.name.lowercase(), open(dress))
         edits()
         backs()
+        icons()
         widgets()
     }
 
@@ -97,7 +99,7 @@ class Tour : Instrumentation() {
 
     private fun open(dress: DayNight): Activity {
         keepDayNight(app, dress)
-        val intent = Intent(app, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+        val intent = Intent(app, LooksActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
         return startActivitySync(intent).also { settle() }
     }
 
@@ -140,6 +142,21 @@ class Tour : Instrumentation() {
         until("Back leaves the app") { !activity.hasWindowFocus() }
         runOnMainSync { activity.finish() }
         settle()
+    }
+
+    /** The icon picked is the one launchers get, once the app is left. */
+    private fun icons() {
+        fun opens() = app.packageManager.getLaunchIntentForPackage(app.packageName)?.component
+        check("starts with the first icon", AppIcon.now(app) == AppIcon.SUNSET && opens() == AppIcon.SUNSET.component(app))
+        for (icon in listOf(AppIcon.SUNRISE_STRIPES, AppIcon.CLASSIC, AppIcon.SUNSET)) {
+            val activity = open(DayNight.DAY)
+            tap("Settings")
+            tap("App icon: ${icon.label}")
+            check("not while it's open", AppIcon.now(app) != icon)
+            shot("icon-${icon.name.lowercase()}")
+            close(activity)
+            until("the icon is ${icon.label}") { AppIcon.now(app) == icon && opens() == icon.component(app) }
+        }
     }
 
     /** The sky where the sun skips days, cards too short for everything, and
@@ -187,6 +204,13 @@ class Tour : Instrumentation() {
     private fun edits() {
         val book = lookBook(app)
         val activity = open(DayNight.DAY)
+        tap("Style")
+        tap("Dot: Sunset glasses")
+        check("the dot is a sun", book.look(1).style.dot == Dot.SUNSET)
+        shot("style-dot")
+        tap("Dot: Plain")
+        check("the dot is plain", book.look(1).style.dot == Dot.PLAIN)
+        tap("Back from Style")
         tap("Moon", kind = "Switch")
         check("Moon switched off", !book.look(1).of(Sky.MOON).on)
         tap("Moon", kind = "Switch")
@@ -408,6 +432,10 @@ class Tour : Instrumentation() {
         )
         val dotted = themes.map { it.copy(line = LineKind.DOTTED) }
         for ((name, face) in listOf("so-far" to Face.PROGRESS, "season" to Face.SEASON)) page("$name-dotted", listOf(0, 1, 6, 10).map { made(dotted[it], face) }, 350, 160)
+        for ((name, face) in listOf("year" to Face.YEAR, "season" to Face.SEASON)) {
+            page("$name-suns", Dot.entries.drop(1).mapIndexed { i, d -> made(themes[i * 3].copy(dot = d), face) }, 350, 160)
+            page("$name-suns-small", Dot.entries.drop(1).mapIndexed { i, d -> made(themes[i * 3].copy(dot = d), face) }, 180, 100, across = 2)
+        }
         page("year-places", places.map { made(Style(), Face.YEAR, at = it) }, 350, 160)
         page("year-places-striped", places.map { made(themes[1], Face.YEAR, at = it) }, 350, 160)
     }
@@ -431,6 +459,11 @@ class Tour : Instrumentation() {
             page("fade-${i + 1}", few.map { made(it.copy(fade = Fade.WAVE)) }, 350, 160)
             page("dots-${i + 1}", few.map { made(it.copy(line = LineKind.DOTTED)) }, 350, 160)
         }
+        val suns = Dot.entries.drop(1)
+        page("suns", suns.mapIndexed { i, d -> made(themes[i * 3].copy(dot = d)) }, 350, 160)
+        page("suns-clear", Background.entries.mapIndexed { i, b -> made(Style(background = b, theme = Theme.SUNSET, dot = suns[i])) }, 350, 160)
+        page("suns-small", suns.mapIndexed { i, d -> made(themes[i * 2 + 1].copy(dot = d)) }, 172, 110, across = 2)
+        page("suns-moon", suns.map { made(themes[1].copy(dot = it), moonFirst) }, 350, 160)
         page("fade-dots-clear", Background.entries.map { made(Style(background = it, theme = Theme.SUNRISE, fade = Fade.WAVE, line = LineKind.DOTTED)) }, 350, 160)
         page("fade-moon", listOf(0, 1, 5, 9).map { made(themes[it].copy(fade = Fade.WAVE), moonFirst) }, 350, 160)
         page("rainbow-small", listOf(Theme.RAINBOW, Theme.WHOLE_DAY, Theme.SUNRISE, Theme.SUNSET).map { made(Style(theme = it)) }, 172, 110, across = 2)

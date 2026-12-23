@@ -9,7 +9,9 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.InsetDrawable
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -43,6 +45,7 @@ import android.window.OnBackInvokedDispatcher
 import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.Choice
 import io.novemberfork.hippiewidgets.core.DayNight
+import io.novemberfork.hippiewidgets.core.Dot
 import io.novemberfork.hippiewidgets.core.Face
 import io.novemberfork.hippiewidgets.core.Fade
 import io.novemberfork.hippiewidgets.core.InkColor
@@ -70,7 +73,7 @@ import kotlin.math.floor
  * as they are made, and reach its widgets. If a launcher can't hold widgets,
  * this is the clock.
  */
-class MainActivity : Screen() {
+class LooksActivity : Screen() {
     private enum class Shown { LOOK, SKY, STYLE, PLACE, SEARCH, SETTINGS, CREDITS }
 
     private val main = Handler(Looper.getMainLooper())
@@ -115,6 +118,9 @@ class MainActivity : Screen() {
     /** Re-marks each setting's choices on the open screen. */
     private val marks = mutableListOf<() -> Unit>()
 
+    /** The app icon picked, until it's put on. */
+    private var icon: AppIcon? = null
+
     /** The look waiting for the location permission. */
     private var locating = 0
     private val tick = object : Runnable {
@@ -156,6 +162,7 @@ class MainActivity : Screen() {
         if (savedInstanceState != null) {
             screen = Shown.entries.firstOrNull { it.name == savedInstanceState.getString("screen") } ?: Shown.LOOK
             sky = Sky.of(savedInstanceState.getString("sky")) ?: Sky.SUN
+            icon = AppIcon.entries.firstOrNull { it.name == savedInstanceState.getString("icon") }
         }
         openedFrom(intent, choose = savedInstanceState == null)
         savedInstanceState?.getString("query")?.let { search?.setText(it) }
@@ -167,6 +174,7 @@ class MainActivity : Screen() {
         super.onSaveInstanceState(outState)
         outState.putString("screen", screen.name)
         outState.putString("sky", sky.name)
+        outState.putString("icon", icon?.name)
         outState.putString("query", search?.text?.toString())
     }
 
@@ -234,6 +242,8 @@ class MainActivity : Screen() {
 
     override fun onStop() {
         super.onStop()
+        // Not before: Android may close an app whose icon changes.
+        if (!isChangingConfigurations) icon?.let { AppIcon.use(this, it); icon = null }
         leaveSearch()
         SolarWidget.updatePickerPreview(this)
     }
@@ -407,6 +417,14 @@ class MainActivity : Screen() {
             alpha = 0.85f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
+        heading("App icon")
+        val icons = AppIcon.entries.map { getDrawable(it.picture) }
+        pictures(column, "App icon", AppIcon.entries, 56, { icons[it.ordinal] to Color.TRANSPARENT }, { icon ?: AppIcon.now(this) }) { icon = it }
+        column.addView(TextView(this).apply {
+            text = "It changes when you leave the app. Your home screen may take a moment to notice."
+            alpha = 0.85f
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
         heading("Full version")
         val card = Rows<Sky>(this)
         card.add("Coming soon", "Everything is free for now. Nothing to buy yet, so relax.")
@@ -552,6 +570,30 @@ class MainActivity : Screen() {
         val wave = addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
         addChoices(column, "Line", LineKind.entries, { it.line }) { s, v -> s.copy(line = v) }
         val fade = addChoices(column, "Color fade", Fade.entries, { it.fade }) { s, v -> s.copy(fade = v) }
+        column.addView(TextView(this).apply {
+            text = "Dot"
+            alpha = 0.85f
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        val suns = Dot.entries.map { it.picture?.let { p -> getDrawable(p) } }
+        pictures(column, "Dot", Dot.entries, 36, { dot ->
+            // On the look's own card, where it's going.
+            val ink = look.style.resolveInk(applicationContext)
+            (suns[dot.ordinal] ?: InsetDrawable(GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(ink.theme?.dot ?: ink.ink)
+            }, dp(13))) to ink.paper
+        }, { look.style.dot }) { dot ->
+            keep(look.copy(style = look.style.copy(dot = dot)))
+            // The moon's wave would show no difference.
+            if ((tried ?: look.opening()).sky == Sky.MOON) listOf(Sky.SUN, Sky.SEASONS).firstOrNull { look.of(it).on }?.let {
+                tried = look.open(it)
+                redraw()
+            }
+        }
+        column.addView(TextView(this).apply {
+            text = "For the sun and the seasons. The moon keeps its plain dot."
+            alpha = 0.85f
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         marks += {
             wave.visibility = if (look.style.theme.shades) View.VISIBLE else View.GONE
             fade.visibility = if (look.style.theme.changes) View.GONE else View.VISIBLE
@@ -695,6 +737,47 @@ class MainActivity : Screen() {
         }
         setting.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         return setting
+    }
+
+    /** A row of pictures to pick from, which scrolls. `picture` is one, and
+     *  the colour behind it. */
+    private fun <T : Choice> pictures(
+        column: LinearLayout, name: String, options: List<T>, size: Int,
+        picture: (T) -> Pair<Drawable?, Int>, current: () -> T, pick: (T) -> Unit,
+    ) {
+        val row = LinearLayout(this)
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+        val views = options.map { option ->
+            ImageView(this).apply {
+                contentDescription = "$name: ${option.label}"
+                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setOnClickListener {
+                    pick(option)
+                    marks.forEach { it() }
+                }
+                row.addView(this, LinearLayout.LayoutParams(dp(size + 16), dp(size + 16)).apply { marginEnd = dp(8) })
+            }
+        }
+        marks += {
+            views.forEachIndexed { i, view ->
+                val on = options[i] == current()
+                val (drawn, behind) = picture(options[i])
+                view.isSelected = on
+                view.setImageDrawable(drawn)
+                view.background = GradientDrawable().apply {
+                    cornerRadius = dp(12).toFloat()
+                    setColor(behind)
+                    setStroke(dp(if (on) 4 else 1), getColor(R.color.ink))
+                }
+                if (on) view.post {
+                    if (view.left < scroller.scrollX || view.right > scroller.scrollX + scroller.width) scroller.smoothScrollTo(view.left - dp(24), 0)
+                }
+            }
+        }
+        column.addView(scroller, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
     }
 
     /** The themes, each shown in its own colours, in a row that scrolls. */

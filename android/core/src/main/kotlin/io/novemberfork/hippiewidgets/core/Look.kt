@@ -35,6 +35,11 @@ enum class Fade(override val label: String) : Choice {
     NONE("Off"), WAVE("Follow the sky")
 }
 
+/** What marks now: a plain dot, or the sun from the icon in one of its glasses. */
+enum class Dot(override val label: String) : Choice {
+    PLAIN("Plain"), SUNSET("Sunset glasses"), SUNRISE("Sunrise glasses"), SUNSET_VAN("Van glasses"), CLASSIC("Dark glasses")
+}
+
 /** How a look is drawn. */
 data class Style(
     val background: Background = Background.SOLID,
@@ -45,7 +50,11 @@ data class Style(
     val theme: Theme = Theme.PLAIN,
     val line: LineKind = LineKind.SOLID,
     val fade: Fade = Fade.NONE,
+    val dot: Dot = Dot.PLAIN,
 ) {
+    /** The moon keeps its plain dot: a sun has no business there. */
+    fun dotOn(sky: Sky): Dot = if (sky == Sky.MOON) Dot.PLAIN else dot
+
     /** Whether the wave's colors change along it. One theme has its own way. */
     val fades: Boolean get() = fade == Fade.WAVE && !theme.changes
 
