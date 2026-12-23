@@ -33,4 +33,16 @@ class WavePlaceTest {
         assertEquals(50f, placeWave(listOf(0.0, 0.0), 100f, 6f, 20f).horizon)
         assertEquals(15f, placeWave(listOf(-0.3, 1.0), 30f, 6f, 20f).horizon)
     }
+
+    /** Seven layers under a narrow crest. */
+    @Test fun rowsOfDotsDontCross() {
+        val xs = (0..120).map { it * 2f }
+        val ys = xs.map { 50f - 40f * kotlin.math.cos(it / 240f * 4 * Math.PI).toFloat() }
+        assertEquals(xs.zip(ys), below(xs, ys, 0f))
+        for (away in listOf(3f, 9f, 18f)) {
+            val row = below(xs, ys, away)
+            assertTrue(row.size > 60, "$away: ${row.size}")
+            assertTrue(row.zipWithNext().all { (a, b) -> b.first > a.first }, "$away")
+        }
+    }
 }

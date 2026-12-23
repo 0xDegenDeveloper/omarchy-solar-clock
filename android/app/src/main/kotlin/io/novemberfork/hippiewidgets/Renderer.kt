@@ -19,6 +19,7 @@ import io.novemberfork.hippiewidgets.core.Snapshot
 import io.novemberfork.hippiewidgets.core.Steps
 import io.novemberfork.hippiewidgets.core.QUIET
 import io.novemberfork.hippiewidgets.core.ThemeColors
+import io.novemberfork.hippiewidgets.core.below
 import io.novemberfork.hippiewidgets.core.layersAt
 import io.novemberfork.hippiewidgets.core.placeWave
 import io.novemberfork.hippiewidgets.core.season
@@ -187,7 +188,8 @@ object Renderer {
         // The stripes hang below the wave, so it is fitted above them.
         val stripes = theme?.stripes.orEmpty()
         // Many of them are thinner, to leave the wave its shape.
-        val stripe = min((height * 0.035f).coerceIn(dp(2f), dp(5f)), max(dp(1.6f), height * 0.24f / max(1, stripes.size)))
+        val most = min(height * 0.24f, width * 0.055f) / max(1, stripes.size)
+        val stripe = min((height * 0.035f).coerceIn(dp(2f), dp(5f)), max(dp(1.6f), most))
         val band = stripe * stripes.size
         val lineH = text.descent() - text.ascent()
         // Labels beyond the wave need room there; a short card has none.
@@ -342,20 +344,12 @@ object Renderer {
 
     /** The same bands as rows of dots, each a step further below the wave. */
     private fun drawDots(c: Canvas, xs: List<Float>, ys: List<Float>, count: Int, colour: (Paint, Int) -> Unit, paint: Paint, size: Float) {
-        val n = xs.size - 1
         paint.strokeWidth = size * 0.82f
         paint.strokeCap = Paint.Cap.ROUND
         paint.pathEffect = DashPathEffect(floatArrayOf(0.01f, size * 1.45f), 0f)
         for (layer in 0 until count) {
             val path = Path()
-            for (i in 0..n) {
-                val dx = xs[min(n, i + 1)] - xs[max(0, i - 1)]
-                val dy = ys[min(n, i + 1)] - ys[max(0, i - 1)]
-                val off = size * layer / max(0.01f, hypot(dx, dy))
-                val x = xs[i] - dy * off
-                val y = ys[i] + dx * off
-                if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
-            }
+            below(xs, ys, size * layer).forEachIndexed { i, (x, y) -> if (i == 0) path.moveTo(x, y) else path.lineTo(x, y) }
             colour(paint, layer)
             c.drawPath(path, paint)
         }

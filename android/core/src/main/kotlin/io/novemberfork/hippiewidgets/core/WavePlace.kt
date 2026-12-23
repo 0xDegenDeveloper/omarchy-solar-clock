@@ -27,3 +27,17 @@ fun placeWave(heights: List<Double>, height: Float, pad: Float, room: Float, lea
     )
     return WavePlace(horizon, max(1f, scale))
 }
+
+/** The wave moved `away` below itself, square to it, as x and y. Inside a bend
+ *  tighter than that the ends would cross, so what comes too near is left out. */
+fun below(xs: List<Float>, ys: List<Float>, away: Float): List<Pair<Float, Float>> {
+    if (away <= 0f) return xs.zip(ys)
+    val n = xs.size - 1
+    val least = away * away * 0.96f
+    return xs.indices.map { i ->
+        val dx = xs[minOf(n, i + 1)] - xs[maxOf(0, i - 1)]
+        val dy = ys[minOf(n, i + 1)] - ys[maxOf(0, i - 1)]
+        val by = away / maxOf(0.01f, kotlin.math.hypot(dx, dy))
+        xs[i] - dy * by to ys[i] + dx * by
+    }.filter { (x, y) -> xs.indices.all { k -> (xs[k] - x) * (xs[k] - x) + (ys[k] - y) * (ys[k] - y) >= least } }
+}
