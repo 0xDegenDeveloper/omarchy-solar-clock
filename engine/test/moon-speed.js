@@ -43,6 +43,27 @@ for (const [lat, lon] of [[36.853, -75.978], [-33.87, 151.21], [0, 179.9], [64.1
   curve.samples.forEach((s, i) => assert.ok(Math.abs(s - heights[i] / swing) < 0.001, "wave at " + lat))
 }
 
+// New and full moons, against stepping through the days.
+const past = (t, target) => (((Moon.phase(t).age - target) % 1) + 1.5) % 1 - 0.5
+for (const [kind, target] of [["new", 0], ["full", 0.5]]) {
+  const want = []
+  for (let t = start; t < start + 400 * DAY; t += DAY / 4) {
+    let lo = t, hi = t + DAY / 4
+    if (!(past(lo, target) < 0 && past(hi, target) >= 0 && past(hi, target) < 0.25)) continue
+    for (let k = 0; k < 25; k++) { const mid = (lo + hi) / 2; if (past(mid, target) < 0) lo = mid; else hi = mid }
+    want.push(hi)
+  }
+  const got = Moon.principalPhases(start, start + 400 * DAY).filter(p => p.kind === kind)
+  assert.strictEqual(got.length, want.length, kind + " moons")
+  got.forEach((p, i) => assert.ok(Math.abs(p.at - want[i]) < 60000, kind + " moon off by " + (p.at - want[i])))
+  // From just either side of one, it is this one or the one after.
+  assert.ok(Math.abs(Moon.nextPhase(want[3] - 600000, target) - want[3]) < 60000)
+  assert.ok(Math.abs(Moon.nextPhase(want[3] + 600000, target) - want[4]) < 60000)
+}
+const month = Moon.cycleCurve(start, 0, [], () => "")
+month.samples.forEach((s, i) => assert.ok(
+  Math.abs(s + Math.cos(2 * Math.PI * Moon.phase(month.windowStart + i / 120 * Moon.SYNODIC_MS).age)) < 0.001, "month's wave"))
+
 // Every exact position solves the moon's orbit, the slow part; it is the only
 // thing here that calls atan2.
 const atan2 = Math.atan2
@@ -54,7 +75,10 @@ calls = 0
 const events = Moon.moonEvents(36.853, -75.978, start - 30 * 3600000, start + 30 * 3600000)
 Moon.moonCurve(36.853, -75.978, events, start - DAY / 2, start + DAY / 2, start, () => "", () => "")
 Moon.nextTransit(start, 36.853, -75.978)
-Math.atan2 = atan2
 assert.ok(calls / each <= 60, "exact positions worked out: " + calls / each)
+calls = 0
+Moon.cycleCurve(start, 0, Moon.principalPhases(start - 40 * DAY, start + 40 * DAY), () => "")
+Math.atan2 = atan2
+assert.ok(calls / each <= 80, "exact positions for the month: " + calls / each)
 
 console.log("moon speed tests ok")

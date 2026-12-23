@@ -183,25 +183,19 @@ function phase(ms) {
 // The next instant after `ms` the moon reaches `target` age (0 new, 0.5
 // full), to within a minute.
 function nextPhase(ms, target) {
-  function gap(t) { return rev((phase(t).age - target) * 360) }  // degrees past target, 0..360
-  var step = 6 * 3600000
-  var t0 = ms
-  var g0 = gap(t0)
-  for (var n = 0; n < 130; n++) {
-    var t1 = t0 + step
-    var g1 = gap(t1)
-    if (g1 < g0) {  // wrapped past the target
-      var lo = t0, hi = t1
-      for (var k = 0; k < 20; k++) {
-        var mid = (lo + hi) / 2
-        if (gap(mid) < gap(lo)) hi = mid; else lo = mid
-      }
-      return Math.round((lo + hi) / 2)
-    }
-    t0 = t1
-    g0 = g1
+  // Aim for it at the average pace, then correct the aim by what is left.
+  function left(t) { return rev((target - phase(t).age) * 360) }
+  var pace = 360 / SYNODIC_MS
+  var t = ms + left(ms) / pace
+  for (var k = 0; k < 7; k++) {
+    var miss = left(t)
+    if (miss > 180) miss -= 360
+    t += miss / pace
+    if (Math.abs(miss / pace) < 5000) break
   }
-  return null
+  // Aiming from just before or after one can land on the wrong side of ms.
+  if (t <= ms) return nextPhase(ms + DAY_MS, target)
+  return Math.round(t)
 }
 
 // The moon wave over a window shared with the sun chart: { windowStart,
@@ -338,9 +332,23 @@ var PHASE_PAD_MS = 150 * 86400000
 function cycleCurve(nowMs, shiftMs, phases, date) {
   var start = nowMs - SYNODIC_MS / 2 + (Number(shiftMs) || 0)
   var end = start + SYNODIC_MS
+  // The age moves smoothly, so it is worked out once a day, and a cubic
+  // fitted between. ages[i] is for day i - 1, counting on past 1.
+  var ages = []
+  for (var n = 0; n <= Math.ceil(SYNODIC_MS / DAY_MS) + 2; n++) {
+    var age = phase(start + (n - 1) * DAY_MS).age
+    while (n > 0 && age < ages[n - 1]) age += 1
+    ages.push(age)
+  }
   var samples = []
-  for (var s = 0; s <= SAMPLES; s++)
-    samples.push(-Math.cos(2 * Math.PI * phase(start + s / SAMPLES * SYNODIC_MS).age))
+  for (var s = 0; s <= SAMPLES; s++) {
+    var day = s / SAMPLES * SYNODIC_MS / DAY_MS
+    var i0 = Math.floor(day)
+    var f = day - i0
+    var at = -f * (f - 1) * (f - 2) / 6 * ages[i0] + (f + 1) * (f - 1) * (f - 2) / 2 * ages[i0 + 1]
+      - (f + 1) * f * (f - 2) / 2 * ages[i0 + 2] + (f + 1) * f * (f - 1) / 6 * ages[i0 + 3]
+    samples.push(-Math.cos(2 * Math.PI * at))
+  }
   var markers = []
   for (var i = 0; i < phases.length; i++) {
     var p = phases[i]
