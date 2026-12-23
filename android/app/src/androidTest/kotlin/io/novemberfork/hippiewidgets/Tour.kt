@@ -173,7 +173,7 @@ class Tour : Instrumentation() {
         check("and it can be fixed", own().problems().isEmpty())
         shot("custom-fixed")
         // Halfway along a slider.
-        tap("Brightness")
+        tap("Brightness", kind = "SeekBar")
         check("a slider sets the card", own().paper and 0xFF in 0x70..0x90)
         shot("custom-slider")
         tap("Start from: Almanac")

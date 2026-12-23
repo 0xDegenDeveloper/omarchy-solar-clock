@@ -40,6 +40,7 @@ data class Custom(
             "The text is hard to read on the shading$when_.".takeIf { ways.any { w -> w.fill?.let { contrast(w.ink, it) < READABLE } == true } },
             (if (layers.size == 1) "The line barely shows on this card." else "The top layer barely shows on this card.")
                 .takeIf { contrast(layers[0], paper) < SHOWS },
+            "The dot barely shows on this card$when_.".takeIf { ways.any { contrast(it.dot, it.paper) < DOT_SHOWS } },
         )
     }
 
@@ -56,6 +57,8 @@ data class Custom(
             if (contrast(c.ink, shade) < READABLE) c = c.copy(fill = (1..20).map { mix(shade, c.paper, it / 20.0) }.first { contrast(c.ink, it) >= READABLE })
         }
         if (contrast(c.layers[0], c.paper) < SHOWS) c = c.copy(layers = listOf(apart(c.layers[0], c.paper)) + c.layers.drop(1))
+        // The text shows, so the dot will in its colour.
+        if (c.ways().any { contrast(it.dot, it.paper) < DOT_SHOWS }) c = c.copy(dot = c.ink)
         return c
     }
 
@@ -74,6 +77,9 @@ data class Custom(
          *  a little faint; the middle greys have no better. */
         private const val READABLE = 3.5
         private const val SHOWS = 3.0
+
+        /** A dot is solid and stands alone, so it needs less. */
+        private const val DOT_SHOWS = 1.5
         private val TIMES = listOf("rise", "set").flatMap { a -> listOf("day", "night").flatMap { b -> (0..20).map { Tone(a, b, it / 20.0) } } }
 
         /** A theme's colours to start from. Plain has none of its own, so it's

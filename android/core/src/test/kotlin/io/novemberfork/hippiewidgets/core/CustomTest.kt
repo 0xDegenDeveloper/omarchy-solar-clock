@@ -62,6 +62,8 @@ class CustomTest {
         val van = Custom.of(Theme.SUNSET_VAN)
         assertEquals(1, van.copy(ink = van.paper).problems().size)
         assertEquals(1, van.copy(layers = listOf(van.paper) + van.layers).problems().size)
+        // The dot has a ring of the card's colour round it.
+        assertEquals(1, van.copy(dot = van.paper).problems().size)
         // Dark text is fine by day and gone by night.
         val oats = Custom.of(Theme.PLAIN_OATS)
         assertTrue(oats.copy(changes = true).problems().isNotEmpty())

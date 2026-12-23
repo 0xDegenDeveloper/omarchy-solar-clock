@@ -21,6 +21,10 @@ import kotlin.math.roundToInt
  *  `picked` hears every step of a drag, and then once more, with `done`. */
 @SuppressLint("ViewConstructor")
 class ColorPicker(context: Context, private val picked: (color: Int, done: Boolean) -> Unit) : LinearLayout(context) {
+    /** Between the sliders and the code: near what it's about, without moving
+     *  the sliders from under a finger. */
+    val under = LinearLayout(context).apply { orientation = VERTICAL }
+
     /** Hue, strength and brightness. Kept, since grey has no hue of its own. */
     private val hsv = floatArrayOf(0f, 0f, 0f)
     private var filling = false
@@ -99,6 +103,7 @@ class ColorPicker(context: Context, private val picked: (color: Int, done: Boole
             this@ColorPicker.addView(this, LayoutParams(-1, -2))
         }
         for (s in sliders) row(s.bar.contentDescription.toString()).addView(s.bar, LayoutParams(0, context.dp(48), 1f))
+        addView(under, LayoutParams(-1, -2))
         row("Code").addView(code, LayoutParams(context.dp(130), context.dp(48)))
     }
 

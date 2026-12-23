@@ -650,11 +650,11 @@ class LooksActivity : Screen() {
         for (b in listOf(add, remove, shade)) layers.addView(b, LinearLayout.LayoutParams(0, dp(56), 1f))
         column.addView(layers, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
-        val trouble = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val trouble = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val what = TextView(this).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE; setTypeface(typeface, Typeface.BOLD) }
-        trouble.addView(what)
-        trouble.addView(button("Fix it for me") {}, LinearLayout.LayoutParams(-2, dp(56)))
-        column.addView(trouble, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        trouble.addView(what, LinearLayout.LayoutParams(0, -2, 1f))
+        trouble.addView(button("Fix it for me") {}, LinearLayout.LayoutParams(-2, dp(56)).apply { marginStart = dp(8) })
+        picker.under.addView(trouble)
 
         val days = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         column.addView(days, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
