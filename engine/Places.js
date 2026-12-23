@@ -1,14 +1,21 @@
-// Finding another place to look at the sun from. Offline first: cities.json is
-// omarchy.elsewhen's catalogue (MIT, see LICENSE.omarchy) of [name, IANA zone, lat,
-// lon, rank]. Online, Open-Meteo's geocoder adds every other town, with its
+// Finding another place to look at the sun from. Offline first: cities.json,
+// from GeoNames (CC BY 4.0) by tools/build-cities.py, is rows of [name, IANA
+// zone, lat, lon, thousands of people]. Online, Open-Meteo's geocoder adds every other town, with its
 // zone. A zone's UTC offset comes from `date` (tzdata on this machine), so a
 // picked place's clock times need no network either.
 
-var ZONE_ID = /^[A-Za-z0-9_+\-\/]+$/
+// A time zone's name: words of letters, digits, _, + and -, with slashes
+// between, the first starting with a letter. "America/Port-au-Prince".
+var ZONE_ID = /^[a-z][\w+-]*(\/[\w+-]+)*$/i
 var MAX_RESULTS = 6
 
 function clean(text, max) {
-  return String(text || "").replace(/^\s+|\s+$/g, "").slice(0, max || 120)
+  return String(text || "").trim().slice(0, max || 120)
+}
+
+// What JSON says, or null if it isn't any.
+function readJson(raw) {
+  try { return JSON.parse(raw) } catch (e) { return null }
 }
 
 function place(name, description, latitude, longitude, zone) {
@@ -24,8 +31,7 @@ function place(name, description, latitude, longitude, zone) {
 
 // cities.json rows -> places, dropping any malformed row.
 function parseCities(raw) {
-  var rows
-  try { rows = JSON.parse(String(raw || "[]")) } catch (e) { return [] }
+  var rows = readJson(raw)
   if (!Array.isArray(rows)) return []
   var out = []
   for (var i = 0; i < rows.length; i++) {
@@ -38,7 +44,8 @@ function parseCities(raw) {
 }
 
 // Offline matches for `query`: names starting with it first, then names
-// containing it, bigger cities first within each.
+// containing it, bigger cities first within each. When no name does, the
+// biggest city of each zone named like it, so "Fiji" and "Kiritimati" find one.
 function searchCities(cities, query, limit) {
   var q = clean(query).toLowerCase()
   if (q.length < 1) return []
@@ -51,7 +58,16 @@ function searchCities(cities, query, limit) {
     else if (at > 0) contains.push(cities[i])
   }
   function byRank(a, b) { return (b.rank || 0) - (a.rank || 0) }
-  return starts.sort(byRank).concat(contains.sort(byRank)).slice(0, limit || MAX_RESULTS)
+  var found = starts.sort(byRank).concat(contains.sort(byRank))
+  if (!found.length) {
+    var seen = {}
+    found = cities.slice().sort(byRank).filter(function(city) {
+      var first = !seen[city.zone]
+      seen[city.zone] = true
+      return first && city.zone.replace(/^.*\//, "").replace(/_/g, " ").toLowerCase().indexOf(q) === 0
+    })
+  }
+  return found.slice(0, limit || MAX_RESULTS)
 }
 
 function geocodeUrl(query) {
@@ -61,18 +77,21 @@ function geocodeUrl(query) {
     + "&count=" + MAX_RESULTS + "&language=en&format=json"
 }
 
+// The geocoder's answer -> places, each described by the region and country it
+// is in, leaving out one that only says its name again. Anything unreadable, or
+// an entry that isn't a place, is dropped.
 function parseGeocode(raw) {
-  var data
-  try { data = JSON.parse(String(raw || "{}")) } catch (e) { return [] }
-  var results = data && Array.isArray(data.results) ? data.results : []
-  var out = []
-  for (var i = 0; i < results.length && out.length < MAX_RESULTS; i++) {
-    var r = results[i] || {}
-    var where = [r.admin1, r.country].filter(function(s) { return s && s !== r.name }).join(", ")
-    var p = place(r.name, where, r.latitude, r.longitude, r.timezone)
-    if (p) out.push(p)
+  var answer = readJson(raw)
+  var towns = answer && answer.results
+  if (!Array.isArray(towns)) return []
+  function townPlace(town) {
+    if (!town) return null
+    var within = ""
+    if (town.admin1 && town.admin1 !== town.name) within = town.admin1
+    if (town.country && town.country !== town.name) within += (within ? ", " : "") + town.country
+    return place(town.name, within, town.latitude, town.longitude, town.timezone)
   }
-  return out
+  return towns.map(townPlace).filter(Boolean).slice(0, MAX_RESULTS)
 }
 
 // Offline matches, then the geocoder's that aren't the same place (same name
@@ -98,12 +117,15 @@ function offsetCommand(zone) {
   return ["env", "TZ=" + zone, "date", "+%z"]
 }
 
-// "+0900" -> 32400, "-0330" -> -12600, else null.
+// What offsetCommand's `date` printed, in seconds east of UTC: "+0900" is
+// 32400 and "-0330" is -12600. null if it printed anything else.
 function parseOffset(text) {
-  var m = /^([+-])(\d{2})(\d{2})$/.exec(clean(text, 8))
-  if (!m) return null
-  var seconds = (parseInt(m[2], 10) * 60 + parseInt(m[3], 10)) * 60
-  return m[1] === "-" ? -seconds : seconds
+  var printed = clean(text, 8)
+  if (!/^[+-]\d{4}$/.test(printed)) return null
+  var hours = Number(printed.slice(1, 3))
+  var minutes = Number(printed.slice(3))
+  var east = hours * 3600 + minutes * 60
+  return printed.charAt(0) === "+" || east === 0 ? east : -east
 }
 
 if (typeof module !== "undefined") {
