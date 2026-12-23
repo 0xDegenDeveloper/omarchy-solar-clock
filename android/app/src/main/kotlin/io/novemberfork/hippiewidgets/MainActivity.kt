@@ -57,7 +57,6 @@ class MainActivity : Activity() {
     private lateinit var page: ScrollView
     private lateinit var lookRow: LinearLayout
     private lateinit var deleteButton: Button
-    private lateinit var changeButton: Button
     private lateinit var preview: ImageView
     private lateinit var placeText: TextView
     private lateinit var search: EditText
@@ -70,9 +69,6 @@ class MainActivity : Activity() {
 
     /** Re-marks each setting's choices, when another look is opened. */
     private val marks = mutableListOf<() -> Unit>()
-
-    /** The widget whose place was tapped to get here, if that's how. */
-    private var fromWidget = AppWidgetManager.INVALID_APPWIDGET_ID
 
     /** The look waiting for the location permission. */
     private var locating = 0
@@ -128,12 +124,6 @@ class MainActivity : Activity() {
             })
             addView(deleteButton)
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        changeButton = Button(this).apply {
-            text = "Use a different look for this widget"
-            setOnClickListener { changeWidget() }
-        }
-        column.addView(changeButton, LinearLayout.LayoutParams(-2, -2))
-
         column.addView(TextView(this).apply {
             text = "Style"
             textSize = 16f
@@ -196,8 +186,8 @@ class MainActivity : Activity() {
 
     /** Opened from a widget: show that widget's look. */
     private fun openedFrom(intent: Intent, choose: Boolean) {
-        fromWidget = intent.getIntExtra(SolarWidget.EXTRA_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
-        if (choose && fromWidget in SolarWidget.allIds(this)) book.editing = book.showing(fromWidget).look.id
+        val widget = intent.getIntExtra(SolarWidget.EXTRA_WIDGET, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (choose && widget in SolarWidget.allIds(this)) book.editing = book.showing(widget).look.id
         showLook()
     }
 
@@ -224,7 +214,6 @@ class MainActivity : Activity() {
         showLookRow()
         marks.forEach { it() }
         deleteButton.isEnabled = book.looks().size > 1
-        changeButton.visibility = if (fromWidget in SolarWidget.allIds(this)) View.VISIBLE else View.GONE
         // Also drops any search still running, which was for another look.
         leaveSearch()
         search.setText("")
@@ -295,17 +284,6 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
-    }
-
-    private fun changeWidget() {
-        val pick = Intent(this, PickLookActivity::class.java).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, fromWidget)
-        @Suppress("DEPRECATION") // Its replacement needs a library.
-        startActivityForResult(pick, PICK_LOOK)
-    }
-
-    @Deprecated("Deprecated in Java")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode == PICK_LOOK && resultCode == RESULT_OK) edit(book.showing(fromWidget).look.id)
     }
 
     private fun showPlace() {
@@ -496,9 +474,5 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED) useDeviceLocation(if (locating != 0) locating else look.id)
-    }
-
-    private companion object {
-        const val PICK_LOOK = 2
     }
 }
