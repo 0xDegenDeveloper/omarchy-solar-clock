@@ -38,10 +38,10 @@ class LookBook(private val settings: Settings) {
     }
 
     /** A new look that starts out the same as this one. */
-    fun copy(id: Int): Look = look(id).let { from -> add { from.copy(id = it, name = tidy("${from.name} copy")) } }
+    fun copy(id: Int): Look = look(id).let { from -> add { from.copy(id = it, name = unused("${from.name} copy")) } }
 
     /** A new look with nothing changed yet, for the same place as this one. */
-    fun fresh(id: Int): Look = look(id).let { from -> add { Look(it, "Look $it", from.place, startingSkies(), Style()) } }
+    fun fresh(id: Int): Look = look(id).let { from -> add { Look(it, unused(FIRST_NAME), from.place, startingSkies(), Style()) } }
 
     private fun add(make: (Int) -> Look): Look {
         val ids = ids()
@@ -169,6 +169,16 @@ class LookBook(private val settings: Settings) {
 
     private fun state(text: String?) = text?.toIntOrNull()?.takeIf { it in 0..2 }
     private fun numbers(text: String?) = text.orEmpty().split(",").mapNotNull { it.toIntOrNull() }
+    /** `name`, or if a look has it already, the first free of "name 2",
+     *  "name 3" and so on. */
+    private fun unused(name: String): String {
+        val taken = looks().map { it.name.lowercase() }
+        return generateSequence(1) { it + 1 }.map { n ->
+            val number = if (n == 1) "" else " $n"
+            tidy(name.trim().take(MAX_NAME - number.length).trim() + number)
+        }.first { it.lowercase() !in taken }
+    }
+
     private fun tidy(name: String) = name.trim().take(MAX_NAME).trim()
 
     private inline fun <reified T : Enum<T>> choice(text: String?, default: T): T =

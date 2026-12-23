@@ -56,7 +56,7 @@ import kotlin.math.floor
  * this is the clock.
  */
 class MainActivity : Activity() {
-    private enum class Screen { LOOK, SKY, STYLE, PLACE }
+    private enum class Screen { LOOK, SKY, STYLE, PLACE, SEARCH }
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var book: LookBook
@@ -77,8 +77,8 @@ class MainActivity : Activity() {
     private lateinit var page: ScrollView
     private lateinit var column: LinearLayout
 
-    // On the PLACE screen.
-    private var placeText: TextView? = null
+    // On the SEARCH screen.
+    private var searchNote: TextView? = null
     private var search: EditText? = null
     private var results: LinearLayout? = null
     private var searchSeq = 0
@@ -144,7 +144,7 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         @Suppress("DEPRECATION")
-        if (screen == Screen.LOOK) super.onBackPressed() else go(Screen.LOOK)
+        if (screen == Screen.LOOK) super.onBackPressed() else back()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -186,19 +186,20 @@ class MainActivity : Activity() {
         // Also drops any search still running.
         leaveSearch()
         searchSeq++
-        placeText = null
+        searchNote = null
         search = null
         results = null
         marks.clear()
         header.removeAllViews()
         column.removeAllViews()
         // The keyboard needs the room.
-        preview.visibility = if (to == Screen.PLACE) View.GONE else View.VISIBLE
+        preview.visibility = if (to == Screen.SEARCH) View.GONE else View.VISIBLE
         when (to) {
             Screen.LOOK -> { showTabs(); fillLook() }
             Screen.SKY -> { showBack(sky.label); fillSky() }
             Screen.STYLE -> { showBack("Style"); fillStyle() }
             Screen.PLACE -> { showBack("Place"); fillPlace() }
+            Screen.SEARCH -> { showBack(if (look.place == null) "Choose a place" else "Change place"); fillSearch() }
         }
         marks.forEach { it() }
         page.scrollTo(0, 0)
@@ -208,6 +209,18 @@ class MainActivity : Activity() {
 
     private fun say(message: String) = Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
 
+    private fun back() = go(if (screen == Screen.SEARCH && look.place != null) Screen.PLACE else Screen.LOOK)
+
+    /** The place that is set, or straight to the search if none is. */
+    private fun openPlace() = if (look.place != null) go(Screen.PLACE) else openSearch()
+
+    private fun openSearch() {
+        go(Screen.SEARCH)
+        val box = search ?: return
+        box.requestFocus()
+        box.post { getSystemService(InputMethodManager::class.java).showSoftInput(box, 0) }
+    }
+
     private fun showBack(title: String) {
         header.addView(TextView(this).apply {
             text = "‹  $title"
@@ -216,7 +229,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(24), 0, dp(24), 0)
             contentDescription = "Back from $title"
-            setOnClickListener { go(Screen.LOOK) }
+            setOnClickListener { back() }
         }, LinearLayout.LayoutParams(-2, -1))
     }
 
@@ -298,7 +311,7 @@ class MainActivity : Activity() {
         more.add(
             "Place", look.place?.let { p -> listOf(p.name, p.detail).filter { it.isNotBlank() }.joinToString(", ") }
                 ?: "Not chosen yet. The sun is somewhere.",
-            open = { go(Screen.PLACE) },
+            open = { openPlace() },
         )
         column.addView(more, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
 
@@ -379,8 +392,17 @@ class MainActivity : Activity() {
     }
 
     private fun fillPlace() {
-        placeText = TextView(this).apply {
+        val place = look.place ?: return
+        heading("This look is set to")
+        val card = Rows<Sky>(this)
+        card.add(place.name, place.detail, open = { openSearch() }, action = "Change")
+        column.addView(card)
+    }
+
+    private fun fillSearch() {
+        searchNote = TextView(this).apply {
             textSize = 16f
+            text = look.place?.let { "Set to ${it.name} until you pick another." } ?: "No place for this look yet. The sun is somewhere."
             column.addView(this)
         }
         search = EditText(this).apply {
@@ -401,7 +423,6 @@ class MainActivity : Activity() {
             button("Use this device's location") { useDeviceLocation(look.id) },
             LinearLayout.LayoutParams(-2, dp(56)).apply { topMargin = dp(12) },
         )
-        showPlace()
     }
 
     /** Keeps a change to what's on, or says why not. */
@@ -459,12 +480,6 @@ class MainActivity : Activity() {
             }
             .setNegativeButton("Cancel", null)
             .show()
-    }
-
-    private fun showPlace() {
-        val place = look.place
-        placeText?.text = if (place == null) "No place for this look yet. The sun is somewhere." else "Place for this look: ${place.name}" +
-            (if (place.detail.isNotBlank()) ", ${place.detail}" else "")
     }
 
     private fun mark(chip: TextView, on: Boolean) {
@@ -587,7 +602,7 @@ class MainActivity : Activity() {
                 tried = it
             }
             sky != null -> tried = now.skyTapped(sky)
-            else -> { go(Screen.PLACE); return true }
+            else -> { openPlace(); return true }
         }
         redraw()
         return true
@@ -649,7 +664,7 @@ class MainActivity : Activity() {
         val target = book.looks().firstOrNull { it.id == id } ?: return
         keep(target.copy(place = place))
         if (id != look.id) return
-        if (screen == Screen.PLACE) go(Screen.LOOK)
+        if (screen == Screen.SEARCH || screen == Screen.PLACE) go(Screen.PLACE)
     }
 
     private fun useDeviceLocation(id: Int) {
@@ -686,7 +701,7 @@ class MainActivity : Activity() {
 
     /** How finding the location is going, while its look is still open. */
     private fun say(id: Int, text: String) {
-        if (id == look.id) placeText?.text = text
+        if (id == look.id) searchNote?.text = text
     }
 
     private fun pickLocation(loc: Location, id: Int) {

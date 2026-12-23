@@ -40,11 +40,12 @@ class Rows<T : Any>(context: Context, private val reordered: (List<T>) -> Unit =
     }
 
     /**
-     * `open` makes the row a way in to another screen. `flip` gives it a
+     * `open` makes the row a way in to another screen, with an arrow, or with
+     * `action` written on a button. `flip` gives it a
      * switch: it's told the new position, and answers whether that's allowed.
      */
     fun add(
-        title: String, detail: String = "", item: T? = null, open: (() -> Unit)? = null,
+        title: String, detail: String = "", item: T? = null, open: (() -> Unit)? = null, action: String? = null,
         on: Boolean = false, flip: ((Boolean) -> Boolean)? = null,
     ): Row {
         val row = LinearLayout(context).apply {
@@ -69,7 +70,20 @@ class Rows<T : Any>(context: Context, private val reordered: (List<T>) -> Unit =
         row.addView(words, LayoutParams(0, -2, 1f))
         if (open != null) {
             words.setOnClickListener { open() }
-            row.addView(TextView(context).apply {
+            if (action != null) row.addView(TextView(context).apply {
+                text = action
+                textSize = 16f
+                gravity = Gravity.CENTER
+                contentDescription = "$action $title"
+                setTextColor(context.getColor(R.color.van_cream))
+                setPadding(context.dp(18), 0, context.dp(18), 0)
+                background = GradientDrawable().apply {
+                    cornerRadius = context.dp(10).toFloat()
+                    setColor(context.getColor(R.color.van_ink))
+                }
+                setOnClickListener { open() }
+            }, LayoutParams(-2, context.dp(44)).apply { marginEnd = context.dp(14) })
+            else row.addView(TextView(context).apply {
                 text = "›"
                 textSize = 26f
                 gravity = Gravity.CENTER

@@ -137,10 +137,31 @@ class LookBookTest {
         assertEquals(book.look(1).opening(), book.showing(42))
     }
 
+    /** Numbered by the names in use now, not by how many there have been. */
+    @Test fun newNamesAreTheFirstFree() {
+        assertEquals("My look 2", book.fresh(1).name)
+        assertEquals("My look 3", book.fresh(1).name)
+        book.delete(2)
+        assertEquals("My look 2", book.fresh(1).name)
+        book.save(book.look(1).copy(name = "Home"))
+        assertEquals("My look", book.fresh(1).name)
+        assertEquals("Home copy", book.copy(1).name)
+        assertEquals("Home copy 2", book.copy(1).name)
+        // However the name was typed.
+        book.save(book.look(1).copy(name = "my LOOK 4"))
+        assertEquals("My look 5", book.fresh(1).name)
+    }
+
+    @Test fun numbersFitOnLongNames() {
+        book.save(book.look(1).copy(name = "x".repeat(24)))
+        assertEquals("x".repeat(22) + " 2", book.copy(1).name)
+        assertEquals("x".repeat(22) + " 3", book.copy(1).name)
+    }
+
     @Test fun aFreshLookKeepsOnlyThePlace() {
         book.save(book.look(1).copy(place = tokyo, skies = moonFirst, style = Style(theme = Theme.ALMANAC)))
         val fresh = book.fresh(1)
-        assertEquals(Look(2, "Look 2", tokyo, startingSkies(), Style()), fresh)
+        assertEquals(Look(2, "My look 2", tokyo, startingSkies(), Style()), fresh)
         assertEquals(fresh, book.look(2))
         assertEquals(book.look(1).copy(id = 3, name = "My look copy"), book.copy(1))
     }
