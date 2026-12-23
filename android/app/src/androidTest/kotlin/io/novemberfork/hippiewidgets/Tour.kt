@@ -356,6 +356,9 @@ class Tour : Instrumentation() {
 
     /** A finger on one part of a widget; then what it says has to change. */
     private fun press(id: Int, area: Int, expected: String) {
+        // A part that has only just appeared isn't in its place yet.
+        settle()
+        until("widget $id is laid out") { part(id, area)?.let { it.width > 0 && !it.isLayoutRequested } == true }
         val view = part(id, area) ?: error("widget $id has no such part")
         val at = IntArray(2)
         runOnMainSync { view.getLocationOnScreen(at) }
