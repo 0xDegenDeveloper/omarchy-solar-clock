@@ -46,6 +46,11 @@ class LookBookTest {
         assertEquals(listOf("My look", "Lock"), book.looks().map { it.name })
     }
 
+    @Test fun matchPhoneIsKept() {
+        book.save(book.look(1).copy(style = Style(ink = InkColor.PHONE)))
+        assertEquals(InkColor.PHONE, book.look(1).style.ink)
+    }
+
     @Test fun namesAreTidied() {
         book.save(book.look(1).copy(name = "  Home  "))
         assertEquals("Home", book.look(1).name)

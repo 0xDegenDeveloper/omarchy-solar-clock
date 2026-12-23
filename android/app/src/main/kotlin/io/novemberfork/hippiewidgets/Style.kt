@@ -1,5 +1,6 @@
 package io.novemberfork.hippiewidgets
 
+import android.annotation.TargetApi
 import android.app.WallpaperColors
 import android.app.WallpaperManager
 import android.content.Context
@@ -11,17 +12,27 @@ import io.novemberfork.hippiewidgets.core.InkColor
 import io.novemberfork.hippiewidgets.core.Style
 
 /** Auto follows dark mode on a solid card, which brings its own paper, and
- *  the wallpaper on anything the wallpaper shows through. */
+ *  the wallpaper on anything the wallpaper shows through. Phone does the
+ *  same in the phone's own colours, which came with Android 12; before that
+ *  it is the same as Auto. */
 fun Style.resolveInk(context: Context): Renderer.Ink {
     val light = when (ink) {
         InkColor.WHITE -> true
         InkColor.BLACK -> false
-        InkColor.AUTO ->
+        InkColor.AUTO, InkColor.PHONE ->
             if (background == Background.SOLID) isNight(context)
             else !wallpaperIsBright(wallpaperColors(context))
     }
+    if (ink == InkColor.PHONE && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) return phoneInk(context, light)
     return if (light) Renderer.DARK else Renderer.LIGHT
 }
+
+/** The phone's own accent, light on dark or dark on light. The shades are far
+ *  apart, so the quieter text stays readable whatever the wallpaper. */
+@TargetApi(Build.VERSION_CODES.S)
+private fun phoneInk(context: Context, light: Boolean) =
+    if (light) Renderer.Ink(context.getColor(android.R.color.system_accent1_100), context.getColor(android.R.color.system_accent1_900))
+    else Renderer.Ink(context.getColor(android.R.color.system_accent1_800), context.getColor(android.R.color.system_accent1_50))
 
 private fun isNight(context: Context) =
     (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES

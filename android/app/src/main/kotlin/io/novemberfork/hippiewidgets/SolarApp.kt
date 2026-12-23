@@ -2,12 +2,21 @@ package io.novemberfork.hippiewidgets
 
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import io.novemberfork.hippiewidgets.core.Clock
 import io.novemberfork.hippiewidgets.core.Engine
 
 /** Holds the engine: loading it takes a moment, so it is loaded once per
  *  process and shared by the widget and the screen. */
 class SolarApp : Application() {
+    /** Dark mode or the phone's colours may have changed; the widgets are
+     *  pictures, so they have to be drawn again. If the app isn't running,
+     *  they catch up at the next 15-minute redraw. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        SolarWidget.refreshAll(this)
+    }
+
     companion object {
         private val lock = Any()
         @Volatile private var engine: Engine? = null

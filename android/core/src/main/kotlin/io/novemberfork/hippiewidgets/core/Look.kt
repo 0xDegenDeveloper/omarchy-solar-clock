@@ -17,8 +17,9 @@ enum class TextScale(override val label: String, val sp: Float) : Choice {
     TINY("10", 10f), SMALL("11", 11f), MEDIUM("12", 12f), LARGE("13", 13f)
 }
 
+/** PHONE is the colours Android makes from the wallpaper. */
 enum class InkColor(override val label: String) : Choice {
-    AUTO("Auto"), WHITE("White"), BLACK("Black")
+    AUTO("Auto"), WHITE("White"), BLACK("Black"), PHONE("Phone")
 }
 
 enum class Shading(override val label: String) : Choice {
