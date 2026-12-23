@@ -444,7 +444,7 @@ class LooksActivity : Screen() {
         val about = Rows<Sky>(this)
         about.add("Credits and licenses", "Whose work this is built on", open = { go(Shown.CREDITS) })
         about.add("Privacy", "We know nothing about you. It's nicer this way.", open = { browse("https://hippie-widgets.novemberfork.io/privacy/") })
-        about.add("Breathadex", "Our other thing. It reminds you to breathe.", open = { browse("https://breathadex.com/") })
+        about.add("Website", "hippie-widgets.novemberfork.io", open = { browse("https://hippie-widgets.novemberfork.io/") })
         about.add("Version", packageManager.getPackageInfo(packageName, 0).versionName.orEmpty())
         column.addView(about)
     }
