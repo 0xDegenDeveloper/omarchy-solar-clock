@@ -5,7 +5,8 @@
     android:layout_height="match_parent">
 
     <!-- Fills the widget, unless its size is a guess: then it is as big as
-         its picture, in the middle. -->
+         its picture, in the middle. The picture is never enlarged, which
+         would blur it: launchers can report a size a little too small. -->
     <FrameLayout
         android:id="@+id/card"
         android:layout_width="match_parent"
@@ -17,7 +18,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:contentDescription="@string/app_name"
-            android:scaleType="fitXY" />
+            android:scaleType="centerInside" />
 
         <LinearLayout
             android:layout_width="match_parent"
