@@ -131,7 +131,66 @@ class LookBook(private val settings: Settings) {
     private fun untapped(widget: Int) =
         mapOf<String, String?>("widget.$widget.view" to null, "widget.$widget.state" to null)
 
-    private fun ids(): List<Int> = numbers(settings.get("looks")).ifEmpty { begin() }
+    private fun ids(): List<Int> = numbers(settings.get("looks")).ifEmpty { begin() }.also { if (settings.get("palettes") == null) gather(it) }
+
+    // ---- Colours of someone's own
+
+    /** In the order they were made. */
+    fun palettes(): List<Palette> = ids().let { numbers(settings.get("palettes")).mapNotNull(::palette) }
+
+    private fun palette(id: Int?): Palette? =
+        Custom.from(settings.get("palette.$id.colors"))?.let { Palette(id!!, settings.get("palette.$id.title") ?: FIRST_PALETTE, it) }
+
+    fun newPalette(colors: Custom, name: String = FIRST_PALETTE): Palette {
+        val ids = palettes().map { it.id }
+        val id = settings.get("nextPalette")?.toIntOrNull() ?: 1
+        val new = Palette(id, unused(name, palettes().map { it.name }), colors)
+        settings.edit(kept(new) + mapOf("palettes" to (ids + id).joinToString(","), "nextPalette" to "${id + 1}"))
+        return new
+    }
+
+    fun copyPalette(id: Int): Palette = palettes().first { it.id == id }.let { newPalette(it.colors, "${it.name} copy") }
+
+    fun savePalette(edited: Palette) {
+        val old = palettes().firstOrNull { it.id == edited.id } ?: return
+        settings.edit(kept(edited.copy(name = tidy(edited.name).ifEmpty { old.name })))
+    }
+
+    /** What wore it is plain again. */
+    fun deletePalette(id: Int) {
+        val changes = mutableMapOf<String, String?>("palettes" to palettes().map { it.id }.minus(id).joinToString(","), "palette.$id.title" to null, "palette.$id.colors" to null)
+        for (look in wearing(id)) changes += write(look.copy(
+            style = if (look.style.palette?.id == id) look.style.wearing(Theme.PLAIN) else look.style,
+            skies = look.skies.map { s -> if (s.own?.palette?.id == id) s.copy(own = s.own.copy(theme = Theme.PLAIN, palette = null)) else s },
+        ))
+        settings.edit(changes)
+    }
+
+    /** The looks that wear it, on any of their views. */
+    fun wearing(palette: Int): List<Look> = looks().filter { l -> l.style.palette?.id == palette || l.skies.any { it.own?.palette?.id == palette } }
+
+    private fun kept(p: Palette) = mapOf("palette.${p.id}.title" to p.name, "palette.${p.id}.colors" to p.colors.text())
+
+    /** Each look used to have one set of colours to itself, with no name. Those
+     *  that are worn, or were made by hand, become palettes. */
+    private fun gather(looks: List<Int>) = synchronized(LookBook::class.java) {
+        if (settings.get("palettes") != null) return
+        val found = mutableListOf<Palette>()
+        val changes = mutableMapOf<String, String?>()
+        for (id in looks) {
+            val colors = Custom.from(settings.get("look.$id.custom")) ?: continue
+            val skies = settings.get("look.$id.skies").orEmpty()
+            val worn = settings.get("look.$id.theme") == Theme.CUSTOM.name
+            changes["look.$id.custom"] = null
+            if (!worn && "theme=CUSTOM+" !in skies && !colors.handMade) continue
+            val palette = found.firstOrNull { it.colors == colors } ?: Palette(found.size + 1, unused(FIRST_PALETTE, found.map { it.name }), colors).also { found += it }
+            // The colours said whether the card follows the day, whatever this did.
+            if (worn) changes += mapOf("look.$id.palette" to "${palette.id}", "look.$id.daily" to null)
+            changes["look.$id.skies"] = skies.replace("theme=CUSTOM+", "theme=CUSTOM+ palette=${palette.id}+").ifEmpty { null }
+        }
+        found.forEach { changes += kept(it) }
+        settings.edit(changes + mapOf("palettes" to found.joinToString(",") { "${it.id}" }, "nextPalette" to "${found.size + 1}"))
+    }
 
     /** Makes the first look, from the old settings if there are any. The
      *  widget draws on its own thread, so only one caller gets to do it. */
@@ -149,13 +208,15 @@ class LookBook(private val settings: Settings) {
         val place = if (lat == null || lon == null) null
         else Place(text("name") ?: "", text("detail") ?: "", lat, lon, text("zone") ?: "")
         val d = Style()
+        val palette = palette(text("palette")?.toIntOrNull())
+        val theme = choice(text("theme"), d.theme).let { if (it == Theme.CUSTOM && palette == null) Theme.PLAIN else it }
         val style = Style(
             choice(text("background"), d.background), choice(text("font"), d.font), choice(text("size"), d.size),
             choice(text("ink"), d.ink), choice(text("shading"), d.shading),
-            choice(text("theme"), d.theme), choice(text("line"), d.line), choice(text("fade"), d.fade),
-            choice(text("dot").let { if (it == "CLASSIC") "SUNSET" else it }, d.dot), Custom.from(text("custom")), text("daily")?.toBooleanStrictOrNull(),
+            theme, choice(text("line"), d.line), choice(text("fade"), d.fade),
+            Dot.of(text("dot")) ?: d.dot, palette.takeIf { theme == Theme.CUSTOM }, text("daily")?.toBooleanStrictOrNull(),
         )
-        val skies = text("skies")?.let { skiesFrom(it) }
+        val skies = text("skies")?.let { skiesFrom(it, ::palette) }
             ?: olderSkies(text("view"), state(text("state")) ?: 0, line = text("bottomLine") != "HIDDEN")
         return Look(id, name, place, skies, style)
     }
@@ -179,17 +240,17 @@ class LookBook(private val settings: Settings) {
             "line" to s.line.name,
             "fade" to s.fade.name,
             "dot" to s.dot.name,
-            "custom" to s.custom?.text(),
+            "palette" to s.palette?.id?.toString(),
             "daily" to s.daily?.toString(),
         ).plus(OLDER.map { it to null }).mapKeysTo(mutableMapOf()) { "look.${look.id}.${it.key}" }
     }
 
     private fun state(text: String?) = text?.toIntOrNull()?.takeIf { it in 0..2 }
     private fun numbers(text: String?) = text.orEmpty().split(",").mapNotNull { it.toIntOrNull() }
-    /** `name`, or if a look has it already, the first free of "name 2",
+    /** `name`, or if one has it already, the first free of "name 2",
      *  "name 3" and so on. */
-    private fun unused(name: String): String {
-        val taken = looks().map { it.name.lowercase() }
+    private fun unused(name: String, names: List<String> = looks().map { it.name }): String {
+        val taken = names.map { it.lowercase() }
         return generateSequence(1) { it + 1 }.map { n ->
             val number = if (n == 1) "" else " $n"
             tidy(name.trim().take(MAX_NAME - number.length).trim() + number)
@@ -203,14 +264,15 @@ class LookBook(private val settings: Settings) {
 
     companion object {
         const val FIRST_NAME = "My look"
+        const val FIRST_PALETTE = "My colors"
         const val MAX_NAME = 24
         private val WIDGET_FIELDS = listOf("look", "view", "state")
         private val FIELDS = listOf(
             "name", "detail", "latitude", "longitude", "zone", "skies",
-            "background", "font", "size", "ink", "shading", "theme", "line", "fade", "dot", "custom", "daily",
+            "background", "font", "size", "ink", "shading", "theme", "line", "fade", "dot", "palette", "daily",
         )
 
-        /** Now in "skies". */
-        private val OLDER = listOf("view", "state", "bottomLine")
+        /** Now in "skies", and the palettes. */
+        private val OLDER = listOf("view", "state", "bottomLine", "custom")
     }
 }

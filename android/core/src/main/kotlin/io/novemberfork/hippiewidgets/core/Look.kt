@@ -35,10 +35,15 @@ enum class Fade(override val label: String) : Choice {
     NONE("Off"), WAVE("Follow the sky")
 }
 
-/** What marks now: a plain dot, or a face in glasses. It's the sun's face on the
- *  sun's wave, the moon's on the moon's, and a daisy for the seasons. */
+/** What marks now: a plain dot, or a drawing, which can have glasses. It's a sun
+ *  on the sun's wave, a moon on the moon's, and a flower for the seasons. */
 enum class Dot(override val label: String) : Choice {
-    PLAIN("Plain"), SUNSET("Sunset glasses"), SUNRISE("Sunrise glasses"), SUNSET_VAN("Van glasses")
+    PLAIN("Plain"), BARE("No glasses"), SUNSET("Sunset glasses"), SUNRISE("Sunrise glasses");
+
+    companion object {
+        /** By enum name. Two there used to be are now the nearest to them. */
+        fun of(text: String?): Dot? = if (text == "CLASSIC" || text == "SUNSET_VAN") SUNSET else entries.firstOrNull { it.name == text }
+    }
 }
 
 /** How a look is drawn. */
@@ -52,12 +57,12 @@ data class Style(
     val line: LineKind = LineKind.SOLID,
     val fade: Fade = Fade.NONE,
     val dot: Dot = Dot.PLAIN,
-    /** Kept while the look has another theme, for coming back to. */
-    val custom: Custom? = null,
+    /** The colours, when the theme is CUSTOM. */
+    val palette: Palette? = null,
     /** Whether the card follows the day; null leaves it to the theme. */
     val daily: Boolean? = null,
 ) {
-    private val own: Custom? get() = custom.takeIf { theme == Theme.CUSTOM }
+    private val own: Custom? get() = palette?.colors.takeIf { theme == Theme.CUSTOM }
 
     /** The theme's, or someone's own. None for Plain. */
     val colors: ThemeColors? get() = own?.colors ?: theme.colors
@@ -66,16 +71,21 @@ data class Style(
     val shades: Boolean get() = own?.let { it.colors.fill != null } ?: theme.shades
 
     /** Whether the whole card changes with the time of day. */
-    val changes: Boolean get() = own?.changes ?: (colors != null && daily ?: theme.changes)
+    val changes: Boolean get() = colors != null && daily ?: usual
+
+    /** Whether it does when nobody has said. */
+    val usual: Boolean get() = own?.changes ?: theme.changes
+
+    val themeName: String get() = palette?.name.takeIf { theme == Theme.CUSTOM } ?: theme.label
 
     /** The same, with the card following the day or not. */
     fun following(on: Boolean): Style =
-        if (theme == Theme.CUSTOM) copy(custom = custom?.copy(changes = on)) else copy(daily = on.takeIf { it != theme.changes })
+        copy(daily = on.takeIf { it != usual })
 
     /** In another theme, which starts with its own text colour. A card told to
      *  follow the day still does; one told not to was another theme's. */
-    fun wearing(theme: Theme): Style =
-        copy(theme = theme, ink = if (theme == Theme.PLAIN) ink else InkColor.AUTO, daily = daily.takeIf { it == true })
+    fun wearing(theme: Theme, palette: Palette? = null): Style =
+        copy(theme = theme, palette = palette, ink = if (theme == Theme.PLAIN) ink else InkColor.AUTO, daily = daily.takeIf { it == true })
 
     /** Whether the wave's colors change along it, whatever the card does. */
     val fades: Boolean get() = fade == Fade.WAVE
@@ -104,9 +114,28 @@ data class Look(
     fun of(sky: Sky): SkySetting = skies.first { it.sky == sky }
 
     /** How one sky is drawn: as the rest, unless it has a theme of its own. */
-    fun styleOf(sky: Sky): Style = of(sky).own?.takeIf { it.on }?.let { style.wearing(it.theme).copy(dot = it.dot) } ?: style
+    fun styleOf(sky: Sky): Style = ownOf(sky)?.let { style.copy(theme = it.theme, palette = it.palette, dot = it.dot) } ?: style
+
+    fun ownOf(sky: Sky): Own? = of(sky).own?.takeIf { it.on }
 
     fun wearing(sky: Sky, own: Own): Look = change(sky) { it.copy(own = own) }
+
+    // Edits made while looking at one sky: to its own theme and dot, if it has
+    // them, or else to what it shares with the rest.
+
+    fun wear(sky: Sky, theme: Theme, palette: Palette? = null): Look =
+        ownOf(sky)?.let { wearing(sky, it.copy(theme = theme, palette = palette)) } ?: copy(style = style.wearing(theme, palette))
+
+    fun dotted(sky: Sky, dot: Dot): Look = ownOf(sky)?.let { wearing(sky, it.copy(dot = dot)) } ?: copy(style = style.copy(dot = dot))
+
+    /** Always shared, but judged by the one in view. */
+    fun following(sky: Sky, on: Boolean): Look = copy(style = style.copy(daily = on.takeIf { it != styleOf(sky).usual }))
+
+    /** What someone was looking at, as long as it's still on. */
+    fun seen(sky: Sky?, face: Face?): Showing = if (sky == null || !of(sky).on) opening() else at(sky, face)
+
+    /** The same, whether the sky is on or not. */
+    fun at(sky: Sky, face: Face?): Showing = if (face != null && face in of(sky).showing) Showing(this, sky, face) else open(sky)
 
     /** Null if it is the last one on, which has to stay. */
     fun toggled(sky: Sky): Look? = change(sky) { it.copy(on = !it.on) }.takeIf { l -> l.skies.any { it.on } }

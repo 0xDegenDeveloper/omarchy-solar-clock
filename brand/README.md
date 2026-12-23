@@ -10,7 +10,8 @@ tools/update-icon
 |---|---|
 | `sunset_bare.svg` | **The default**, used wherever nobody can choose. The Sunset theme's colors in the glasses |
 | `sunrise_bare.svg`, `sunset_van_bare.svg` | The same with the Sunrise and Sunset Van themes' colors |
-| `moon_*.svg`, `daisy_*.svg` | A moon and a daisy, in each of those glasses |
+| `moon_*.svg`, `flower_*.svg` | A moon and a flower, in the Sunset and Sunrise glasses |
+| `sun_plain.svg`, `moon_plain.svg`, `flower_plain.svg` | No glasses, and no face to put them on |
 | `sunset.svg` | The first of these again, with a headband |
 | `sunrise.svg` | The Sunrise theme's colors in the glasses |
 | `sunset_van.svg` | The Sunset Van theme's colors in the glasses |
@@ -31,7 +32,7 @@ tools/update-icon
 |---|---|
 | `made/<name>.svg`, `made/<name>-stripes.svg` | Showing the choices outside the app |
 | `ic_launcher_<name>`, `ic_launcher_<name>_stripes` in the Android app | App icons to choose from. Classic has no stripes version |
-| `dot_<name>` in the Android app | The dot on the wave: a sun, a moon or a daisy, as the view has it. No margin, so it can be drawn at the size wanted |
+| `dot_<name>` in the Android app | The dot on the wave: a sun, a moon or a flower, as the view has it. No margin, so it can be drawn at the size wanted |
 
 The [website](https://hippie-widgets.novemberfork.io) keeps a copy, which `tools/update-icon` in its own repo brings up to date. Its link preview, `public/og.png`, is a picture with the icon in it, so that one has to be made again by hand. So does `store/pictures/feature.png`. The Mac app has no icon yet.
 

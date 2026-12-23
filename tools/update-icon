@@ -19,10 +19,9 @@ from pathlib import Path
 
 DEFAULT = "sunset_bare"
 # Drawings the app offers as its icon, with the stripes and without, and as dots.
-STRIPED = {"sunset_bare", "sunrise_bare", "sunset_van_bare", "moon_sunset", "daisy_sunset"}
-ICONS = STRIPED | {"sunset", "classic"}
-GLASSES = ("sunset", "sunrise", "sunset_van")
-DOTS = {f"{g}_bare" for g in GLASSES} | {f"{who}_{g}" for who in ("moon", "daisy") for g in GLASSES}
+STRIPED = {"sunset_bare", "sunrise_bare", "moon_sunset", "flower_sunset"}
+DOTS = {"sunset_bare", "sunrise_bare", "sun_plain"} | {f"{who}_{what}" for who in ("moon", "flower") for what in ("sunset", "sunrise", "plain")}
+ICONS = STRIPED | {"sun_plain", "moon_plain", "flower_plain", "sunset", "classic"}
 
 root = Path(__file__).resolve().parent.parent
 brand = root / "brand"

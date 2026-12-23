@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+<!-- Made by tools/update-icon from brand/icons/sun_plain.svg. Change it there. -->
+<clipPath id="c"><rect width="108" height="108" rx="25"/></clipPath>
+<g clip-path="url(#c)">
+<rect width="108" height="108" fill="#0F4447"/>
+<g transform="translate(-27 -27) scale(1.5)">
+<g transform="translate(16.3637 16.3637) scale(0.697)">
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(0 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(25.71 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(51.43 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(77.14 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(102.86 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(128.57 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(154.29 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(180 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(205.71 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(231.43 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(257.14 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(282.86 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(308.57 54 54)"/>
+<path d="M54,11 l5.5,16 h-11 z" fill="#EF7B26" transform="rotate(334.29 54 54)"/>
+<path d="M28,54 A26,26 0 1,0 80,54 A26,26 0 1,0 28,54 Z" fill="#F7C548"/>
+</g>
+<g transform="translate(0 0) scale(1)">
+<path d="M-20,72.00 L16.66,72.00 C30.00,72.00 38.00,64.00 54,64.00 C70.00,64.00 78.00,72.00 91.34,72.00 L128,72.00 L128,128 L-20,128 Z" fill="#FFF1CF"/>
+<path d="M-20,76.00 L16.66,76.00 C30.00,76.00 38.00,68.00 54,68.00 C70.00,68.00 78.00,76.00 91.34,76.00 L128,76.00 L128,128 L-20,128 Z" fill="#F7C548"/>
+<path d="M-20,80.00 L16.66,80.00 C30.00,80.00 38.00,72.00 54,72.00 C70.00,72.00 78.00,80.00 91.34,80.00 L128,80.00 L128,128 L-20,128 Z" fill="#EF7B26"/>
+<path d="M-20,84.00 L16.66,84.00 C30.00,84.00 38.00,76.00 54,76.00 C70.00,76.00 78.00,84.00 91.34,84.00 L128,84.00 L128,128 L-20,128 Z" fill="#C93F17"/>
+<path d="M-20,88.00 L16.66,88.00 C30.00,88.00 38.00,80.00 54,80.00 C70.00,80.00 78.00,88.00 91.34,88.00 L128,88.00 L128,128 L-20,128 Z" fill="#17595C"/>
+</g>
+</g>
+</g>
+</svg>

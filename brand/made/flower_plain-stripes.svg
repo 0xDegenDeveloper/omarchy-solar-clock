@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
+<!-- Made by tools/update-icon from brand/icons/flower_plain.svg. Change it there. -->
+<clipPath id="c"><rect width="108" height="108" rx="25"/></clipPath>
+<g clip-path="url(#c)">
+<rect width="108" height="108" fill="#0F4447"/>
+<g transform="translate(-27 -27) scale(1.5)">
+<g transform="translate(16.3637 16.3637) scale(0.697)">
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(0 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(27.69 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(55.38 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(83.08 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(110.77 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(138.46 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(166.15 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(193.85 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(221.54 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(249.23 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(276.92 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(304.62 54 54)"/>
+<path d="M50.31,34 C43.75,20.5 46.62,11.5 54,11.5 C61.38,11.5 64.25,20.5 57.69,34 Z" fill="#BF80BA" stroke="#4F2552" stroke-width="1.6" transform="rotate(332.31 54 54)"/>
+<path d="M33,54 A21,21 0 1,0 75,54 A21,21 0 1,0 33,54 Z" fill="#FBE9B8"/>
+</g>
+<g transform="translate(0 0) scale(1)">
+<path d="M-20,72.00 L16.66,72.00 C30.00,72.00 38.00,64.00 54,64.00 C70.00,64.00 78.00,72.00 91.34,72.00 L128,72.00 L128,128 L-20,128 Z" fill="#FFF1CF"/>
+<path d="M-20,76.00 L16.66,76.00 C30.00,76.00 38.00,68.00 54,68.00 C70.00,68.00 78.00,76.00 91.34,76.00 L128,76.00 L128,128 L-20,128 Z" fill="#F7C548"/>
+<path d="M-20,80.00 L16.66,80.00 C30.00,80.00 38.00,72.00 54,72.00 C70.00,72.00 78.00,80.00 91.34,80.00 L128,80.00 L128,128 L-20,128 Z" fill="#EF7B26"/>
+<path d="M-20,84.00 L16.66,84.00 C30.00,84.00 38.00,76.00 54,76.00 C70.00,76.00 78.00,84.00 91.34,84.00 L128,84.00 L128,128 L-20,128 Z" fill="#C93F17"/>
+<path d="M-20,88.00 L16.66,88.00 C30.00,88.00 38.00,80.00 54,80.00 C70.00,80.00 78.00,88.00 91.34,88.00 L128,88.00 L128,128 L-20,128 Z" fill="#17595C"/>
+</g>
+</g>
+</g>
+</svg>

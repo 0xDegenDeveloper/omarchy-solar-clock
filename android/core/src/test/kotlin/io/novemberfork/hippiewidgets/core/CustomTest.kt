@@ -17,7 +17,7 @@ class CustomTest {
     @Test fun everyThemeCanBeMade() {
         assertEquals(16, themes.size)
         for (t in themes) {
-            val made = Style(theme = Theme.CUSTOM, custom = Custom.of(t))
+            val made = Style(theme = Theme.CUSTOM, palette = Palette(1, "Mine", Custom.of(t)))
             val own = Style(theme = t)
             assertEquals(own.colors!!.all(), made.colors!!.all(), t.label)
             assertEquals(own.shades to own.changes, made.shades to made.changes, t.label)

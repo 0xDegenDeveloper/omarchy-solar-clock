@@ -29,7 +29,7 @@ data class FaceSetting(val face: Face, val on: Boolean = true)
 
 /** A theme and a dot for one sky, apart from the rest of its look. Kept while
  *  it isn't `on`, for coming back to. */
-data class Own(val theme: Theme, val dot: Dot, val on: Boolean = true)
+data class Own(val theme: Theme, val dot: Dot, val on: Boolean = true, val palette: Palette? = null)
 
 /** What a look does with one sky: whether it shows it, which views in which
  *  order, and whether the line under the wave has the time and the fact. */
@@ -56,12 +56,12 @@ fun startingSkies(): List<SkySetting> = Sky.entries.map { SkySetting(it, on = it
 fun List<SkySetting>.asText(): String = joinToString(";") { s ->
     fun mark(name: String, on: Boolean) = name + if (on) "+" else "-"
     (listOf(mark(s.sky.name, s.on)) + s.faces.map { mark(it.face.name, it.on) } + mark("time", s.time) + mark("fact", s.fact) +
-        s.own?.let { listOf(mark("own", it.on), mark("theme=${it.theme.name}", true), mark("dot=${it.dot.name}", true)) }.orEmpty()).joinToString(" ")
+        s.own?.let { listOf(mark("own", it.on), mark("theme=${it.theme.name}", true), mark("dot=${it.dot.name}", true)) + listOfNotNull(it.palette?.let { p -> mark("palette=${p.id}", true) }) }.orEmpty()).joinToString(" ")
 }
 
 /** Reads `asText` back. What it doesn't mention is added at the end, off;
  *  what it doesn't know is skipped. Null if there is nothing to go on. */
-fun skiesFrom(text: String): List<SkySetting>? {
+fun skiesFrom(text: String, palettes: (Int?) -> Palette? = { null }): List<SkySetting>? {
     val read = text.split(";").mapNotNull { part ->
         val marks = part.trim().split(" ").filter { it.length > 1 }.map { it.dropLast(1) to it.endsWith("+") }
         val sky = marks.firstOrNull()?.let { (name, _) -> Sky.entries.firstOrNull { it.name == name } } ?: return@mapNotNull null
@@ -71,11 +71,12 @@ fun skiesFrom(text: String): List<SkySetting>? {
         fun said(name: String) = rest.firstOrNull { it.first == name }?.second ?: true
         fun named(what: String) = rest.firstOrNull { it.first.startsWith("$what=") }?.first?.substringAfter("=")
         val theme = Theme.entries.firstOrNull { it.name == named("theme") }
+        val palette = if (theme == Theme.CUSTOM) palettes(named("palette")?.toIntOrNull()) else null
         SkySetting(
             sky, marks.first().second,
             if (faces.any { it.on }) faces else faces.map { it.copy(on = true) },
             said("time"), said("fact"),
-            theme?.let { Own(it, Dot.entries.firstOrNull { d -> d.name == named("dot") } ?: Dot.PLAIN, said("own")) },
+            theme?.let { Own(if (it == Theme.CUSTOM && palette == null) Theme.PLAIN else it, Dot.of(named("dot")) ?: Dot.PLAIN, said("own"), palette) },
         )
     }.distinctBy { it.sky }
     if (read.isEmpty()) return null

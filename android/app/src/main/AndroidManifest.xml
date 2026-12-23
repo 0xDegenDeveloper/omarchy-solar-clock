@@ -67,28 +67,6 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconVan"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_sunset_van_bare"
-            android:targetActivity=".LooksActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
-            android:name=".IconVanStripes"
-            android:enabled="false"
-            android:exported="true"
-            android:icon="@mipmap/ic_launcher_sunset_van_bare_stripes"
-            android:targetActivity=".LooksActivity">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity-alias>
-        <activity-alias
             android:name=".IconMoon"
             android:enabled="false"
             android:exported="true"
@@ -111,10 +89,10 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconDaisy"
+            android:name=".IconSun"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_daisy_sunset"
+            android:icon="@mipmap/ic_launcher_sun_plain"
             android:targetActivity=".LooksActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -122,10 +100,43 @@
             </intent-filter>
         </activity-alias>
         <activity-alias
-            android:name=".IconDaisyStripes"
+            android:name=".IconMoonPlain"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_daisy_sunset_stripes"
+            android:icon="@mipmap/ic_launcher_moon_plain"
+            android:targetActivity=".LooksActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconFlower"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_flower_sunset"
+            android:targetActivity=".LooksActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconFlowerStripes"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_flower_sunset_stripes"
+            android:targetActivity=".LooksActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".IconFlowerPlain"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_flower_plain"
             android:targetActivity=".LooksActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

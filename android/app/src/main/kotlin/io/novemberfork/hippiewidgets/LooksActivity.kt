@@ -28,6 +28,7 @@ import android.text.format.DateFormat
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewTreeObserver
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
@@ -54,6 +55,7 @@ import io.novemberfork.hippiewidgets.core.LineKind
 import io.novemberfork.hippiewidgets.core.Look
 import io.novemberfork.hippiewidgets.core.LookBook
 import io.novemberfork.hippiewidgets.core.Own
+import io.novemberfork.hippiewidgets.core.Palette
 import io.novemberfork.hippiewidgets.core.Place
 import io.novemberfork.hippiewidgets.core.Shading
 import io.novemberfork.hippiewidgets.core.Showing
@@ -67,6 +69,7 @@ import io.novemberfork.hippiewidgets.core.unwrapped
 import java.util.TimeZone
 import kotlin.concurrent.thread
 import kotlin.math.floor
+import kotlin.math.hypot
 
 /**
  * The app: the saved looks, and the one being edited, shown at the top and
@@ -76,7 +79,7 @@ import kotlin.math.floor
  * this is the clock.
  */
 class LooksActivity : Screen() {
-    private enum class Shown { LOOK, SKY, STYLE, CUSTOM, PLACE, SEARCH, SETTINGS, CREDITS }
+    private enum class Shown { LOOK, SKY, STYLE, PALETTE, PLACE, SEARCH, SETTINGS, CREDITS }
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var book: LookBook
@@ -92,8 +95,37 @@ class LooksActivity : Screen() {
     /** How the examples on it are written. */
     private var hours24 = false
 
-    /** Where taps on the preview have taken it. Null is where it opens. */
-    private var tried: Showing? = null
+    /** Where taps on the preview have taken it, which nothing else changes.
+     *  Null is where the look opens. */
+    private var seen: Pair<Sky, Face>? = null
+
+    /** The one open on the PALETTE screen, and the screen it was opened from. */
+    private var painting = 0
+    private var paintedFrom = Shown.LOOK
+    private val palette: Palette? get() = book.palettes().firstOrNull { it.id == painting }
+
+    /** Where a finger came down on the preview. */
+    private var down: Pair<Float, Float>? = null
+
+    /** What the preview shows. A sky's own screen shows that sky, even one
+     *  that's off, and a palette's shows the palette. */
+    private fun showing(): Showing {
+        val now = seen
+        if (screen == Shown.SKY) return look.at(sky, now?.takeIf { it.first == sky }?.second)
+        val here = look.seen(now?.first, now?.second)
+        val wears = palette.takeIf { screen == Shown.PALETTE } ?: return here
+        return here.copy(look = look.wear(here.sky, Theme.CUSTOM, wears))
+    }
+
+    private fun moved(to: Showing) {
+        seen = to.sky to to.face
+        if (screen != Shown.SKY || to.sky == sky) return marks.forEach { it() }
+        // That sky's own screen, as far down as this one was.
+        sky = to.sky
+        val down = page.scrollY
+        go(Shown.SKY)
+        page.post { page.scrollTo(0, down) }
+    }
 
     private lateinit var header: LinearLayout
     private lateinit var preview: ImageView
@@ -168,6 +200,12 @@ class LooksActivity : Screen() {
             screen = Shown.entries.firstOrNull { it.name == savedInstanceState.getString("screen") } ?: Shown.LOOK
             sky = Sky.of(savedInstanceState.getString("sky")) ?: Sky.SUN
             icon = AppIcon.entries.firstOrNull { it.name == savedInstanceState.getString("icon") }
+            painting = savedInstanceState.getInt("painting")
+            paintedFrom = Shown.entries.firstOrNull { it.name == savedInstanceState.getString("paintedFrom") } ?: Shown.LOOK
+            Sky.of(savedInstanceState.getString("seenSky"))?.let { s ->
+                s.faces.firstOrNull { it.name == savedInstanceState.getString("seenFace") }?.let { seen = s to it }
+            }
+            shown = look.id
         }
         openedFrom(intent, choose = savedInstanceState == null)
         savedInstanceState?.getString("query")?.let { search?.setText(it) }
@@ -180,6 +218,10 @@ class LooksActivity : Screen() {
         outState.putString("screen", screen.name)
         outState.putString("sky", sky.name)
         outState.putString("icon", icon?.name)
+        outState.putInt("painting", painting)
+        outState.putString("paintedFrom", paintedFrom.name)
+        outState.putString("seenSky", seen?.first?.name)
+        outState.putString("seenFace", seen?.second?.name)
         outState.putString("query", search?.text?.toString())
     }
 
@@ -255,10 +297,12 @@ class LooksActivity : Screen() {
 
     /** Fills the page in for the look being edited. */
     private fun go(to: Shown, message: String = "") {
-        screen = to
+        // A palette can be deleted, and a different look starts where it opens.
+        screen = if (to == Shown.PALETTE && palette == null) Shown.LOOK else to
+        if (shown != look.id) seen = null
         shown = look.id
-        takeBack(to != Shown.LOOK)
-        tried = if (to == Shown.SKY && look.of(sky).on) look.open(sky) else null
+        takeBack(screen != Shown.LOOK)
+        if (screen == Shown.SKY) seen = showing().let { it.sky to it.face }
         // Also drops any search still running.
         leaveSearch()
         searchSeq++
@@ -269,12 +313,12 @@ class LooksActivity : Screen() {
         header.removeAllViews()
         column.removeAllViews()
         // The keyboard needs the room, and the rest aren't about a look.
-        preview.visibility = if (to in listOf(Shown.SEARCH, Shown.SETTINGS, Shown.CREDITS)) View.GONE else View.VISIBLE
-        when (to) {
+        preview.visibility = if (screen in listOf(Shown.SEARCH, Shown.SETTINGS, Shown.CREDITS)) View.GONE else View.VISIBLE
+        when (screen) {
             Shown.LOOK -> { showTabs(); fillLook() }
             Shown.SKY -> { showBack(sky.label); fillSky() }
             Shown.STYLE -> { showBack("Style"); fillStyle() }
-            Shown.CUSTOM -> { showBack("Custom colors"); fillCustom() }
+            Shown.PALETTE -> { showBack(palette!!.name); fillPalette() }
             Shown.PLACE -> { showBack("Place"); fillPlace() }
             Shown.SEARCH -> { showBack(if (look.place == null) "Choose a place" else "Change place"); fillSearch() }
             Shown.SETTINGS -> { showBack("Settings"); fillSettings() }
@@ -290,10 +334,11 @@ class LooksActivity : Screen() {
 
     private fun back() {
         // There's no Save button, so it says that nothing was lost.
-        val saved = screen == Shown.CUSTOM && look.style.custom != opened
+        val saved = screen == Shown.PALETTE && palette?.colors != opened
         go(when {
             screen == Shown.SEARCH && look.place != null -> Shown.PLACE
             screen == Shown.CREDITS -> Shown.SETTINGS
+            screen == Shown.PALETTE -> paintedFrom
             else -> Shown.LOOK
         }, if (saved) "Your colors are saved." else "")
     }
@@ -375,26 +420,14 @@ class LooksActivity : Screen() {
 
     private fun fillLook() {
         heading("Theme")
-        addThemes(column)
-        val apart = TextView(this).apply { alpha = 0.85f }
-        column.addView(apart, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        marks += {
-            val on = look.skies.filter { it.on }
-            val own = on.filter { it.own?.on == true }.map { it.sky.label }
-            apart.visibility = if (own.isEmpty()) View.GONE else View.VISIBLE
-            apart.text = when (own.size) {
-                on.size -> "Not used at the moment. Every view has its own theme."
-                1 -> "Not used by ${own[0]}, which has its own theme."
-                else -> "Not used by ${own.joinToString(" and ")}, which have their own themes."
+        addThemes("Theme") { showing().style to { theme, palette -> look.wear(showing().sky, theme, palette) } }
+        whose { s, own ->
+            val others = look.skies.filter { it.on && it.sky != s && it.own?.on == true }.map { it.sky.label }
+            when {
+                own -> "Just for ${s.said}, which ${s.has} a theme apart from the rest."
+                others.isEmpty() -> ""
+                else -> "Not used by ${others.joinToString(" and ")}, set apart from the rest."
             }
-        }
-
-        val own = Rows<Sky>(this)
-        val colors = own.add("Custom colors", open = { go(Shown.CUSTOM) })
-        column.addView(own, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        marks += {
-            own.visibility = if (look.style.theme == Theme.CUSTOM) View.VISIBLE else View.GONE
-            colors.detail = look.style.custom?.let { c -> if (c.layers.size == 1) "A line, a card, and the rest" else "${c.layers.size} layers, a card, and the rest" }.orEmpty()
         }
 
         heading("Shows")
@@ -414,7 +447,7 @@ class LooksActivity : Screen() {
                     !look.of(s).on -> "Off"
                     look.opening().sky == s -> "Opens on this"
                     else -> if (views == 1) "1 view" else "$views views"
-                } + look.of(s).own?.takeIf { it.on && look.of(s).on }?.let { ", in ${it.theme.label}" }.orEmpty()
+                } + look.of(s).own?.takeIf { it.on && look.of(s).on }?.let { ", in ${look.styleOf(s).themeName}" }.orEmpty()
             }
         }
         column.addView(skies)
@@ -599,37 +632,40 @@ class LooksActivity : Screen() {
         fun own() = look.of(s).own
         fun wear(own: Own) { keep(look.wearing(s, own)); marks.forEach { it() } }
         val match = Rows<Face>(this)
-        match.add("Same as the rest", "Off gives ${if (s == Sky.SEASONS) "the seasons" else "the ${s.label.lowercase()}"} a theme and a dot of ${if (s == Sky.SEASONS) "their" else "its"} own", on = own()?.on != true, flip = { on ->
-            if ((own()?.on != true) != on) wear(own()?.copy(on = !on) ?: Own(look.style.theme, look.style.dot))
+        match.add("Same as the rest", "Off gives ${s.said} a theme and a dot of ${if (s == Sky.SEASONS) "their" else "its"} own", on = own()?.on != true, flip = { on ->
+            if ((own()?.on != true) != on) wear(own()?.copy(on = !on) ?: Own(look.style.theme, look.style.dot, palette = look.style.palette))
             true
         })
         column.addView(match)
 
-        // Custom is the look's one set of colors, if it has any.
         val before = column.childCount
-        val (chips, scroller) = themeRow(Theme.entries.filter { it != Theme.CUSTOM || look.style.custom != null }, "${s.label} theme")
-        (scroller.layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
-        for ((theme, chip) in chips) chip.setOnClickListener { own()?.let { wear(it.copy(theme = theme)) } }
+        addThemes("${s.label} theme") { look.styleOf(s) to { theme, palette -> look.wear(s, theme, palette) } }
         pictures(column, "${s.label} dot", Dot.entries, 36, { dot ->
             val ink = look.styleOf(s).resolveInk(applicationContext)
             (dot.picture(s)?.let { getDrawable(it) } ?: plainDot(ink)) to ink.paper
         }, { own()?.dot ?: look.style.dot }) { dot -> own()?.let { wear(it.copy(dot = dot)) } }
         val rows = (before until column.childCount).map { column.getChildAt(it) }
-        marks += {
-            rows.forEach { it.visibility = if (own()?.on == true) View.VISIBLE else View.GONE }
-            for ((theme, chip) in chips) {
-                val on = theme == own()?.theme
-                chip.isSelected = on
-                dress(chip, theme, on)
-                if (on) chip.post { if (chip.left < scroller.scrollX || chip.right > scroller.scrollX + scroller.width) scroller.smoothScrollTo(chip.left - dp(24), 0) }
-            }
-        }
+        marks += { rows.forEach { it.visibility = if (own()?.on == true) View.VISIBLE else View.GONE } }
     }
 
     private fun plainDot(ink: Renderer.Ink): Drawable = InsetDrawable(GradientDrawable().apply {
         shape = GradientDrawable.OVAL
         setColor(ink.theme?.dot ?: ink.ink)
     }, dp(13))
+
+    private val Sky.said get() = if (this == Sky.SEASONS) "the seasons" else "the ${label.lowercase()}"
+    private val Sky.has get() = if (this == Sky.SEASONS) "have" else "has"
+
+    /** A line on who the choice above it is for, by the sky in view. */
+    private fun whose(words: (Sky, Boolean) -> String) {
+        val line = TextView(this).apply { alpha = 0.85f }
+        column.addView(line, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        marks += {
+            val s = showing().sky
+            line.text = words(s, look.ownOf(s) != null)
+            line.visibility = if (line.text.isEmpty()) View.GONE else View.VISIBLE
+        }
+    }
 
     private fun fillStyle() {
         heading("Card")
@@ -655,25 +691,28 @@ class LooksActivity : Screen() {
         }
         column.addView(days, LinearLayout.LayoutParams(-1, -2))
         val card = Rows<Sky>(this)
-        card.add("Card follows the day", "Its own color by day, others at sunrise, sunset and night", on = look.style.changes) { on ->
-            follow(on, look.style.changes, look.style.following(on))
+        card.add("Card follows the day", "Its own color by day, others at sunrise, sunset and night", on = showing().style.changes) { on ->
+            follow(on, showing().style.changes, look.following(showing().sky, on).style)
         }
         column.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
 
         heading("Dot")
-        val seen = (tried ?: look.opening()).sky
         pictures(column, "Dot", Dot.entries, 36, { dot ->
-            // On the look's own card, where it's going.
-            val ink = look.style.resolveInk(applicationContext)
-            (dot.picture(seen)?.let { getDrawable(it) } ?: plainDot(ink)) to ink.paper
-        }, { look.style.dot }) { dot -> keep(look.copy(style = look.style.copy(dot = dot))) }
-        column.addView(TextView(this).apply {
-            text = "Pick the glasses. The sun, the moon and the seasons\u2019 daisy share them."
-            alpha = 0.85f
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            // As it is on the view above, on the card it's going on.
+            val now = showing()
+            val ink = now.style.resolveInk(applicationContext)
+            (dot.picture(now.sky)?.let { getDrawable(it) } ?: plainDot(ink)) to ink.paper
+        }, { showing().style.dot }) { dot -> keep(look.dotted(showing().sky, dot)) }
+        whose { s, own ->
+            when {
+                own -> "Just for ${s.said}, which ${s.has} a dot apart from the rest."
+                look.skies.count { it.on } == 1 -> ""
+                else -> "Each view gets its own kind. Switch the view above to see the others."
+            }
+        }
 
         marks += {
-            val s = look.style
+            val s = showing().style
             // A theme's own card has its own text; off it, the wallpaper decides.
             colour.visibility = if (s.colors != null && s.background == Background.SOLID) View.GONE else View.VISIBLE
             shading.visibility = if (s.shades) View.VISIBLE else View.GONE
@@ -691,22 +730,26 @@ class LooksActivity : Screen() {
         s.dot.label.takeIf { s.dot != Dot.PLAIN }?.lowercase(),
     ).ifEmpty { listOf(s.background.label, s.font.label, s.size.label) }.joinToString(", ").replaceFirstChar { it.uppercase() }
 
-    /** Every colour of the look's own theme. The preview stays in sight. */
-    private fun fillCustom() {
-        fun custom() = look.style.custom ?: Custom.of(Theme.PLAIN)
-        fun wear(c: Custom, widgets: Boolean = true) = keep(look.copy(style = look.style.copy(theme = Theme.CUSTOM, custom = c)), widgets)
+    /** Every colour of a palette. The preview wears it, and stays in sight. */
+    private fun fillPalette() {
+        fun custom() = palette?.colors ?: Custom.of(Theme.PLAIN)
+        fun wear(c: Custom, widgets: Boolean = true) {
+            palette?.let { book.savePalette(it.copy(colors = c)) }
+            changed(widgets)
+        }
+        fun style() = showing().style
         var part = 0
         opened = custom()
         val wallpaper = wallpaperColor(this)
         fun wall() = wallpaper?.let { Custom.Wall(it, look.style.background.opacity) }?.takeIf { it.opacity < 1f }
         // The text as it's drawn: Style can have set another colour for it.
-        fun drawn() = custom().let { if (look.style.background == Background.SOLID || look.style.ink == InkColor.AUTO) it else it.copy(ink = look.style.resolveInk(this).ink) }
+        fun drawn() = custom().copy(changes = style().changes).let { if (look.style.background == Background.SOLID || look.style.ink == InkColor.AUTO) it else it.copy(ink = style().resolveInk(this).ink) }
             // A face has colours of its own.
-            .let { if (look.style.dot == Dot.PLAIN) it else it.copy(dot = it.ink) }
+            .let { if (style().dot == Dot.PLAIN) it else it.copy(dot = it.ink) }
         fun ownText() = keep(look.copy(style = look.style.copy(ink = InkColor.AUTO)), widgets = false)
 
         heading("Start from")
-        val (starts, _) = themeRow(Theme.entries.filter { it != Theme.CUSTOM }, "Start from")
+        val (starts, _) = themeRow(Theme.entries.filter { it != Theme.CUSTOM }.map { Wear(it) }, "Start from")
 
         heading("Colors")
         val swatches = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
@@ -760,7 +803,25 @@ class LooksActivity : Screen() {
         trouble.addView(button("Fix it for me") {}, LinearLayout.LayoutParams(-2, dp(56)).apply { marginStart = dp(8) })
         picker.under.addView(trouble)
 
-        note("Dotted lines, faces for the dot and colors that follow the day are under Style. They go with any theme.")
+        val worn = TextView(this).apply { alpha = 0.85f }
+        column.addView(worn, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        marks += {
+            val names = book.wearing(painting).map { it.name }
+            worn.text = if (names.isEmpty()) "Nothing wears these colors yet." else "Worn by ${names.joinToString(", ")}. A change here shows on ${if (names.size == 1) "it" else "all of them"}."
+        }
+        val whole = LinearLayout(this)
+        fun named(p: Palette) { painting = p.id; keep(look.wear(showing().sky, Theme.CUSTOM, p)); go(Shown.PALETTE, "Copied, and worn here instead.") }
+        whole.addView(button("Duplicate") { named(book.copyPalette(painting)) }, LinearLayout.LayoutParams(0, dp(56), 1f))
+        whole.addView(button("Rename") {
+            palette?.let { p -> askName("Name these colors", p.name) { name -> palette?.let { book.savePalette(it.copy(name = name)) }; go(Shown.PALETTE) } }
+        }, LinearLayout.LayoutParams(0, dp(56), 1f))
+        whole.addView(button("Delete") {
+            val names = book.wearing(painting).map { it.name }
+            val after = if (names.isEmpty()) "" else " ${names.joinToString(" and ")} will be Plain where they were."
+            ask(true, "Delete \"${palette?.name}\"?$after", "Delete") { book.deletePalette(painting); changed(); go(paintedFrom) }
+        }, LinearLayout.LayoutParams(0, dp(56), 1f))
+        column.addView(whole, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        marks += { paint() }
 
         fun swatch(row: LinearLayout, at: Int, words: String, p: Custom.Part, color: Int) = row.addView(TextView(this).apply {
             text = words
@@ -788,8 +849,8 @@ class LooksActivity : Screen() {
                 for (i in few) swatch(row, i, if (c.layers.size > 1 && i >= FIRST_LAYER) "${i - FIRST_LAYER + 1}" else parts[i].label, parts[i], parts[i].color(c))
                 swatches.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
             }
-            val faced = look.style.dot != Dot.PLAIN
-            name.text = if (part == DOT && faced) "Dot. It has a face at the moment, which covers this color. Plain is under Style." else parts[part].label
+            val faced = style().dot != Dot.PLAIN
+            name.text = if (part == DOT && faced) "Dot. A drawing covers this color at the moment. Plain is under Style." else parts[part].label
             picker.show(parts[part].color(c))
             val picked = part >= FIRST_LAYER && c.layers.size > 1
             allow(add, c.layers.size < Custom.MOST)
@@ -810,14 +871,18 @@ class LooksActivity : Screen() {
         // What fixing or starting over changes has a switch to put right too.
         trouble.getChildAt(1).setOnClickListener {
             val c = drawn()
-            val fixed = c.fixed(wall()).let { if (look.style.dot == Dot.PLAIN) it else it.copy(dot = custom().dot) }
+            val fixed = c.fixed(wall()).let { if (style().dot == Dot.PLAIN) it else it.copy(dot = custom().dot) }
             val stops = if (c.changes && !fixed.changes) " The card will stop following the day." else ""
-            val what = c.fixes(wall()).filter { it != "Dot" || look.style.dot == Dot.PLAIN }.joinToString(" and ") { it.lowercase() }
+            val what = c.fixes(wall()).filter { it != "Dot" || style().dot == Dot.PLAIN }.joinToString(" and ") { it.lowercase() }
             val gets = if (what.isEmpty()) "" else " This picks a new color for the $what."
-            ask(true, "Fix it?$gets$stops", "Fix it") { ownText(); wear(fixed); paint() }
+            ask(true, "Fix it?$gets$stops", "Fix it") {
+                if (stops.isNotEmpty()) keep(look.following(showing().sky, false), widgets = false)
+                ownText(); wear(fixed.copy(changes = custom().changes && stops.isEmpty())); paint()
+            }
         }
-        starts.forEach { (theme, chip) -> chip.setOnClickListener {
-            ask(custom().handMade, "Start over from ${theme.label}? The colors you made here will be gone. To keep them, duplicate this look first.", "Start over") {
+        starts.forEach { (from, chip) -> chip.setOnClickListener {
+            val theme = from.theme
+            ask(custom().handMade, "Start over from ${theme.label}? The colors you made here will be gone. To keep them, duplicate these first.", "Start over") {
                 // The card goes on following the day, unless that was only Whole Day's doing.
                 val follows = custom().changes && custom() != Custom.of(Theme.WHOLE_DAY)
                 wear(Custom.of(theme).let { it.copy(changes = it.changes || follows) }); part = 0; paint()
@@ -876,12 +941,13 @@ class LooksActivity : Screen() {
         go(Shown.LOOK, message)
     }
 
-    private fun askName() {
-        val named = look
+    private fun askName() = look.let { named -> askName("Name this look", named.name) { book.save(book.look(named.id).copy(name = it)); go(Shown.LOOK) } }
+
+    private fun askName(title: String, now: String, done: (String) -> Unit) {
         val field = EditText(this).apply {
             setSingleLine()
             filters = arrayOf(InputFilter.LengthFilter(LookBook.MAX_NAME))
-            setText(named.name)
+            setText(now)
             selectAll()
         }
         val box = LinearLayout(this).apply {
@@ -889,12 +955,9 @@ class LooksActivity : Screen() {
             addView(field, LinearLayout.LayoutParams(-1, -2))
         }
         AlertDialog.Builder(this)
-            .setTitle("Name this look")
+            .setTitle(title)
             .setView(box)
-            .setPositiveButton("Save") { _, _ ->
-                book.save(book.look(named.id).copy(name = field.text.toString()))
-                go(Shown.LOOK)
-            }
+            .setPositiveButton("Save") { _, _ -> done(field.text.toString()) }
             .setNegativeButton("Cancel", null)
             .show()
             // A stray tap beside it would lose the name.
@@ -1008,36 +1071,64 @@ class LooksActivity : Screen() {
         column.addView(scroller, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
     }
 
-    /** The themes, each shown in its own colours, in a row that scrolls. */
-    private fun addThemes(column: LinearLayout) {
-        val (chips, scroller) = themeRow(Theme.entries, "Theme")
-        for ((theme, chip) in chips) chip.setOnClickListener {
-            if (theme == Theme.CUSTOM) { openCustom(); return@setOnClickListener }
-            keep(look.copy(style = look.style.wearing(theme)))
-            marks.forEach { it() }
+    /** A theme that comes with the app, or someone's own colours. */
+    private class Wear(val theme: Theme, val palette: Palette? = null) {
+        val label = palette?.name ?: theme.label
+        val colors = palette?.colors?.colors ?: theme.colors
+    }
+
+    /** The themes that come with the app, each in its own colours, then those
+     *  made here, and the way to make more. `now` is the style they're for, and
+     *  what putting another on it makes of the look. */
+    private fun addThemes(name: String, now: () -> Pair<Style, (Theme, Palette?) -> Look>) {
+        fun wear(it: Wear) { keep(now().second(it.theme, it.palette)); marks.forEach { it() } }
+        val rows = listOf(Theme.entries.filter { it != Theme.CUSTOM }.map { Wear(it) }, book.palettes().map { Wear(Theme.CUSTOM, it) }).map { wears ->
+            themeRow(wears, name).also { (chips, _) -> for ((wear, chip) in chips) chip.setOnClickListener { wear(wear) } }
         }
+        val (_, mine) = rows[1]
+        (mine.layoutParams as LinearLayout.LayoutParams).topMargin = dp(8)
+        (mine.getChildAt(0) as LinearLayout).addView(TextView(this).apply {
+            text = if (rows[1].first.isEmpty()) "+ Make your own" else "+ New"
+            contentDescription = "Make your own colors"
+            gravity = Gravity.CENTER
+            minHeight = dp(56)
+            setPadding(dp(16), 0, dp(16), 0)
+            // They start as whatever is on now.
+            setOnClickListener {
+                val s = now().first
+                val made = book.newPalette((s.palette?.colors ?: Custom.of(s.theme)).copy(changes = s.changes))
+                keep(now().second(Theme.CUSTOM, made))
+                paint(made)
+            }
+        })
+        val edit = Rows<Sky>(this)
+        val row = edit.add("Edit colors", open = { now().first.palette?.let(::paint) })
+        column.addView(edit, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         marks += {
-            for ((theme, chip) in chips) {
-                val on = theme == look.style.theme
+            val s = now().first
+            edit.visibility = if (s.palette == null) View.GONE else View.VISIBLE
+            row.detail = s.palette?.let { p -> "${p.name}: " + if (p.colors.layers.size == 1) "a line, a card, and the rest" else "${p.colors.layers.size} layers, a card, and the rest" }.orEmpty()
+            for ((chips, scroller) in rows) for ((wear, chip) in chips) {
+                val on = wear.theme == s.theme && wear.palette?.id == s.palette?.id
+                val was = chip.isSelected
                 chip.isSelected = on
-                dress(chip, theme, on)
-                // Bring the look's theme into view, wherever it is in the row.
-                if (on) chip.post {
+                dress(chip, wear, on)
+                // Bring a new choice into view, wherever it is in the row.
+                if (on && !was) chip.post {
                     if (chip.left < scroller.scrollX || chip.right > scroller.scrollX + scroller.width) scroller.smoothScrollTo(chip.left - dp(24), 0)
                 }
             }
         }
     }
 
-    /** The first time, it starts as whatever the look has on. */
-    private fun openCustom() {
-        val s = look.style
-        keep(look.copy(style = s.copy(theme = Theme.CUSTOM, ink = InkColor.AUTO, custom = s.custom ?: Custom.of(s.theme).copy(changes = s.changes))))
-        go(Shown.CUSTOM)
+    private fun paint(it: Palette) {
+        painting = it.id
+        paintedFrom = screen
+        go(Shown.PALETTE)
     }
 
-    private fun dress(chip: TextView, theme: Theme, on: Boolean) {
-        val colors = if (theme == Theme.CUSTOM) look.style.custom?.colors else theme.colors
+    private fun dress(chip: TextView, wear: Wear, on: Boolean) {
+        val colors = wear.colors
         chip.setTextColor(colors?.ink ?: getColor(R.color.ink))
         chip.background = GradientDrawable().apply {
             cornerRadius = dp(12).toFloat()
@@ -1046,20 +1137,20 @@ class LooksActivity : Screen() {
         }
     }
 
-    private fun themeRow(themes: List<Theme>, name: String): Pair<List<Pair<Theme, TextView>>, HorizontalScrollView> {
-        val row = LinearLayout(this)
+    private fun themeRow(wears: List<Wear>, name: String): Pair<List<Pair<Wear, TextView>>, HorizontalScrollView> {
+        val row = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
         val scroller = HorizontalScrollView(this).apply {
             isHorizontalScrollBarEnabled = false
             addView(row)
         }
-        val chips = themes.map { theme ->
-            theme to TextView(this).apply {
-                text = theme.label
+        val chips = wears.map { wear ->
+            wear to TextView(this).apply {
+                text = wear.label
                 gravity = Gravity.CENTER
                 minHeight = dp(56)
                 setPadding(dp(16), 0, dp(16), 0)
-                contentDescription = "$name: ${theme.label}"
-                dress(this, theme, false)
+                contentDescription = "$name: ${wear.label}"
+                dress(this, wear, false)
                 row.addView(this, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
             }
         }
@@ -1072,7 +1163,7 @@ class LooksActivity : Screen() {
         val width = preview.width.takeIf { it > 0 } ?: (resources.displayMetrics.widthPixels - dp(48))
         if (preview.visibility != View.VISIBLE) return
         val height = previewHeight()
-        val showing = tried ?: look.opening()
+        val showing = showing()
         // A slow drawing of an earlier look mustn't land on top of this one.
         val seq = ++drawSeq
         drawnAt = SystemClock.uptimeMillis()
@@ -1095,17 +1186,21 @@ class LooksActivity : Screen() {
     /** The same tap areas as the widget: the switch in the header's right
      *  corner, the wave below it. */
     private fun onPreviewTouch(v: View, e: MotionEvent): Boolean {
+        if (e.action == MotionEvent.ACTION_DOWN) down = e.x to e.y
         if (e.action != MotionEvent.ACTION_UP) return true
+        // A swipe isn't a tap.
+        val (x, y) = down ?: return true
+        if (hypot(e.x - x, e.y - y) > ViewConfiguration.get(this).scaledTouchSlop) return true
         val density = resources.displayMetrics.density
         val buttonsHigh = Renderer.HEADER_DP * density
         val toggle = Renderer.TOGGLE_DP * density
-        val now = tried ?: look.opening()
+        val now = showing()
         // Counting from the right-hand button.
         val fromRight = floor((v.width - Renderer.RIGHT_DP * density - e.x) / toggle).toInt()
         val sky = now.buttons.asReversed().getOrNull(maxOf(0, fromRight))
         when {
             e.y >= buttonsHigh -> tapWave()
-            sky != null -> tried = now.skyTapped(sky)
+            sky != null -> moved(now.skyTapped(sky))
             else -> { openPlace(); return true }
         }
         redraw()
@@ -1113,10 +1208,10 @@ class LooksActivity : Screen() {
     }
 
     private fun tapWave() {
-        val now = tried ?: look.opening()
+        val now = showing()
         val next = now.waveTapped()
         if (next == now) say("Only one view is on, so tapping does nothing. Restful.")
-        tried = next
+        moved(next)
     }
 
     /** The preview's tap areas, as actions for a screen reader, which can't
@@ -1124,7 +1219,7 @@ class LooksActivity : Screen() {
     private val previewReader = object : View.AccessibilityDelegate() {
         override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
             super.onInitializeAccessibilityNodeInfo(host, info)
-            val now = tried ?: look.opening()
+            val now = showing()
             if (now.waveTapped() != now) {
                 info.addAction(AccessibilityAction(AccessibilityNodeInfo.ACTION_CLICK, "show ${now.waveTapped().face.label}"))
             }
@@ -1136,9 +1231,9 @@ class LooksActivity : Screen() {
 
         override fun performAccessibilityAction(host: View, action: Int, args: Bundle?): Boolean {
             if (action == R.id.tap_place) { openPlace(); return true }
-            val now = tried ?: look.opening()
+            val now = showing()
             val sky = now.buttons.getOrNull(SKY_ACTIONS.indexOf(action)) ?: return super.performAccessibilityAction(host, action, args)
-            tried = now.skyTapped(sky)
+            moved(now.skyTapped(sky))
             redraw(aloud = true)
             return true
         }
@@ -1147,19 +1242,11 @@ class LooksActivity : Screen() {
     /** Saves an edited look, and redraws the preview and the widgets. While a
      *  slider moves, only the preview, and not at every step. */
     private fun keep(edited: Look, widgets: Boolean = true) {
-        val before = look
         book.save(edited)
-        // Follow a change to what it shows; otherwise stay where taps led.
-        val kept = tried?.takeIf { before.skies == edited.skies }
-        tried = when {
-            kept != null -> kept.copy(look = look)
-            screen == Shown.SKY && look.of(sky).on -> look.open(sky)
-            else -> null
-        }
-        // A change to the rest has to be seen on a view that goes along with it.
-        if (before.style != edited.style && look.of((tried ?: look.opening()).sky).own?.on == true) {
-            look.skies.firstOrNull { it.on && it.own?.on != true }?.let { tried = look.open(it.sky) }
-        }
+        changed(widgets)
+    }
+
+    private fun changed(widgets: Boolean = true) {
         if (!widgets) {
             if (!waiting) main.postDelayed(slowly, 80)
             waiting = true

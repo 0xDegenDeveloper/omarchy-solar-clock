@@ -65,7 +65,7 @@ enum class Theme(override val label: String, val colors: ThemeColors?) : Choice 
     LAVA_LAMP("Lava Lamp", ThemeColors(0x5B1260, 0xFFD9E8, line = 0xFF6A3D, fill = 0xB4236F, dot = 0xFFD84A)),
     DAISY_CHAIN("Daisy Chain", ThemeColors(0xFFFFFF, 0x34083A, line = 0xE0357F, fill = 0xFFE27A)),
 
-    /** The look has its own: `Style.custom`. */
+    /** Someone's own: `Style.palette`. */
     CUSTOM("Custom", null);
 
     /** Whether the wave can be shaded or not. A theme without a shading

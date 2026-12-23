@@ -57,8 +57,8 @@ class LookBookTest {
             book.save(book.look(1).copy(style = Style(dot = dot)))
             assertEquals(dot, book.look(1).style.dot)
         }
-        // One there used to be, which is now an app icon only.
-        assertEquals(Dot.SUNSET, book("looks" to "1", "look.1.dot" to "CLASSIC").look(1).style.dot)
+        // Ones there used to be.
+        for (old in listOf("CLASSIC", "SUNSET_VAN")) assertEquals(Dot.SUNSET, book("looks" to "1", "look.1.dot" to old).look(1).style.dot)
     }
 
     /** One view can have a theme and a dot apart from the rest of its look. */
@@ -95,25 +95,90 @@ class LookBookTest {
         assertEquals(false, still.changes)
         // Whole Day is itself again when it's picked again.
         assertEquals(true, kept(still.wearing(Theme.RAINBOW).wearing(Theme.WHOLE_DAY)).changes)
-        // A look's own colours keep it with them, as they always have.
-        val own = kept(Style(theme = Theme.CUSTOM, custom = Custom.of(Theme.RAINBOW)).following(true))
-        assertEquals(true, own.changes && own.custom!!.changes)
+        // Someone's own colours come as they were made, and each look can differ.
+        val own = Palette(1, "Mine", Custom.of(Theme.WHOLE_DAY))
+        assertEquals(listOf(true, false), Style().wearing(Theme.CUSTOM, own).let { s -> listOf(s.changes, s.following(false).changes) })
         // Plain has no card of its own to change.
         assertEquals(false, kept(Style().following(true)).changes)
     }
 
-    /** Someone's own colours stay with the look, even while it wears a theme. */
-    @Test fun customColoursAreKept() {
-        val own = Custom.of(Theme.RAINBOW)
-        assertEquals(null, book.look(1).style.custom)
-        book.save(book.look(1).copy(style = Style(theme = Theme.CUSTOM, custom = own)))
-        assertEquals(Style(theme = Theme.CUSTOM, custom = own), book.look(1).style)
-        assertEquals(own, book.copy(1).style.custom)
-        book.save(book.look(1).let { it.copy(style = it.style.copy(theme = Theme.ALMANAC)) })
-        assertEquals(own, book.look(1).style.custom)
-        assertEquals(Theme.ALMANAC.colors, book.look(1).style.colors)
-        // Without any, it's as Plain as it gets.
-        assertEquals(null, Style(theme = Theme.CUSTOM).colors)
+    /** Colours of someone's own are kept by name, and worn anywhere. */
+    @Test fun palettesAreSavedAndShared() {
+        assertEquals(emptyList(), book.palettes())
+        val mine = book.newPalette(Custom.of(Theme.RAINBOW))
+        assertEquals("My colors" to Custom.of(Theme.RAINBOW), mine.name to mine.colors)
+        assertEquals("My colors 2", book.newPalette(Custom.of(Theme.ALMANAC)).name)
+        val second = book.copy(1)
+        book.save(book.look(1).copy(style = Style().wearing(Theme.CUSTOM, mine)))
+        book.save(second.wearing(Sky.MOON, Own(Theme.CUSTOM, Dot.BARE, palette = mine)))
+        assertEquals(mine, book.look(1).style.palette)
+        assertEquals("My colors", book.look(1).style.themeName)
+        assertEquals(mine, book.look(second.id).styleOf(Sky.MOON).palette)
+        assertEquals(listOf(1, second.id), book.wearing(mine.id).map { it.id })
+        // A change reaches everything wearing it.
+        book.savePalette(mine.copy(name = "  Bus  ", colors = Custom.of(Theme.LAVA_LAMP)))
+        for (style in listOf(book.look(1).style, book.look(second.id).styleOf(Sky.MOON)))
+            assertEquals("Bus" to Custom.of(Theme.LAVA_LAMP), style.themeName to style.palette?.colors)
+        // A copy is its own.
+        val copy = book.copyPalette(mine.id)
+        assertEquals("Bus copy", copy.name)
+        book.savePalette(copy.copy(colors = Custom.of(Theme.PLAIN_OATS)))
+        assertEquals(Custom.of(Theme.LAVA_LAMP), book.look(1).style.palette?.colors)
+        // Kept when nothing wears it, and what wore a deleted one is plain.
+        book.save(book.look(1).let { it.copy(style = it.style.wearing(Theme.ALMANAC)) })
+        assertEquals(3, book.palettes().size)
+        book.deletePalette(mine.id)
+        assertEquals(listOf("My colors 2", "Bus copy"), book.palettes().map { it.name })
+        assertEquals(Theme.ALMANAC, book.look(1).style.theme)
+        assertEquals(Own(Theme.PLAIN, Dot.BARE), book.look(second.id).of(Sky.MOON).own)
+    }
+
+    /** Before palettes, each look had one set of colours with no name. */
+    @Test fun oldCustomColoursBecomePalettes() {
+        val bus = Custom.of(Theme.RAINBOW).copy(paper = 0xFF123456.toInt(), changes = true)
+        val book = book(
+            "looks" to "1,2,3,4",
+            "look.1.theme" to "CUSTOM", "look.1.custom" to bus.text(), "look.1.daily" to "false",
+            "look.2.theme" to "ALMANAC", "look.2.custom" to bus.text(), "look.2.skies" to "MOON+ TIMES+ own+ theme=CUSTOM+ dot=SUNSET_VAN+",
+            // Never changed, and not worn: nothing to keep.
+            "look.3.theme" to "ALMANAC", "look.3.custom" to Custom.of(Theme.ALMANAC).text(),
+            // Not worn, but made by hand.
+            "look.4.theme" to "ALMANAC", "look.4.custom" to bus.copy(paper = -1).text(),
+        )
+        assertEquals(listOf("My colors" to bus, "My colors 2" to bus.copy(paper = -1)), book.palettes().map { it.name to it.colors })
+        assertEquals(bus, book.look(1).style.palette?.colors)
+        assertEquals(true, book.look(1).style.changes)
+        assertEquals(Own(Theme.CUSTOM, Dot.SUNSET, palette = book.palettes()[0]), book.look(2).of(Sky.MOON).own)
+        assertEquals(listOf(Theme.CUSTOM, Theme.ALMANAC, Theme.ALMANAC, Theme.ALMANAC), book.looks().map { it.style.theme })
+        // Once only.
+        book.deletePalette(1)
+        assertEquals(1, book.palettes().size)
+        assertEquals(Theme.PLAIN, book.look(1).style.theme)
+    }
+
+    /** What's in view is what's edited: its own if it has one, or the rest's. */
+    @Test fun editsGoToWhatIsInView() {
+        val shared = book.look(1).copy(style = Style(theme = Theme.RAINBOW, dot = Dot.SUNSET))
+        assertEquals(Theme.ALMANAC, shared.wear(Sky.MOON, Theme.ALMANAC).style.theme)
+        assertEquals(Dot.BARE, shared.dotted(Sky.MOON, Dot.BARE).style.dot)
+        val look = shared.wearing(Sky.MOON, Own(Theme.WHOLE_DAY, Dot.PLAIN))
+        val moon = look.wear(Sky.MOON, Theme.ALMANAC).dotted(Sky.MOON, Dot.SUNRISE)
+        assertEquals(shared.style, moon.style)
+        assertEquals(Theme.ALMANAC to Dot.SUNRISE, moon.styleOf(Sky.MOON).let { it.theme to it.dot })
+        // One switch for them all, and it works from any of them.
+        assertEquals(false, look.following(Sky.MOON, false).styleOf(Sky.MOON).changes)
+        assertEquals(true, look.following(Sky.SUN, true).styleOf(Sky.SUN).changes)
+    }
+
+    /** Only a tap on the view, or turning it off, leaves the view. */
+    @Test fun theViewStaysPut() {
+        val look = book.look(1)
+        assertEquals(look.opening(), look.seen(null, null))
+        assertEquals(Showing(look, Sky.MOON, Face.MONTH), look.seen(Sky.MOON, Face.MONTH))
+        val later = look.wearing(Sky.MOON, Own(Theme.RAINBOW, Dot.BARE)).reordered(listOf(Sky.SEASONS, Sky.MOON)).copy(style = Style(theme = Theme.ALMANAC))
+        assertEquals(Sky.MOON to Face.MONTH, later.seen(Sky.MOON, Face.MONTH).let { it.sky to it.face })
+        assertEquals(Face.TIMES, look.toggled(Sky.MOON, Face.MONTH)!!.seen(Sky.MOON, Face.MONTH).face)
+        assertEquals(Sky.SUN, look.toggled(Sky.MOON)!!.seen(Sky.MOON, Face.MONTH).sky)
     }
 
     /** Places found by location used to be kept without a zone. */
@@ -140,7 +205,7 @@ class LookBookTest {
     }
 
     @Test fun aThemeIsKept() {
-        for (theme in Theme.entries) {
+        for (theme in Theme.entries - Theme.CUSTOM) {
             book.save(book.look(1).copy(style = Style(theme = theme)))
             assertEquals(theme, book.look(1).style.theme)
         }

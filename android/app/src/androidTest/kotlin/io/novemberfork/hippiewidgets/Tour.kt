@@ -98,6 +98,7 @@ class Tour : Instrumentation() {
         edits()
         customs()
         apart()
+        steady()
         backs()
         widgets()
         icons()
@@ -155,10 +156,11 @@ class Tour : Instrumentation() {
     /** Someone's own colours, from a theme, a slider and a code. */
     private fun customs() {
         val book = lookBook(app)
-        fun own() = book.look(1).style.custom!!
+        fun own() = book.look(1).style.palette!!.colors
         val before = book.look(1).style
+        val skies = book.look(1).skies
         val activity = open(DayNight.DAY)
-        tap("Theme: Custom")
+        tap("Make your own colors")
         check("it starts as the theme it had", own() == Custom.of(before.theme) && book.look(1).style.theme == Theme.CUSTOM)
         shot("custom")
         tap("Start from: Rainbow")
@@ -205,14 +207,14 @@ class Tour : Instrumentation() {
         check("no shading", own().fill == null)
         tap("Add shading")
         shot("custom-line")
-        tap("Back from Custom colors")
+        tap("Back from My colors")
         // Without a card, it says so, and can bring it back.
         tap("Style")
         tap("Card follows the day", kind = "Switch")
-        check("the card follows the day", own().changes)
+        check("the card follows the day", book.look(1).style.changes)
         tap("Card follows the day", kind = "Switch")
         tap("Background: None"); tap("Back from Style")
-        tap("Custom colors")
+        tap("Edit colors")
         shot("custom-no-card")
         // The dark text it has can't be read on a dark wallpaper, if Android says that it's dark.
         val wall = wallpaperColor(app)?.let { Custom.Wall(it, 0f) }
@@ -223,21 +225,66 @@ class Tour : Instrumentation() {
         }
         tap("Show the card")
         check("the card is back", book.look(1).style.background == Background.SOLID)
-        tap("Back from Custom colors")
-        find("Custom colors")
+        tap("Back from My colors")
+        find("Edit colors")
         shot("custom-row")
         tap("Theme: Sunset Van")
-        check("a theme again, with the colours kept", book.look(1).style.theme == Theme.SUNSET_VAN && book.look(1).style.custom != null)
+        check("a theme again, with the colours kept", book.look(1).style.theme == Theme.SUNSET_VAN && book.palettes().size == 1)
+        // On the moon alone, under another name, then gone.
+        tap("Moon"); tap("Same as the rest", kind = "Switch"); tap("Moon theme: My colors"); tap("Edit colors")
+        tap("Rename"); type("Bus"); tap("Save", anyCase = true)
+        find("Back from Bus"); shot("palette")
+        tap("Duplicate"); find("Back from Bus copy")
+        check("the moon wears the copy", book.look(1).styleOf(Sky.MOON).themeName == "Bus copy" && book.palettes().size == 2)
+        tap("Delete"); shot("palette-delete"); tap("Delete", anyCase = true, last = true)
+        find("Back from Moon")
+        check("and is plain without it", book.look(1).styleOf(Sky.MOON).theme == Theme.PLAIN && book.palettes().map { it.name } == listOf("Bus"))
+        shot("palette-row")
         close(activity)
         tapDark()
-        book.save(book.look(1).copy(style = before))
+        book.save(book.look(1).copy(style = before, skies = skies))
     }
 
     private fun tapDark() {
         val activity = open(DayNight.NIGHT)
-        tap("Theme: Custom")
+        tap("Theme: Bus"); tap("Edit colors")
         shot("custom-night")
         close(activity)
+    }
+
+    /** Nothing but a tap on the view changes which view is shown. */
+    private fun steady() {
+        val book = lookBook(app)
+        val before = book.look(1)
+        val activity = open(DayNight.DAY)
+        fun said() = nodes().mapNotNull { it.contentDescription?.toString() }.first { d -> Sky.entries.any { d.startsWith("${it.label}, ") } }
+        fun still(after: String) = check("still on the moon's countdown after $after", said().startsWith("Moon, Countdown."))
+        fun wave(right: Float) {
+            // The switch is in the corner; the rest of the wave steps through.
+            val on = Rect().also { r -> nodes().first { n -> n.contentDescription?.toString() == said() }.getBoundsInScreen(r) }
+            if (right > 0) touch(on.right - right * density, on.top + 14 * density) else touch(on.exactCenterX(), on.exactCenterY())
+            settle()
+        }
+        wave(28f); wave(0f)
+        still("switching to it")
+        tap("Theme: Rainbow"); still("a theme")
+        tap("Style"); still("opening Style")
+        for (name in listOf("Dot: No glasses", "Background: Glass", "Font: Mono", "Text size: 12", "Line: Dotted", "Dot: Sunrise glasses", "Dot: Sunset glasses")) { tap(name); still(name) }
+        shot("steady-moon")
+        tap("Card follows the day", kind = "Switch"); still("a switch")
+        wave(28f + 44f); check("the sun, when asked", said().startsWith("Sun, "))
+        shot("steady-sun")
+        wave(28f); wave(0f); tap("Back from Style"); still("coming back")
+        tap("Moon"); still("the moon's page")
+        tap("Same as the rest", kind = "Switch"); still("setting it apart")
+        tap("Moon theme: Almanac"); still("its own theme"); tap("Moon dot: No glasses"); still("its own dot")
+        wave(28f + 44f); find("Back from Sun"); shot("steady-page")
+        tap("Back from Sun"); wave(28f); wave(0f); still("the main page again")
+        tap("Theme: Lava Lamp"); still("a theme for it alone")
+        check("which only it has", book.look(1).let { it.styleOf(Sky.MOON).theme == Theme.LAVA_LAMP && it.style.theme == Theme.RAINBOW })
+        shot("steady-own")
+        close(activity)
+        book.save(before)
     }
 
     /** One view in a theme of its own, and back. */
@@ -264,7 +311,7 @@ class Tour : Instrumentation() {
     private fun icons() {
         fun opens() = app.packageManager.getLaunchIntentForPackage(app.packageName)?.component
         check("starts with the first icon", AppIcon.now(app) == AppIcon.SUNSET && opens() == AppIcon.SUNSET.component(app))
-        for (icon in listOf(AppIcon.SUNRISE_STRIPES, AppIcon.MOON, AppIcon.DAISY_STRIPES, AppIcon.HEADBAND, AppIcon.SUNSET)) {
+        for (icon in listOf(AppIcon.SUNRISE_STRIPES, AppIcon.MOON, AppIcon.FLOWER_STRIPES, AppIcon.HEADBAND, AppIcon.SUNSET)) {
             val activity = open(DayNight.DAY)
             tap("Settings")
             tap("App icon: ${icon.label}")
@@ -598,11 +645,11 @@ class Tour : Instrumentation() {
             page("dots-${i + 1}", few.map { made(it.copy(line = LineKind.DOTTED)) }, 350, 160)
         }
         // The same, made by hand: these should match the themes' own pages.
-        fun byHand(t: Theme) = Style(theme = Theme.CUSTOM, custom = Custom.of(t))
+        fun byHand(t: Theme) = Style().wearing(Theme.CUSTOM, lookBook(app).newPalette(Custom.of(t)))
         page("by-hand", listOf(Theme.SUNRISE, Theme.WHOLE_DAY, Theme.RAINBOW, Theme.LAVA_LAMP).map { made(byHand(it)) }, 350, 160)
         page("by-theme", listOf(Theme.SUNRISE, Theme.WHOLE_DAY, Theme.RAINBOW, Theme.LAVA_LAMP).map { made(Style(theme = it)) }, 350, 160)
-        page("line-by-day", listOf(Theme.LAVA_LAMP, Theme.NIGHT_SHIFT, Theme.FLOWER_POWER).map { made(byHand(it).let { s -> s.copy(custom = s.custom!!.copy(changes = true)) }) }, 350, 160)
-        page("day-and-fade", listOf(Theme.WHOLE_DAY, Theme.RAINBOW, Theme.LAVA_LAMP).map { made(byHand(it).let { s -> s.copy(fade = Fade.WAVE, custom = s.custom!!.copy(changes = true)) }) }, 350, 160)
+        page("line-by-day", listOf(Theme.LAVA_LAMP, Theme.NIGHT_SHIFT, Theme.FLOWER_POWER).map { made(byHand(it).let { s -> s.following(true) }) }, 350, 160)
+        page("day-and-fade", listOf(Theme.WHOLE_DAY, Theme.RAINBOW, Theme.LAVA_LAMP).map { made(byHand(it).let { s -> s.copy(fade = Fade.WAVE).following(true) }) }, 350, 160)
         val suns = Dot.entries.drop(1)
         page("suns", suns.mapIndexed { i, d -> made(themes[i * 3].copy(dot = d)) }, 350, 160)
         page("suns-clear", Background.entries.mapIndexed { i, b -> made(Style(background = b, theme = Theme.SUNSET, dot = suns[i % suns.size])) }, 350, 160)
