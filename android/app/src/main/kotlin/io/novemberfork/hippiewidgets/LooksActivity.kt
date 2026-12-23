@@ -44,6 +44,7 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.Choice
+import io.novemberfork.hippiewidgets.core.Custom
 import io.novemberfork.hippiewidgets.core.DayNight
 import io.novemberfork.hippiewidgets.core.Dot
 import io.novemberfork.hippiewidgets.core.Face
@@ -74,7 +75,7 @@ import kotlin.math.floor
  * this is the clock.
  */
 class LooksActivity : Screen() {
-    private enum class Shown { LOOK, SKY, STYLE, PLACE, SEARCH, SETTINGS, CREDITS }
+    private enum class Shown { LOOK, SKY, STYLE, CUSTOM, PLACE, SEARCH, SETTINGS, CREDITS }
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var book: LookBook
@@ -269,6 +270,7 @@ class LooksActivity : Screen() {
             Shown.LOOK -> { showTabs(); fillLook() }
             Shown.SKY -> { showBack(sky.label); fillSky() }
             Shown.STYLE -> { showBack("Style"); fillStyle() }
+            Shown.CUSTOM -> { showBack("Custom colors"); fillCustom() }
             Shown.PLACE -> { showBack("Place"); fillPlace() }
             Shown.SEARCH -> { showBack(if (look.place == null) "Choose a place" else "Change place"); fillSearch() }
             Shown.SETTINGS -> { showBack("Settings"); fillSettings() }
@@ -361,6 +363,14 @@ class LooksActivity : Screen() {
         heading("Theme")
         addThemes(column)
 
+        val own = Rows<Sky>(this)
+        val colors = own.add("Custom colors", open = { go(Shown.CUSTOM) })
+        column.addView(own, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        marks += {
+            own.visibility = if (look.style.theme == Theme.CUSTOM) View.VISIBLE else View.GONE
+            colors.detail = look.style.custom?.let { c -> if (c.layers.size == 1) "A line, a card, and the rest" else "${c.layers.size} layers, a card, and the rest" }.orEmpty()
+        }
+
         heading("Shows")
         val skies = Rows<Sky>(this) { order ->
             keep(look.reordered(order))
@@ -434,6 +444,7 @@ class LooksActivity : Screen() {
         val about = Rows<Sky>(this)
         about.add("Credits and licenses", "Whose work this is built on", open = { go(Shown.CREDITS) })
         about.add("Privacy", "We know nothing about you. It's nicer this way.", open = { browse("https://hippie-widgets.novemberfork.io/privacy/") })
+        about.add("Breathadex", "Our other thing. It reminds you to breathe.", open = { browse("https://breathadex.com/") })
         about.add("Version", packageManager.getPackageInfo(packageName, 0).versionName.orEmpty())
         column.addView(about)
     }
@@ -562,7 +573,7 @@ class LooksActivity : Screen() {
         val colour = addChoices(column, "Text color", InkColor.entries, { it.ink }) { s, v -> s.copy(ink = v) }
         // A theme's own card has its own text; off it, the wallpaper decides.
         marks += {
-            val themed = look.style.theme != Theme.PLAIN && look.style.background == Background.SOLID
+            val themed = look.style.colors != null && look.style.background == Background.SOLID
             colour.visibility = if (themed) View.GONE else View.VISIBLE
         }
         addChoices(column, "Font", TextFont.entries, { it.font }) { s, v -> s.copy(font = v) }
@@ -595,9 +606,113 @@ class LooksActivity : Screen() {
             alpha = 0.85f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         marks += {
-            wave.visibility = if (look.style.theme.shades) View.VISIBLE else View.GONE
-            fade.visibility = if (look.style.theme.changes) View.GONE else View.VISIBLE
+            wave.visibility = if (look.style.shades) View.VISIBLE else View.GONE
+            fade.visibility = if (look.style.changes) View.GONE else View.VISIBLE
         }
+    }
+
+    /** Every colour of the look's own theme. The preview stays in sight. */
+    private fun fillCustom() {
+        fun custom() = look.style.custom ?: Custom.of(Theme.PLAIN)
+        fun wear(c: Custom, widgets: Boolean = true) = keep(look.copy(style = look.style.copy(theme = Theme.CUSTOM, custom = c)), widgets)
+        var part = 0
+
+        heading("Start from")
+        val (starts, _) = themeRow(Theme.entries.filter { it != Theme.CUSTOM }, "Start from")
+
+        heading("Colors")
+        val swatches = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(swatches)
+        val name = TextView(this).apply { alpha = 0.85f }
+        column.addView(name, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        lateinit var paint: () -> Unit
+        // Dragging shows on the preview, and on the widgets once let go.
+        val picker = ColorPicker(this) { color, done ->
+            custom().let { c -> wear(c.parts()[part].with(c, color), widgets = done) }
+            paint()
+        }
+        column.addView(picker)
+
+        val layers = LinearLayout(this)
+        val add = button("Add a layer") { wear(custom().withLayer()); part = custom().parts().indexOfLast { it.label.startsWith("Layer") }; paint() }
+        val remove = button("Remove layer") {
+            wear(custom().without(part - FIRST_LAYER))
+            part = part.coerceAtMost(FIRST_LAYER + custom().layers.size - 1)
+            paint()
+        }
+        val shade = button("Shading") {
+            val c = custom()
+            // Between the line and the card, nearer the card.
+            wear(c.copy(fill = if (c.fill == null) Custom.mixed(c.paper, c.layers[0], 0.25) else null).let { if (it.fill == null) it else it.fixed() })
+            part = if (custom().fill == null) FIRST_LAYER else FIRST_LAYER + 1
+            paint()
+        }
+        for (b in listOf(add, remove, shade)) layers.addView(b, LinearLayout.LayoutParams(0, dp(56), 1f))
+        column.addView(layers, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+
+        val trouble = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val what = TextView(this).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE; setTypeface(typeface, Typeface.BOLD) }
+        trouble.addView(what)
+        trouble.addView(button("Fix it for me") {}, LinearLayout.LayoutParams(-2, dp(56)))
+        column.addView(trouble, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+        val days = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        column.addView(days, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        note("Dotted lines, color fades and suns for the dot are under Style. They go with any colors.")
+
+        fun swatch(row: LinearLayout, at: Int, words: String, p: Custom.Part, color: Int) = row.addView(TextView(this).apply {
+            text = words
+            gravity = Gravity.CENTER
+            minHeight = dp(48)
+            isSelected = at == part
+            contentDescription = "Color: ${p.label}"
+            setTextColor(Custom.textFor(color))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(color)
+                setStroke(dp(if (at == part) 4 else 1), getColor(R.color.ink))
+            }
+            setOnClickListener { part = at; paint() }
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { if (row.childCount > 0) marginStart = dp(6) })
+
+        paint = {
+            val c = custom()
+            val parts = c.parts()
+            part = part.coerceIn(parts.indices)
+            swatches.removeAllViews()
+            // The card, text and dot, and then the wave.
+            for (few in listOf(0 until FIRST_LAYER, FIRST_LAYER until parts.size)) {
+                val row = LinearLayout(this)
+                for (i in few) swatch(row, i, if (c.layers.size > 1 && i >= FIRST_LAYER) "${i - FIRST_LAYER + 1}" else parts[i].label, parts[i], parts[i].color(c))
+                swatches.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            }
+            name.text = parts[part].label
+            picker.show(parts[part].color(c))
+            add.visibility = if (c.layers.size < Custom.MOST) View.VISIBLE else View.GONE
+            remove.visibility = if (c.layers.size > 1) View.VISIBLE else View.GONE
+            remove.text = "Remove layer ${part - FIRST_LAYER + 1}"
+            remove.isEnabled = part >= FIRST_LAYER
+            if (part < FIRST_LAYER) remove.text = "Remove a layer"
+            shade.visibility = if (c.layers.size == 1) View.VISIBLE else View.GONE
+            shade.text = if (c.fill == null) "Add shading" else "Remove shading"
+            val problems = c.problems()
+            trouble.visibility = if (problems.isEmpty()) View.GONE else View.VISIBLE
+            problems.joinToString(" ").let { if (what.text.toString() != it) what.text = it }
+        }
+        fun daysRow() {
+            days.removeAllViews()
+            days.addView(Rows<Sky>(this).apply {
+                add("Card follows the day", "Its own color by day, others at sunrise, sunset and night", on = custom().changes) { on ->
+                    if (custom().changes != on) { wear(custom().copy(changes = on)); paint() }
+                    true
+                }
+            })
+        }
+        // What fixing or starting over changes has a switch to put right too.
+        trouble.getChildAt(1).setOnClickListener { wear(custom().fixed()); paint(); daysRow() }
+        starts.forEach { (theme, chip) -> chip.setOnClickListener { wear(Custom.of(theme)); part = 0; paint(); daysRow() } }
+        paint()
+        daysRow()
     }
 
     private fun fillPlace() {
@@ -782,44 +897,63 @@ class LooksActivity : Screen() {
 
     /** The themes, each shown in its own colours, in a row that scrolls. */
     private fun addThemes(column: LinearLayout) {
-        val row = LinearLayout(this)
-        val scroller = HorizontalScrollView(this).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(row)
-        }
-        val chips = Theme.entries.map { theme ->
-            TextView(this).apply {
-                text = theme.label
-                gravity = Gravity.CENTER
-                minHeight = dp(56)
-                setPadding(dp(16), 0, dp(16), 0)
-                contentDescription = "Theme: ${theme.label}"
-                setTextColor(theme.colors?.ink ?: getColor(R.color.ink))
-                setOnClickListener {
-                    // Start with the theme's own text colour.
-                    val ink = if (theme == Theme.PLAIN) look.style.ink else InkColor.AUTO
-                    keep(look.copy(style = look.style.copy(theme = theme, ink = ink)))
-                    marks.forEach { it() }
-                }
-                row.addView(this, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
-            }
+        val (chips, scroller) = themeRow(Theme.entries, "Theme")
+        for ((theme, chip) in chips) chip.setOnClickListener {
+            if (theme == Theme.CUSTOM) { openCustom(); return@setOnClickListener }
+            // Start with the theme's own text colour.
+            val ink = if (theme == Theme.PLAIN) look.style.ink else InkColor.AUTO
+            keep(look.copy(style = look.style.copy(theme = theme, ink = ink)))
+            marks.forEach { it() }
         }
         marks += {
-            chips.forEachIndexed { i, chip ->
-                val on = Theme.entries[i] == look.style.theme
+            for ((theme, chip) in chips) {
+                val on = theme == look.style.theme
                 chip.isSelected = on
-                chip.background = GradientDrawable().apply {
-                    cornerRadius = dp(12).toFloat()
-                    setColor(Theme.entries[i].colors?.paper ?: getColor(R.color.page))
-                    setStroke(dp(if (on) 4 else 1), getColor(R.color.ink))
-                }
+                dress(chip, theme, on)
                 // Bring the look's theme into view, wherever it is in the row.
                 if (on) chip.post {
                     if (chip.left < scroller.scrollX || chip.right > scroller.scrollX + scroller.width) scroller.smoothScrollTo(chip.left - dp(24), 0)
                 }
             }
         }
+    }
+
+    /** The first time, it starts as whatever the look has on. */
+    private fun openCustom() {
+        val s = look.style
+        keep(look.copy(style = s.copy(theme = Theme.CUSTOM, ink = InkColor.AUTO, custom = s.custom ?: Custom.of(s.theme))))
+        go(Shown.CUSTOM)
+    }
+
+    private fun dress(chip: TextView, theme: Theme, on: Boolean) {
+        val colors = if (theme == Theme.CUSTOM) look.style.custom?.colors else theme.colors
+        chip.setTextColor(colors?.ink ?: getColor(R.color.ink))
+        chip.background = GradientDrawable().apply {
+            cornerRadius = dp(12).toFloat()
+            setColor(colors?.paper ?: getColor(R.color.page))
+            setStroke(dp(if (on) 4 else 1), getColor(R.color.ink))
+        }
+    }
+
+    private fun themeRow(themes: List<Theme>, name: String): Pair<List<Pair<Theme, TextView>>, HorizontalScrollView> {
+        val row = LinearLayout(this)
+        val scroller = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+        val chips = themes.map { theme ->
+            theme to TextView(this).apply {
+                text = theme.label
+                gravity = Gravity.CENTER
+                minHeight = dp(56)
+                setPadding(dp(16), 0, dp(16), 0)
+                contentDescription = "$name: ${theme.label}"
+                dress(this, theme, false)
+                row.addView(this, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+            }
+        }
         column.addView(scroller, LinearLayout.LayoutParams(-1, -2))
+        return chips to scroller
     }
 
     /** `aloud` tells a screen reader what it shows now. */
@@ -899,8 +1033,9 @@ class LooksActivity : Screen() {
         }
     }
 
-    /** Saves an edited look, and redraws the preview and the widgets. */
-    private fun keep(edited: Look) {
+    /** Saves an edited look, and redraws the preview and the widgets. While a
+     *  slider moves, only the preview, and not at every step. */
+    private fun keep(edited: Look, widgets: Boolean = true) {
         val before = look
         book.save(edited)
         // Follow a change to what it shows; otherwise stay where taps led.
@@ -910,9 +1045,19 @@ class LooksActivity : Screen() {
             screen == Shown.SKY && look.of(sky).on -> look.open(sky)
             else -> null
         }
+        if (!widgets) {
+            if (!waiting) main.postDelayed(slowly, 80)
+            waiting = true
+            return
+        }
+        main.removeCallbacks(slowly)
+        waiting = false
         redraw()
         SolarWidget.refreshAll(this)
     }
+
+    private var waiting = false
+    private val slowly = Runnable { waiting = false; redraw() }
 
     private fun onQuery(query: String) {
         val seq = ++searchSeq
@@ -1033,3 +1178,6 @@ class LooksActivity : Screen() {
         val SKY_ACTIONS = listOf(R.id.tap_first, R.id.tap_second, R.id.tap_third)
     }
 }
+
+/** Where the wave's colours start among a Custom's parts. */
+private const val FIRST_LAYER = 3

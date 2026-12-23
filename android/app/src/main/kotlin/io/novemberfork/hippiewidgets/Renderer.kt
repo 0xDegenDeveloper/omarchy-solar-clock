@@ -15,15 +15,18 @@ import io.novemberfork.hippiewidgets.core.Bar
 import io.novemberfork.hippiewidgets.core.Box
 import io.novemberfork.hippiewidgets.core.LabelMode
 import io.novemberfork.hippiewidgets.core.LineKind
+import io.novemberfork.hippiewidgets.core.Marker
 import io.novemberfork.hippiewidgets.core.QUIET
 import io.novemberfork.hippiewidgets.core.Showing
 import io.novemberfork.hippiewidgets.core.Sky
 import io.novemberfork.hippiewidgets.core.Snapshot
 import io.novemberfork.hippiewidgets.core.Steps
+import io.novemberfork.hippiewidgets.core.Tag
 import io.novemberfork.hippiewidgets.core.ThemeColors
 import io.novemberfork.hippiewidgets.core.dots
 import io.novemberfork.hippiewidgets.core.layersAt
 import io.novemberfork.hippiewidgets.core.placeWave
+import io.novemberfork.hippiewidgets.core.roomy
 import io.novemberfork.hippiewidgets.core.season
 import kotlin.math.PI
 import kotlin.math.abs
@@ -288,7 +291,14 @@ object Renderer {
 
         // Labels, placed as the Omarchy chart places them.
         text.color = alpha(1f)
-        val labels = if (s.outside && !outside) emptyList() else layout(s, width, mid, text, density, ys, band)
+        fun laid(s: Snapshot) = layout(s, width, mid, text, density, ys, band)
+        var labels = if (s.outside && !outside) emptyList() else laid(s)
+        // A small card may not have room for every time.
+        if (labels.isNotEmpty() && labels.all { it.marker != null }) {
+            val coming = s.markers.filter { it.fraction >= (s.nowFraction ?: 0.0) }.minByOrNull { it.fraction }
+            val keep = roomy(labels.map { Tag(Box(it.x, it.y, it.w, it.h), it.marker?.role == "context", it.marker === coming) }, xs, ys, max(band, dp(2f)), -dp(6f))
+            if (false in keep) labels = laid(s.copy(markers = labels.filterIndexed { i, _ -> keep[i] }.mapNotNull { it.marker }))
+        }
         if (face != null && now != null) {
             val r = faceR + dp(2f)
             val taken = Box(now.first - r, now.second - r, 2 * r, 2 * r)
@@ -388,6 +398,8 @@ object Renderer {
         val text: String, val dim: Boolean, val above: Boolean,
         val w: Float, val h: Float, var x: Float, var y: Float,
         val measure: Pair<Float, Float>? = null,
+        /** The rising or setting it's for. */
+        val marker: Marker? = null,
     )
 
     /** HorizonChart.qml's `labels`: rise times left of a rise and set times
@@ -451,7 +463,7 @@ object Renderer {
             val belowX = if (rise) x + gapX + past else x - gapX - past - w
             out += Label(label, m.role == "context", fitsAbove, w, h,
                 clampX(if (fitsAbove) aboveX else belowX, w),
-                if (fitsAbove) mid - gapY - h else mid + gapY)
+                if (fitsAbove) mid - gapY - h else mid + gapY, marker = m)
         }
 
         out.sortBy { it.x }

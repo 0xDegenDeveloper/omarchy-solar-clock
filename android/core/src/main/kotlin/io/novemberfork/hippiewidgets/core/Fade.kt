@@ -64,7 +64,11 @@ fun ThemeColors.at(tone: Tone): ThemeColors {
     fun card(name: String) = skyOf(name)?.paper ?: paper
     val now = mix(card(tone.from), card(tone.to), tone.amount)
     fun hex(c: Int) = c.toLong() and 0xFFFFFF
-    return ThemeColors(hex(now), hex(ink), dot = hex(dot), stripes = layersAt(tone, now).map(::hex))
+    val layers = layersAt(tone, now)
+    if (stripes.isNotEmpty()) return ThemeColors(hex(now), hex(ink), dot = hex(dot), stripes = layers.map(::hex))
+    // Shading is the theme's own by day, and away from the text's colour otherwise.
+    fun shade(name: String) = if (skyOf(name) == null) fill ?: card(name) else mix(card(name), if (dark) BLACK else WHITE, 0.3)
+    return ThemeColors(hex(now), hex(ink), hex(layers.first()), fill?.let { hex(mix(shade(tone.from), shade(tone.to), tone.amount)) }, hex(dot))
 }
 
 /** The one colour a season or a stretch between two has on a bar. */
@@ -78,7 +82,7 @@ private fun spread(palette: List<Int>, count: Int): List<Int> = List(count) { i 
 }
 
 /** `color`, taken towards black or white until it shows on `behind`. */
-private fun apart(color: Int, behind: Int): Int {
+internal fun apart(color: Int, behind: Int): Int {
     val end = if (contrast(WHITE, behind) > contrast(BLACK, behind)) WHITE else BLACK
     return (0..20).map { mix(color, end, it / 20.0) }.firstOrNull { contrast(it, behind) >= 3 } ?: end
 }

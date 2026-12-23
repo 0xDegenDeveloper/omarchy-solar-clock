@@ -69,3 +69,16 @@ data class Box(val x: Float, val y: Float, val w: Float, val h: Float) {
             .minByOrNull { abs(it.x - x) + abs(it.y - y) } ?: this
     }
 }
+
+/** A time's label: `extra` for one that's only there for context, `next` for
+ *  the one coming up. */
+data class Tag(val box: Box, val extra: Boolean, val next: Boolean)
+
+/** Which labels to keep. All of them, unless they've been stacked above
+ *  `top`: then not the extras, nor any on the wave, but always what's next.
+ *  The wave is `band` thick, downwards. */
+fun roomy(tags: List<Tag>, xs: List<Float>, ys: List<Float>, band: Float, top: Float): List<Boolean> {
+    if (tags.none { it.box.y < top }) return tags.map { true }
+    fun onWave(b: Box) = xs.indices.any { xs[it] in b.x..(b.x + b.w) && ys[it] < b.y + b.h && ys[it] + band > b.y }
+    return tags.map { it.next || !(it.extra || onWave(it.box)) }
+}

@@ -68,4 +68,19 @@ class WavePlaceTest {
         val stuck = Box(5f, 5f, 40f, 12f)
         assertEquals(stuck, stuck.clearOf(Box(10f, 0f, 24f, 24f), emptyList(), 50f, 24f))
     }
+
+    /** With no room for every time, tomorrow's goes, then any on the wave. */
+    @Test fun crowdedLabels() {
+        val xs = (0..100).map { it * 1.5f }
+        val ys = xs.map { if (it > 60f) 40f else 10f }
+        fun kept(vararg tags: Tag) = roomy(tags.toList(), xs, ys, 6f, 0f)
+        val past = Tag(Box(70f, 36f, 40f, 12f), extra = false, next = false)
+        val next = Tag(Box(75f, 14f, 40f, 12f), extra = false, next = true)
+        val fits = Tag(Box(90f, 1f, 40f, 12f), extra = true, next = false)
+        val tooHigh = fits.copy(box = Box(90f, -8f, 40f, 12f))
+        assertEquals(listOf(true, true, true), kept(past, next, fits))
+        assertEquals(listOf(false, true, false), kept(past, next, tooHigh))
+        // What's next always stays.
+        assertEquals(listOf(true), kept(tooHigh.copy(next = true)))
+    }
 }

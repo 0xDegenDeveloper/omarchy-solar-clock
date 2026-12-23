@@ -1,0 +1,84 @@
+package io.novemberfork.hippiewidgets.core
+
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Colours of someone's own. */
+class CustomTest {
+    private val themes = Theme.entries.filter { it.colors != null }
+    private val tones = listOf("rise", "set").flatMap { a -> listOf("day", "night").flatMap { b -> (0..4).map { Tone(a, b, it / 4.0) } } }
+
+    private fun ThemeColors.all() = listOf(paper, ink, line, fill, dot, accent, stripes, dark)
+
+    /** Any theme that comes with the app could have been made here. */
+    @Test fun everyThemeCanBeMade() {
+        assertEquals(16, themes.size)
+        for (t in themes) {
+            val made = Style(theme = Theme.CUSTOM, custom = Custom.of(t))
+            val own = Style(theme = t)
+            assertEquals(own.colors!!.all(), made.colors!!.all(), t.label)
+            assertEquals(own.shades to own.changes, made.shades to made.changes, t.label)
+            assertEquals(own.copy(fade = Fade.WAVE).fades, made.copy(fade = Fade.WAVE).fades, t.label)
+            for (tone in tones) {
+                assertEquals(own.colors!!.layersAt(tone, own.colors!!.paper), made.colors!!.layersAt(tone, made.colors!!.paper), t.label)
+                assertEquals(own.colors!!.at(tone).all(), made.colors!!.at(tone).all(), t.label)
+            }
+            assertEquals(emptyList(), Custom.of(t).problems(), t.label)
+        }
+        assertEquals(emptyList(), Custom.of(Theme.PLAIN).problems())
+    }
+
+    @Test fun itIsKeptAsText() {
+        for (t in Theme.entries) assertEquals(Custom.of(t), Custom.from(Custom.of(t).text()), t.label)
+        for (bad in listOf(null, "", "card=17595C", "card=zz;text=000000;dot=000000;layers=000000", "card=000000;text=FFFFFF;dot=FFFFFF;layers=")) assertNull(Custom.from(bad), "$bad")
+        // More layers than there's room for.
+        assertEquals(Custom.MOST, Custom.from("card=000000;text=FFFFFF;dot=FFFFFF;layers=" + List(12) { "FF0000" }.joinToString(","))!!.layers.size)
+    }
+
+    @Test fun oneToSevenLayers() {
+        var c = Custom.of(Theme.ALMANAC)
+        assertEquals(listOf("Card", "Text", "Dot", "Line", "Shading"), c.parts().map { it.label })
+        repeat(10) { c = c.withLayer() }
+        assertEquals(7, c.layers.size)
+        assertEquals(listOf("Card", "Text", "Dot") + (1..7).map { "Layer $it" }, c.parts().map { it.label })
+        assertNull(c.colors.fill)
+        c = c.without(0)
+        assertEquals(6, c.layers.size)
+        repeat(10) { c = c.without(0) }
+        assertEquals(1, c.layers.size)
+    }
+
+    @Test fun eachPartHasItsColour() {
+        for (start in listOf(Theme.ALMANAC, Theme.RAINBOW)) for (part in Custom.of(start).parts()) {
+            val c = part.with(Custom.of(start), 0xFF123456.toInt())
+            for (other in c.parts()) assertEquals(if (other.label == part.label) 0xFF123456.toInt() else other.color(Custom.of(start)), other.color(c), "${part.label} ${other.label}")
+        }
+    }
+
+    @Test fun itSaysWhatIsHardToSee() {
+        val van = Custom.of(Theme.SUNSET_VAN)
+        assertEquals(1, van.copy(ink = van.paper).problems().size)
+        assertEquals(1, van.copy(layers = listOf(van.paper) + van.layers).problems().size)
+        // Dark text is fine by day and gone by night.
+        val oats = Custom.of(Theme.PLAIN_OATS)
+        assertTrue(oats.copy(changes = true).problems().isNotEmpty())
+        val shaded = Custom.of(Theme.ALMANAC)
+        assertEquals(1, shaded.copy(fill = shaded.ink).problems().size)
+    }
+
+    /** And can put it right, whatever was picked. */
+    @Test fun anythingCanBeFixed() {
+        val dice = Random(7)
+        repeat(400) { i ->
+            fun any() = dice.nextInt() or 0xFF000000.toInt()
+            val c = Custom(any(), any(), any(), List(1 + i % 7) { any() }, if (i % 3 == 0) any() else null, i % 2 == 0)
+            val fixed = c.fixed()
+            assertEquals(emptyList(), fixed.problems(), "$c -> $fixed")
+            assertEquals(c.paper to c.layers.drop(1), fixed.paper to fixed.layers.drop(1))
+        }
+        for (t in Theme.entries) assertEquals(Custom.of(t), Custom.of(t).fixed(), t.label)
+    }
+}

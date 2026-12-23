@@ -28,6 +28,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
 import io.novemberfork.hippiewidgets.core.Background
+import io.novemberfork.hippiewidgets.core.Custom
 import io.novemberfork.hippiewidgets.core.DayNight
 import io.novemberfork.hippiewidgets.core.Dot
 import io.novemberfork.hippiewidgets.core.Face
@@ -90,6 +91,7 @@ class Tour : Instrumentation() {
         book.save(book.look(1).copy(place = woodstock, style = Style(theme = Theme.entries[1])))
         for (dress in listOf(DayNight.DAY, DayNight.NIGHT)) screens(dress.name.lowercase(), open(dress))
         edits()
+        customs()
         backs()
         icons()
         widgets()
@@ -142,6 +144,61 @@ class Tour : Instrumentation() {
         until("Back leaves the app") { !activity.hasWindowFocus() }
         runOnMainSync { activity.finish() }
         settle()
+    }
+
+    /** Someone's own colours, from a theme, a slider and a code. */
+    private fun customs() {
+        val book = lookBook(app)
+        fun own() = book.look(1).style.custom!!
+        val before = book.look(1).style
+        val activity = open(DayNight.DAY)
+        tap("Theme: Custom")
+        check("it starts as the theme it had", own() == Custom.of(before.theme) && book.look(1).style.theme == Theme.CUSTOM)
+        shot("custom")
+        tap("Start from: Rainbow")
+        check("it starts over", own() == Custom.of(Theme.RAINBOW))
+        shot("custom-rainbow")
+        tap("Color: Layer 2")
+        tap("Remove layer 2")
+        check("a layer less", own().layers == Custom.of(Theme.RAINBOW).layers.filterIndexed { i, _ -> i != 1 })
+        tap("Add a layer")
+        check("and one more", own().layers.size == 7)
+        tap("Color: Card")
+        type("FFFFFF")
+        settle()
+        check("a code sets the card", own().paper == 0xFFFFFFFF.toInt())
+        find("Fix it for me")
+        shot("custom-trouble")
+        tap("Fix it for me")
+        check("and it can be fixed", own().problems().isEmpty())
+        shot("custom-fixed")
+        // Halfway along a slider.
+        tap("Brightness")
+        check("a slider sets the card", own().paper and 0xFF in 0x70..0x90)
+        shot("custom-slider")
+        tap("Start from: Almanac")
+        tap("Card follows the day", kind = "Switch")
+        check("the card follows the day", own().changes)
+        tap("Card follows the day", kind = "Switch")
+        tap("Remove shading")
+        check("no shading", own().fill == null)
+        tap("Add shading")
+        shot("custom-line")
+        tap("Back from Custom colors")
+        find("Custom colors")
+        shot("custom-row")
+        tap("Theme: Sunset Van")
+        check("a theme again, with the colours kept", book.look(1).style.theme == Theme.SUNSET_VAN && book.look(1).style.custom != null)
+        close(activity)
+        tapDark()
+        book.save(book.look(1).copy(style = before))
+    }
+
+    private fun tapDark() {
+        val activity = open(DayNight.NIGHT)
+        tap("Theme: Custom")
+        shot("custom-night")
+        close(activity)
     }
 
     /** The icon picked is the one launchers get, once the app is left. */
@@ -459,6 +516,11 @@ class Tour : Instrumentation() {
             page("fade-${i + 1}", few.map { made(it.copy(fade = Fade.WAVE)) }, 350, 160)
             page("dots-${i + 1}", few.map { made(it.copy(line = LineKind.DOTTED)) }, 350, 160)
         }
+        // The same, made by hand: these should match the themes' own pages.
+        fun byHand(t: Theme) = Style(theme = Theme.CUSTOM, custom = Custom.of(t))
+        page("by-hand", listOf(Theme.SUNRISE, Theme.WHOLE_DAY, Theme.RAINBOW, Theme.LAVA_LAMP).map { made(byHand(it)) }, 350, 160)
+        page("by-theme", listOf(Theme.SUNRISE, Theme.WHOLE_DAY, Theme.RAINBOW, Theme.LAVA_LAMP).map { made(Style(theme = it)) }, 350, 160)
+        page("line-by-day", listOf(Theme.LAVA_LAMP, Theme.NIGHT_SHIFT, Theme.FLOWER_POWER).map { made(byHand(it).let { s -> s.copy(custom = s.custom!!.copy(changes = true)) }) }, 350, 160)
         val suns = Dot.entries.drop(1)
         page("suns", suns.mapIndexed { i, d -> made(themes[i * 3].copy(dot = d)) }, 350, 160)
         page("suns-clear", Background.entries.mapIndexed { i, b -> made(Style(background = b, theme = Theme.SUNSET, dot = suns[i])) }, 350, 160)

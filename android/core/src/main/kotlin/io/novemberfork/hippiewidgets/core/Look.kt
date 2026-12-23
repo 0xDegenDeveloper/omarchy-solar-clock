@@ -51,15 +51,28 @@ data class Style(
     val line: LineKind = LineKind.SOLID,
     val fade: Fade = Fade.NONE,
     val dot: Dot = Dot.PLAIN,
+    /** Kept while the look has another theme, for coming back to. */
+    val custom: Custom? = null,
 ) {
+    private val own: Custom? get() = custom.takeIf { theme == Theme.CUSTOM }
+
+    /** The theme's, or someone's own. None for Plain. */
+    val colors: ThemeColors? get() = own?.colors ?: theme.colors
+
+    /** Whether the wave can be shaded or not. */
+    val shades: Boolean get() = own?.let { it.colors.fill != null } ?: theme.shades
+
+    /** Whether the whole card changes with the time of day. */
+    val changes: Boolean get() = own?.changes ?: theme.changes
+
     /** The moon keeps its plain dot: a sun has no business there. */
     fun dotOn(sky: Sky): Dot = if (sky == Sky.MOON) Dot.PLAIN else dot
 
     /** Whether the wave's colors change along it. One theme has its own way. */
-    val fades: Boolean get() = fade == Fade.WAVE && !theme.changes
+    val fades: Boolean get() = fade == Fade.WAVE && !changes
 
     /** Whether to shade the wave: the look asks for it, and its theme can. */
-    val shaded: Boolean get() = shading == Shading.FILLED && theme.shades
+    val shaded: Boolean get() = shading == Shading.FILLED && shades
 }
 
 /**

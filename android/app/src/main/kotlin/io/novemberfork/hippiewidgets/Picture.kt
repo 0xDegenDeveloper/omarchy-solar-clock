@@ -28,12 +28,12 @@ fun drawShowing(context: Context, showing: Showing, sizes: List<Pair<Int, Int>>,
     val snapshot = runCatching {
         SolarApp.withClock(context) {
             it.snapshot(place, showing.sky, showing.face, System.currentTimeMillis().toDouble(), hours24 = DateFormat.is24HourFormat(context),
-                tones = style.fades || style.theme.changes)
+                tones = style.fades || style.changes)
         }
     }.onFailure { Log.e("HippieWidgets", "No sky", it) }.getOrNull()
-    val colors = style.theme.colors
+    val colors = style.colors
     val tone = snapshot?.tone
-    val ink = style.resolveInk(context, if (style.theme.changes && tone != null) colors?.at(tone) else colors)
+    val ink = style.resolveInk(context, if (style.changes && tone != null) colors?.at(tone) else colors)
     val message = when {
         place == null -> noPlace
         snapshot == null -> "Couldn't work out the sky. It's still up there."

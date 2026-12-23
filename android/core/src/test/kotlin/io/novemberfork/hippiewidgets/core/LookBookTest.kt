@@ -62,6 +62,20 @@ class LookBookTest {
         assertEquals(listOf(Dot.SUNSET, Dot.PLAIN, Dot.SUNSET), listOf(Sky.SUN, Sky.MOON, Sky.SEASONS).map { style.dotOn(it) })
     }
 
+    /** Someone's own colours stay with the look, even while it wears a theme. */
+    @Test fun customColoursAreKept() {
+        val own = Custom.of(Theme.RAINBOW)
+        assertEquals(null, book.look(1).style.custom)
+        book.save(book.look(1).copy(style = Style(theme = Theme.CUSTOM, custom = own)))
+        assertEquals(Style(theme = Theme.CUSTOM, custom = own), book.look(1).style)
+        assertEquals(own, book.copy(1).style.custom)
+        book.save(book.look(1).let { it.copy(style = it.style.copy(theme = Theme.ALMANAC)) })
+        assertEquals(own, book.look(1).style.custom)
+        assertEquals(Theme.ALMANAC.colors, book.look(1).style.colors)
+        // Without any, it's as Plain as it gets.
+        assertEquals(null, Style(theme = Theme.CUSTOM).colors)
+    }
+
     /** Places found by location used to be kept without a zone. */
     @Test fun missingZonesAreFilledIn() {
         val b = book.copy(1)

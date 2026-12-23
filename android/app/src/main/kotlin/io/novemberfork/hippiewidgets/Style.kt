@@ -16,7 +16,7 @@ import io.novemberfork.hippiewidgets.core.ThemeColors
  *  the wallpaper on anything the wallpaper shows through. Phone does the
  *  same in the phone's own colours, which came with Android 12; before that
  *  it is the same as Auto. `colors` are the theme's now, if they change. */
-fun Style.resolveInk(context: Context, colors: ThemeColors? = theme.colors): Renderer.Ink {
+fun Style.resolveInk(context: Context, colors: ThemeColors? = this.colors): Renderer.Ink {
     colors?.let { return themeInk(context, it) }
     val light = when (ink) {
         InkColor.WHITE -> true
