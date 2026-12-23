@@ -165,7 +165,7 @@ class SolarWidget : AppWidgetProvider() {
                 setOnClickPendingIntent(R.id.tap_wave, tap(context, id, ACTION_WAVE, null))
                 setContentDescription(R.id.tap_wave, "$words ${showing.waveHint}")
                 // Said each time, since a launcher can reuse the last views.
-                listOf(R.id.tap_first, R.id.tap_second).forEachIndexed { i, area ->
+                listOf(R.id.tap_first, R.id.tap_second, R.id.tap_third).forEachIndexed { i, area ->
                     val sky = showing.buttons.getOrNull(i)
                     setViewVisibility(area, if (sky == null) View.GONE else View.VISIBLE)
                     if (sky != null) {

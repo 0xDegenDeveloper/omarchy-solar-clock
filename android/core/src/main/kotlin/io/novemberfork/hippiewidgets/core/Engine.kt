@@ -78,8 +78,9 @@ class Engine(sources: (String) -> String) {
     }
 
     companion object {
-        /** Load order matters as on the Mac: Astro first, Places last. */
-        val FILES = listOf("Astro.js", "Moon.js", "Sun.js", "Places.js")
+        /** Load order matters as on the Mac: Astro first, and Seasons, which
+         *  is only here, after the files it uses. */
+        val FILES = listOf("Astro.js", "Moon.js", "Sun.js", "Places.js", "Seasons.js")
 
         // The same three closures the Mac app adds, for the engine's callbacks.
         // And the 24-hour clock, which only Android has: the engine's own two

@@ -133,7 +133,33 @@ class Tour : Instrumentation() {
         check("Countdown switched off", Face.COUNTDOWN !in book.look(1).of(Sky.SUN).showing)
         tap("Countdown", kind = "Switch")
         tap("Back from Sun")
+
+        // Seasons waits to be turned on, then has a button of its own.
+        check("Seasons starts off", !book.look(1).of(Sky.SEASONS).on)
+        tap("Seasons", kind = "Switch")
+        check("Seasons switched on", book.look(1).of(Sky.SEASONS).on)
+        for ((fromRight, sky) in listOf(0 to "Seasons, Year of daylight.", 1 to "Moon, Times.", 2 to "Sun, Times.")) {
+            pressPreview(fromRight)
+            find(sky, part = true)
+        }
+        pressPreview(0)
+        find("Seasons, Year of daylight.", part = true)
+        shot("preview-year")
+        tap("Seasons, Year of daylight.", part = true)
+        find("Seasons, Year so far.", part = true)
+        shot("preview-so-far")
+        tap("Seasons", kind = "Switch")
         close(activity)
+    }
+
+    /** One of the switch's buttons on the app's preview. */
+    private fun pressPreview(fromRight: Int) {
+        val card = Rect().also { find("Woodstock. ", part = true).getBoundsInScreen(it) }
+        touch(
+            card.right - (Renderer.RIGHT_DP + Renderer.TOGGLE_DP * (fromRight + 0.5f)) * density,
+            card.top + Renderer.HEADER_DP / 2 * density,
+        )
+        settle()
     }
 
     // ---- Widgets, hosted as a launcher does
@@ -239,7 +265,9 @@ class Tour : Instrumentation() {
         until("the app opened on the widget's look") { book.editing == second.id }
         clear()
 
+        threeButtons(book.look(1))
         gallery(book.look(1))
+        seasons(book.look(1))
         choosing()
 
         book.looks().drop(1).forEach { book.delete(it.id) }
@@ -248,15 +276,73 @@ class Tour : Instrumentation() {
         close(activity)
     }
 
+    /** The sun, the moon and the seasons on one widget. */
+    private fun threeButtons(from: Look) {
+        val book = lookBook(app)
+        val id = place(1, 16, 60, 340, 170)
+        check("no third button yet", part(id, R.id.tap_third)?.visibility == View.GONE)
+        press(id, R.id.tap_wave, "Sun, Countdown.")
+        // A widget already placed, whose look then gets the seasons.
+        book.save(from.toggled(Sky.SEASONS)!!)
+        SolarWidget.refreshAll(app)
+        until("a third button") { part(id, R.id.tap_third)?.visibility == View.VISIBLE }
+        check("it stayed where its taps had led", words(id).contains("Sun, Countdown."))
+        press(id, R.id.tap_third, "Seasons, Year of daylight.")
+        shot("three-year")
+        press(id, R.id.tap_wave, "Seasons, Year so far.")
+        shot("three-so-far")
+        press(id, R.id.tap_wave, "Seasons, Year of daylight.")
+        press(id, R.id.tap_second, "Moon, Times.")
+        press(id, R.id.tap_first, "Sun, Times.")
+        press(id, R.id.tap_third, "Seasons, Year of daylight.")
+        press(id, R.id.tap_third, "Sun, Times.")
+        check("the buttons say where they go", part(id, R.id.tap_third)?.contentDescription == "Switch to Seasons")
+        book.save(from)
+        SolarWidget.refreshAll(app)
+        until("the third button is gone") { part(id, R.id.tap_third)?.visibility == View.GONE }
+        clear()
+    }
+
+    private fun page(name: String, looks: List<Look>, w: Int, h: Int, across: Int = 1) {
+        looks.forEachIndexed { i, look -> place(look.id, 12 + i % across * (w + 8), 48 + i / across * (h + 8), w, h) }
+        settle()
+        shot("widgets-$name")
+        clear()
+        looks.forEach { lookBook(app).delete(it.id) }
+    }
+
+    /** The year in every theme and background, at small sizes, and in places
+     *  where it is upside down, flat, or all or nothing. */
+    private fun seasons(from: Look) {
+        val book = lookBook(app)
+        fun made(style: Style, face: Face, all: Boolean = true, at: Place = woodstock): Look {
+            val new = book.copy(from.id)
+            var look = new.copy(style = style, place = at).toggled(Sky.SEASONS)!!.reordered(listOf(Sky.SEASONS, Sky.SUN, Sky.MOON))
+                .reordered(Sky.SEASONS, listOf(face) + (Sky.SEASONS.faces - face))
+            if (!all) look = look.toggled(Sky.SUN)!!.toggled(Sky.MOON)!!
+            book.save(look)
+            return book.look(new.id)
+        }
+        val themes = Theme.entries.map { Style(theme = it) }
+        for ((name, face) in listOf("year" to Face.YEAR, "so-far" to Face.PROGRESS)) {
+            themes.chunked(4).forEachIndexed { i, few -> page("$name-themes-${i + 1}", few.map { made(it, face) }, 350, 160) }
+            page("$name-backgrounds", Background.entries.map { made(Style(background = it, theme = Theme.entries[it.ordinal]), face) }, 350, 160)
+            page("$name-small", listOf(0, 1, 5, 8).map { made(themes[it], face) }, 180, 110, across = 2)
+            page("$name-smallest", listOf(0, 1, 5, 8).map { made(themes[it], face, all = false) }, 180, 100, across = 2)
+            page("$name-tall", listOf(1, 9).map { made(themes[it], face) }, 350, 300)
+        }
+        val places = listOf(
+            Place("Sydney", "", -33.87, 151.21, "Australia/Sydney"),
+            Place("Quito", "", -0.18, -78.47, "America/Guayaquil"),
+            Place("Singapore", "", 1.35, 103.82, "Asia/Singapore"),
+            Place("Tromsø", "", 69.65, 18.96, "Europe/Oslo"),
+        )
+        page("year-places", places.map { made(Style(), Face.YEAR, at = it) }, 350, 160)
+        page("year-places-striped", places.map { made(themes[1], Face.YEAR, at = it) }, 350, 160)
+    }
+
     /** A page of widgets in different themes, backgrounds and sizes. */
     private fun gallery(from: Look) {
-        fun page(name: String, looks: List<Look>, w: Int, h: Int, across: Int = 1) {
-            looks.forEachIndexed { i, look -> place(look.id, 12 + i % across * (w + 8), 48 + i / across * (h + 8), w, h) }
-            settle()
-            shot("widgets-$name")
-            clear()
-            looks.forEach { lookBook(app).delete(it.id) }
-        }
         fun made(style: Style, how: (Look) -> Look = { it }): Look {
             val book = lookBook(app)
             val new = book.copy(from.id)

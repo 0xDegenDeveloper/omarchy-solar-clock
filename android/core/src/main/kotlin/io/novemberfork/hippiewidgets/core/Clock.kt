@@ -29,10 +29,17 @@ data class Section(val day: Boolean, val a: Double, val b: Double, val text: Str
 
 enum class LabelMode { CLOCK, WHEN, SECTIONS }
 
+/** A row of steps, filled as far as `fraction`, and the words over it. */
+data class Steps(val count: Int, val fraction: Double, val big: String, val small: String)
+
 /** Everything one view draws: the wave's heights (121 samples, -1..1), where
  *  now is, the labels, and what the line under the wave can say: the time,
  *  and a fact such as the next noon. `example` is what the view says, in a
- *  few words, for choosing it by. */
+ *  few words, for choosing it by. With `steps` there is no wave.
+ *
+ *  `outside` puts the labels beyond the wave's crests and troughs, not
+ *  between them and the horizon. `least` is how far from the horizon a wave
+ *  has to reach to be drawn at full height. */
 data class Snapshot(
     val heights: List<Double>,
     val nowFraction: Double?,
@@ -42,6 +49,9 @@ data class Snapshot(
     val time: String,
     val fact: String,
     val example: String,
+    val outside: Boolean = false,
+    val least: Double = 0.0,
+    val steps: Steps? = null,
 ) {
     val hasCurve: Boolean get() = heights.size > 1
 
@@ -61,6 +71,11 @@ data class Snapshot(
  *        COUNTDOWN  ago/in,            "Lunar noon in 11h 5m"
  *        MONTH      the lunar cycle,   "53% · 8 days until new moon"
  *
+ * The Mac has no seasons:
+ *
+ *   seasons YEAR      every day's length, "1m 7s shorter than yesterday"
+ *           PROGRESS  how much is gone,   "9 days left"
+ *
  * `scrubbable` keeps the engine's full padding for dragging; the widget can't
  * be dragged, so it asks for only the days it draws, which is much faster.
  */
@@ -70,6 +85,8 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
     private var cachedHour = Double.NaN
     private val cachedMoonEvents = mutableMapOf<String, Any?>()
     private var cachedPhases: Any? = null
+    // And the length of each of a year's days, which is good all day.
+    private val cachedYears = mutableMapOf<String, Any?>()
 
     /** How often the moon's events were computed, for the tests. */
     internal var moonEventRuns = 0
@@ -107,6 +124,8 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         /** The engine writes "7:08 PM now · Solar noon ..." as one line. */
         fun noonFact(name: String, at: Double?) =
             engine.string("nowLine", name, at, nowMs, offset, alt).substringAfter(" · ", "")
+        if (face == Face.PROGRESS) return progress(engine.call("yearSoFar", nowMs, offset), time)
+        if (face == Face.YEAR) return year(lat, lon, nowMs, offset)
         val report = engine.call("localReport", lat, lon, nowMs, offset) ?: return Snapshot.EMPTY
 
         val resting = engine.call("daylightCurve", report, nowMs, 0.0)
@@ -151,6 +170,26 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
         return picture(sunCurve, face, sampled = false, label, time, noonFact("Solar", noon.num("noonMs")))
     }
 
+    private fun progress(year: Any?, time: String): Snapshot {
+        val done = year.str("done").orEmpty()
+        val steps = Steps(12, year.num("fraction") ?: 0.0, done, "${year.num("year")?.toInt()}, that is")
+        return Snapshot(emptyList(), null, emptyList(), emptyList(), LabelMode.CLOCK, time, year.str("left").orEmpty(), done, steps = steps)
+    }
+
+    private fun year(lat: Double, lon: Double, nowMs: Double, offset: Double): Snapshot {
+        val today = floor((nowMs + offset * 1000) / 86_400_000).toLong()
+        val key = "$lat|$lon|$offset|$today"
+        val light = cachedYears[key] ?: engine.call("daylightYear", lat, lon, nowMs, offset).also {
+            cachedYears.keys.removeAll { old -> !old.endsWith("|$today") }
+            cachedYears[key] = it
+        }
+        val curve = engine.call("yearCurve", light, nowMs, offset, engine.call("makeDate", offset))
+        return picture(
+            curve, Face.YEAR, sampled = true, LabelMode.CLOCK,
+            time = engine.string("daylightLine", light), fact = engine.string("daylightChange", light),
+        ).copy(outside = true, least = YEAR_LEAST)
+    }
+
     private fun picture(curve: Any?, face: Face, sampled: Boolean, labelMode: LabelMode, time: String, fact: String): Snapshot {
         if (curve == null) return Snapshot(emptyList(), null, emptyList(), emptyList(), labelMode, time, fact, "")
         val fn = if (sampled) "sampledHeight" else "solarHeight"
@@ -181,11 +220,18 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
             Face.LENGTH -> spans.firstOrNull { it.day }?.let { "Daylight ${it.text}" }
             Face.MONTH -> markers.firstOrNull { it.text != null && it.fraction > (now ?: 0.0) }
                 ?.let { (if (it.place == "peak") "Full moon " else "New moon ") + it.text }
+            Face.YEAR -> (markers.firstOrNull { it.fraction > (now ?: 0.0) } ?: markers.firstOrNull())
+                ?.let { (when (it.kind) { "longest" -> "Longest day "; "shortest" -> "Shortest day "; else -> "" }) + it.text }
+            Face.PROGRESS -> null
         }
         return Snapshot(heights, now, markers, spans, labelMode, time, fact, example.orEmpty())
     }
 
     companion object {
         const val STEPS = 120
+
+        /** Days two hours off 12, as they get 30 degrees from the equator.
+         *  Nearer to it the year is flat, and should look it. */
+        const val YEAR_LEAST = 1 / 6.0
     }
 }

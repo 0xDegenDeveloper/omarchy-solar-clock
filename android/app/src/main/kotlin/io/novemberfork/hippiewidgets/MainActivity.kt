@@ -458,14 +458,20 @@ class MainActivity : Screen() {
 
         heading("Bottom line")
         val lines = Rows<Face>(this)
-        val time = lines.add("Current time", on = look.of(s).time, flip = { keep(look.lines(s, it, look.of(s).fact)); true })
-        val noon = if (s == Sky.SUN) "Solar noon and other facts" else "Lunar noon and other facts"
+        val time = lines.add(if (s == Sky.SEASONS) "Daylight today, or the time" else "Current time", on = look.of(s).time, flip = { keep(look.lines(s, it, look.of(s).fact)); true })
+        val noon = when (s) {
+            Sky.SUN -> "Solar noon and other facts"
+            Sky.MOON -> "Lunar noon and other facts"
+            Sky.SEASONS -> "Change since yesterday, or days left"
+        }
         val fact = lines.add(noon, on = look.of(s).fact, flip = { keep(look.lines(s, look.of(s).time, it)); true })
         column.addView(lines)
         marks += {
-            examples[Face.TIMES]?.let {
-                time.detail = it.time
-                fact.detail = it.fact
+            // The sun's and moon's views say the same time; the seasons' don't.
+            val said = if (s == Sky.SEASONS) s.faces.mapNotNull { examples[it] } else listOfNotNull(examples[Face.TIMES])
+            if (said.isNotEmpty()) {
+                time.detail = said.joinToString(" · ") { it.time }
+                fact.detail = said.joinToString(" · ") { it.fact }
             }
         }
 
@@ -864,7 +870,7 @@ class MainActivity : Screen() {
     }
 
     private companion object {
-        /** The ☀ ☾ buttons, by the ids of the widget's own. */
-        val SKY_ACTIONS = listOf(R.id.tap_first, R.id.tap_second)
+        /** The ☀ ☾ ◔ buttons, by the ids of the widget's own. */
+        val SKY_ACTIONS = listOf(R.id.tap_first, R.id.tap_second, R.id.tap_third)
     }
 }

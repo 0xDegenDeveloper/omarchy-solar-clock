@@ -62,7 +62,9 @@ data class Look(
         s.copy(faces = s.faces.map { if (it.face == face) it.copy(on = !it.on) else it })
     }.takeIf { it.of(sky).showing.isNotEmpty() }
 
-    fun reordered(order: List<Sky>): Look = copy(skies = skies.sortedBy { order.indexOf(it.sky) })
+    /** Any the order leaves out go last. */
+    fun reordered(order: List<Sky>): Look =
+        copy(skies = skies.sortedBy { s -> order.indexOf(s.sky).let { if (it < 0) order.size else it } })
 
     fun reordered(sky: Sky, order: List<Face>): Look =
         change(sky) { s -> s.copy(faces = s.faces.sortedBy { order.indexOf(it.face) }) }

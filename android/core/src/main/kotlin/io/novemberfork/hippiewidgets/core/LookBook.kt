@@ -76,7 +76,7 @@ class LookBook(private val settings: Settings) {
         // Its own taps, unless what they led to has been turned off.
         val sky = Sky.of(settings.get("widget.$widget.view"))?.takeIf { look.of(it).on } ?: return look.opening()
         val face = settings.get("widget.$widget.state").let { kept ->
-            sky.faces.firstOrNull { it.name == kept } ?: state(kept)?.let { sky.faces[it] }
+            sky.faces.firstOrNull { it.name == kept } ?: state(kept)?.let { sky.faces.getOrNull(it) }
         }
         return if (face != null && face in look.of(sky).showing) Showing(look, sky, face) else look.open(sky)
     }

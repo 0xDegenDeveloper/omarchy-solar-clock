@@ -13,6 +13,7 @@ import io.novemberfork.hippiewidgets.core.Shading
 import io.novemberfork.hippiewidgets.core.Showing
 import io.novemberfork.hippiewidgets.core.Sky
 import io.novemberfork.hippiewidgets.core.Snapshot
+import io.novemberfork.hippiewidgets.core.Steps
 import io.novemberfork.hippiewidgets.core.QUIET
 import io.novemberfork.hippiewidgets.core.ThemeColors
 import io.novemberfork.hippiewidgets.core.placeWave
@@ -28,8 +29,8 @@ import kotlin.math.round
 import kotlin.math.sin
 
 /**
- * Draws the whole card into a bitmap: the place line with the ☀ ☾ switch, the
- * wave with its labels, and the line under it. A port of the Omarchy
+ * Draws the whole card into a bitmap: the place line with the ☀ ☾ ◔ switch,
+ * the wave with its labels, and the line under it. A port of the Omarchy
  * plugin's HorizonChart.qml, in one ink on paper, which suits a reflective
  * screen like the DC-1's. The paper can be see-through (Style.kt); the ink
  * then carries a soft shadow to stay readable on the wallpaper. The header's sizes match res/layout/widget.xml,
@@ -93,7 +94,13 @@ object Renderer {
         text.letterSpacing = 0.08f
         val titleY = headerH / 2 - (text.ascent() + text.descent()) / 2
         val iconsLeft = w - dp(RIGHT_DP) - showing.buttons.size * dp(TOGGLE_DP)
-        c.drawText(ellipsize(title, text, iconsLeft - dp(SIDE_DP) - dp(8f)), dp(SIDE_DP), titleY, text)
+        val titleRoom = iconsLeft - dp(SIDE_DP) - dp(8f)
+        // Three buttons leave a narrow card little room for a name.
+        if (showing.buttons.size > 2) while (text.measureText(title) > titleRoom && text.textSize > sp(style.size.sp) * 0.8f) {
+            text.textSize -= sp(style.size.sp) * 0.02f
+        }
+        c.drawText(ellipsize(title, text, titleRoom), dp(SIDE_DP), titleY, text)
+        text.textSize = sp(style.size.sp)
         text.letterSpacing = 0f
         showing.buttons.forEachIndexed { i, sky ->
             val x = iconsLeft + dp(TOGGLE_DP) * (i + 0.5f)
@@ -101,6 +108,7 @@ object Renderer {
             when (sky) {
                 Sky.SUN -> drawSun(c, x, headerH / 2, dp(5f), color, dp(1.5f))
                 Sky.MOON -> drawMoon(c, x, headerH / 2, dp(6f), color)
+                Sky.SEASONS -> drawSeasons(c, x, headerH / 2, dp(6f), color, dp(1.5f))
             }
         }
 
@@ -136,9 +144,11 @@ object Renderer {
         // The wave, between the header and the line, or the card's edge.
         val plotBottom = if (bottomText.isNotEmpty()) lineTop - dp(6f) else h - dp(PLOT_INSET_DP)
         val plot = RectF(dp(PLOT_INSET_DP), headerH, w - dp(PLOT_INSET_DP), plotBottom)
-        if (snapshot.hasCurve && plot.height() > dp(30f)) {
+        // A year without its labels still reads on a very short card.
+        if (snapshot.hasCurve && plot.height() > dp(if (snapshot.outside) 14f else 30f)) {
             drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shading == Shading.FILLED, density, ink.theme)
         }
+        snapshot.steps?.let { drawSteps(c, plot, it, text, ::withAlpha, ::quiet, shadow, density, ink.theme) }
         return bitmap
     }
 
@@ -162,8 +172,12 @@ object Renderer {
         val stripes = if (shaded) theme?.stripes.orEmpty() else emptyList()
         val stripe = (height * 0.035f).coerceIn(dp(2f), dp(5f))
         val band = stripe * stripes.size
-        // Room for two lines of labels, which can stack.
-        val place = placeWave(s.heights, height - band, pad, 2 * (text.descent() - text.ascent()) + dp(4f))
+        val lineH = text.descent() - text.ascent()
+        // Labels beyond the wave need room there; a short card has none.
+        val outside = s.outside && height > 4.5f * lineH
+        val place = if (s.outside) placeWave(s.heights, height - band, if (outside) lineH + dp(8f) else pad, 0f, s.least)
+            // Room for two lines of labels, which can stack.
+            else placeWave(s.heights, height - band, pad, 2 * lineH + dp(4f))
         val mid = place.horizon
         c.save()
         c.translate(plot.left, plot.top)
@@ -221,7 +235,7 @@ object Renderer {
 
         // Labels, placed as the Omarchy chart places them.
         text.color = alpha(1f)
-        val labels = layout(s, width, mid, text, density, ys, band)
+        val labels = if (s.outside && !outside) emptyList() else layout(s, width, mid, text, density, ys, band)
         val measure = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = max(1f, dp(1f))
@@ -309,7 +323,8 @@ object Renderer {
     /** HorizonChart.qml's `labels`: rise times left of a rise and set times
      *  right of a set, above the horizon, dropping below when they'd run off
      *  the card; lengths centred between measuring lines; the lunar cycle's
-     *  dates under a peak or over a trough, clear of the wave. Overlaps stack away from the
+     *  dates under a peak or over a trough, clear of the wave; the year's
+     *  longest and shortest days beyond them. Overlaps stack away from the
      *  horizon. */
     private fun layout(s: Snapshot, width: Float, mid: Float, text: Paint, density: Float, ys: List<Float>, band: Float): List<Label> {
         val gapX = 5 * density
@@ -346,7 +361,8 @@ object Renderer {
                 val from = ((left - clear) / width * n).toInt().coerceIn(0, n)
                 val to = ceil((left + w + clear) / width * n).toInt().coerceIn(from, n)
                 val span = ys.subList(from, to + 1)
-                val y = if (peak) min(span.max() + band + clear, mid - gapY - h)
+                val y = if (s.outside) (if (peak) span.min() - clear - h else span.max() + band + clear)
+                    else if (peak) min(span.max() + band + clear, mid - gapY - h)
                     else max(span.min() - clear - h, mid + gapY)
                 out += Label(own, m.role == "context", peak, w, h, left, y)
                 continue
@@ -404,6 +420,82 @@ object Renderer {
         val bite = Path().apply { addCircle(cx + r * 0.45f, cy - r * 0.3f, r * 0.85f, Path.Direction.CW) }
         disc.op(bite, Path.Op.DIFFERENCE)
         c.drawPath(disc, p)
+    }
+
+    /** A circle with a quarter filled in: one season of the four. */
+    private fun drawSeasons(c: Canvas, cx: Float, cy: Float, r: Float, color: Int, stroke: Float) {
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        // One path, so the overlap isn't darker where the colour is faint.
+        val ring = Path().apply {
+            addCircle(cx, cy, r + stroke / 2, Path.Direction.CW)
+            op(Path().apply { addCircle(cx, cy, r - stroke / 2, Path.Direction.CW) }, Path.Op.DIFFERENCE)
+        }
+        val quarter = Path().apply {
+            moveTo(cx, cy)
+            arcTo(RectF(cx - r, cy - r, cx + r, cy + r), -90f, 90f)
+            close()
+        }
+        ring.op(quarter, Path.Op.UNION)
+        c.drawPath(ring, p)
+    }
+
+    /** A row of steps filled as far as it has got, under a few words. */
+    private fun drawSteps(
+        c: Canvas,
+        plot: RectF,
+        steps: Steps,
+        text: Paint,
+        alpha: (Float) -> Int,
+        quiet: (Float) -> Int,
+        shadow: (Paint) -> Unit,
+        density: Float,
+        theme: ThemeColors?,
+    ) {
+        fun dp(v: Float) = v * density
+        val left = plot.left + dp(8f)
+        val room = plot.width() - dp(16f)
+        val full = text.textSize
+        val lineH = text.descent() - text.ascent()
+
+        // The words, centred above the row, as many as there's height for.
+        val high = plot.height() - dp(18f)
+        if (high >= lineH) {
+            text.textSize = (full * 2.3f).coerceAtMost(max(full, high * 0.5f))
+            while (text.measureText(steps.big) > room && text.textSize > full) text.textSize -= full * 0.05f
+            val bigH = text.descent() - text.ascent()
+            val both = bigH + lineH <= high
+            val top = plot.top + (high - bigH - (if (both) lineH else 0f)) / 2
+            text.color = alpha(1f)
+            c.drawText(ellipsize(steps.big, text, room), left, top - text.ascent(), text)
+            text.textSize = full
+            if (both) {
+                text.color = quiet(0.72f)
+                c.drawText(ellipsize(steps.small, text, room), left, top + bigH - text.ascent(), text)
+            }
+        }
+
+        val y = plot.bottom - dp(8f)
+        val each = room / steps.count
+        val row = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(5f)
+            strokeCap = Paint.Cap.ROUND
+        }
+        val now = (steps.fraction * steps.count).toInt()
+        // The step it's on, in the theme's own colour.
+        val hot = theme?.run { stripes.getOrNull(2) ?: stripes.getOrNull(1) ?: if (dot == ink) line else dot }
+        for (i in 0 until steps.count) {
+            val from = left + i * each + dp(4f)
+            val to = left + (i + 1) * each - dp(4f)
+            row.clearShadowLayer()
+            row.color = alpha(0.22f)
+            c.drawLine(from, y, to, y, row)
+            if (i > now) continue
+            shadow(row)
+            row.color = if (i == now) hot ?: alpha(1f) else alpha(1f)
+            val part = if (i == now) (steps.fraction * steps.count - now).toFloat() else 1f
+            c.drawLine(from, y, from + (to - from) * part, y, row)
+        }
     }
 
     private fun ellipsize(s: String, paint: Paint, maxWidth: Float): String {

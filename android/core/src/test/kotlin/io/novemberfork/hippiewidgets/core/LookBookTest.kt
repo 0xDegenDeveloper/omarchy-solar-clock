@@ -83,7 +83,7 @@ class LookBookTest {
         assertEquals(Sky.SUN to Face.COUNTDOWN, old.look(1).opening().let { it.sky to it.face })
         assertEquals(Sky.MOON to Face.MONTH, old.showing(10).let { it.sky to it.face })
         assertEquals(Sky.MOON to Face.TIMES, old.showing(11).let { it.sky to it.face })
-        assertTrue(old.look(1).skies.all { it.time && it.fact && it.on })
+        assertTrue(old.look(1).skies.all { it.time && it.fact && it.on == (it.sky != Sky.SEASONS) })
         assertTrue(old.look(2).skies.none { it.time || it.fact })
         val before = old.look(2)
         old.save(before)

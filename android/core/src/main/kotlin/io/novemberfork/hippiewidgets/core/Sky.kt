@@ -7,13 +7,16 @@ enum class Face(val label: String, val about: String) {
     COUNTDOWN("Countdown", "How long until it does"),
     LENGTH("Day length", "How long the day and night are"),
     MONTH("Whole month", "From new moon to full and back"),
+    YEAR("Year of daylight", "The same wave, one year long"),
+    PROGRESS("Year so far", "How much of it is gone"),
 }
 
 /** Something a widget can show, and its views in their usual order. Stored
  *  by enum name. */
 enum class Sky(val label: String, val faces: List<Face>) {
     SUN("Sun", listOf(Face.TIMES, Face.COUNTDOWN, Face.LENGTH)),
-    MOON("Moon", listOf(Face.TIMES, Face.COUNTDOWN, Face.MONTH));
+    MOON("Moon", listOf(Face.TIMES, Face.COUNTDOWN, Face.MONTH)),
+    SEASONS("Seasons", listOf(Face.YEAR, Face.PROGRESS));
 
     companion object {
         /** Older versions wrote "sun" and "moon". */
@@ -35,9 +38,13 @@ data class SkySetting(
     val showing: List<Face> get() = faces.filter { it.on }.map { it.face }
 }
 
-/** What a new look shows. Skies added later should start off here in looks
- *  already made (`skiesFrom` sees to that), so an update changes nobody's widget. */
-fun startingSkies(): List<SkySetting> = Sky.entries.map { SkySetting(it) }
+/** What every look showed before there was more to choose from. */
+private val FIRST_SKIES = listOf(Sky.SUN, Sky.MOON)
+
+/** What a new look shows: the sun and the moon, with the rest there to turn
+ *  on. Skies added later start off in looks already made too (`skiesFrom`
+ *  sees to that), so an update changes nobody's widget. */
+fun startingSkies(): List<SkySetting> = Sky.entries.map { SkySetting(it, on = it in FIRST_SKIES) }
 
 /** "MOON+ MONTH+ TIMES- time+ fact-;SUN-": in order, + for on and - for off. */
 fun List<SkySetting>.asText(): String = joinToString(";") { s ->
@@ -69,10 +76,10 @@ fun skiesFrom(text: String): List<SkySetting>? {
 /** What a look from before there were settings for each sky showed: both, all
  *  views, opening on `view` ("sun" or "moon") at `state` 0 to 2. */
 internal fun olderSkies(view: String?, state: Int, line: Boolean): List<SkySetting> {
-    val first = Sky.of(view) ?: Sky.SUN
+    val first = Sky.of(view)?.takeIf { it in FIRST_SKIES } ?: Sky.SUN
     return (listOf(first) + (Sky.entries - first)).map { sky ->
         // Turned round to start there, so tapping still goes the same way.
         val from = if (sky == first) state else 0
-        SkySetting(sky, faces = (sky.faces.drop(from) + sky.faces.take(from)).map { FaceSetting(it) }, time = line, fact = line)
+        SkySetting(sky, sky in FIRST_SKIES, (sky.faces.drop(from) + sky.faces.take(from)).map { FaceSetting(it) }, time = line, fact = line)
     }
 }
