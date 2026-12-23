@@ -14,6 +14,8 @@ case $(adb shell getprop ro.kernel.qemu)$(adb shell getprop ro.boot.qemu) in *1*
 adb install -r -g "$here/app/build/outputs/apk/debug/app-debug.apk"
 adb install -r "$here/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 0; done
+# Slow emulators complain about themselves, over the app. The log still tells.
+adb shell settings put global hide_error_dialogs 1
 adb logcat -c || true
 
 result=0

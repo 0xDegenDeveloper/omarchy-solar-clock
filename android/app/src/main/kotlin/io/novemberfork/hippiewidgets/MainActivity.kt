@@ -57,6 +57,7 @@ import io.novemberfork.hippiewidgets.core.TextFont
 import io.novemberfork.hippiewidgets.core.TextScale
 import io.novemberfork.hippiewidgets.core.Theme
 import io.novemberfork.hippiewidgets.core.unwrapped
+import java.util.TimeZone
 import kotlin.concurrent.thread
 import kotlin.math.floor
 
@@ -922,7 +923,9 @@ class MainActivity : Screen() {
 
     private fun pickLocation(loc: Location, id: Int) {
         thread {
-            val here = SolarApp.towns(this).at(loc.latitude, loc.longitude)
+            val towns = SolarApp.towns(this)
+            val zone = towns.zoneAt(loc.latitude, loc.longitude, TimeZone.getDefault().id)
+            val here = towns.at(loc.latitude, loc.longitude).copy(zone = zone)
             main.post { if (!isDestroyed) pick(here, id) }
         }
     }

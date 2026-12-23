@@ -169,15 +169,24 @@ class Clock(private val engine: Engine, private val scrubbable: Boolean = false)
             return picture(curve, face, sampled = true, if (alt) LabelMode.WHEN else LabelMode.CLOCK, time, noonFact("Lunar", transit))
         }
 
-        if (sunCurve == null) return noWave(engine.call("sunIsUp", lat, lon, nowMs) == true, time)
+        if (sunCurve == null) return noWave(report, engine.call("sunIsUp", lat, lon, nowMs) == true, nowMs, offsets, time)
         if (face == Face.LENGTH) return picture(sunCurve, face, sampled = false, LabelMode.SECTIONS, time, engine.string("changeLine", noon))
         val label = if (alt) LabelMode.WHEN else LabelMode.CLOCK
         return picture(sunCurve, face, sampled = false, label, time, noonFact("Solar", noon.num("noonMs")))
     }
 
-    /** Far enough north or south, the sun can skip a day, or stay for it. */
-    private fun noWave(up: Boolean, time: String): Snapshot {
-        val steps = if (up) Steps(0, 0.0, "Sun up all day", "And all night.") else Steps(0, 0.0, "No sunrise today", "It'll be back.")
+    /** Far enough north or south, the sun can skip a day, or stay for it. The
+     *  days either side have no wave either, but do have a sunrise or sunset. */
+    private fun noWave(report: Any?, up: Boolean, nowMs: Double, offsets: Any?, time: String): Snapshot {
+        fun day(ms: Double) = floor((ms + (engine.number("offsetAt", offsets, ms) ?: 0.0) * 1000) / 86_400_000)
+        val today = engine.call("sunTimeline", report).items().filter { day(it.num("at") ?: 0.0) == day(nowMs) }
+        val event = today.firstOrNull { (it.num("at") ?: 0.0) > nowMs } ?: today.lastOrNull()
+        val steps = if (event != null) {
+            val at = event.num("at") ?: 0.0
+            val name = event.str("kind").orEmpty().replaceFirstChar { it.uppercase() }
+            val away = engine.string("relativeWhen", at - nowMs, at > nowMs)
+            Steps(0, 0.0, "$name ${engine.string("clockFromMs", at, offsets)}", away.replaceFirstChar { it.uppercase() })
+        } else if (up) Steps(0, 0.0, "Sun up all day", "And all night.") else Steps(0, 0.0, "No sunrise today", "It'll be back.")
         return Snapshot(emptyList(), null, emptyList(), emptyList(), LabelMode.CLOCK, time, "", steps.big, steps = steps)
     }
 
