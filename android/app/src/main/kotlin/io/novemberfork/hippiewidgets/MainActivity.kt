@@ -547,7 +547,8 @@ class MainActivity : Screen() {
         }
         addChoices(column, "Font", TextFont.entries, { it.font }) { s, v -> s.copy(font = v) }
         addChoices(column, "Text size", TextScale.entries, { it.size }) { s, v -> s.copy(size = v) }
-        addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
+        val wave = addChoices(column, "Wave", Shading.entries, { it.shading }) { s, v -> s.copy(shading = v) }
+        marks += { wave.visibility = if (look.style.theme.shades) View.VISIBLE else View.GONE }
     }
 
     private fun fillPlace() {

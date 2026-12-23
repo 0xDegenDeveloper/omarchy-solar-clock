@@ -60,5 +60,14 @@ class ThemeTest {
         }
     }
 
+    /** Only these have two versions of the wave to choose between. */
+    @Test fun shadingIsOfferedWhereItShows() {
+        val without = Theme.entries.filterNot { it.shades }
+        assertEquals(listOf(Theme.SUNSET_VAN, Theme.SHAG_CARPET, Theme.AVOCADO_FRIDGE, Theme.DESERT_MOTEL, Theme.FIELD_NOTES), without)
+        for (t in without) for (s in Shading.entries) assertEquals(false, Style(theme = t, shading = s).shaded, t.label)
+        assertEquals(true, Style(theme = Theme.ALMANAC).shaded)
+        assertEquals(false, Style(theme = Theme.ALMANAC, shading = Shading.LINE).shaded)
+    }
+
     @Test fun labelsAreDifferent() = assertTrue(Theme.entries.map { it.label }.toSet().size == Theme.entries.size)
 }

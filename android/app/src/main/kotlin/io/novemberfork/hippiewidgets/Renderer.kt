@@ -9,7 +9,6 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import io.novemberfork.hippiewidgets.core.Background
 import io.novemberfork.hippiewidgets.core.LabelMode
-import io.novemberfork.hippiewidgets.core.Shading
 import io.novemberfork.hippiewidgets.core.Showing
 import io.novemberfork.hippiewidgets.core.Sky
 import io.novemberfork.hippiewidgets.core.Snapshot
@@ -149,7 +148,7 @@ object Renderer {
         val plotBottom = if (bottomText.isNotEmpty()) lineTop - dp(6f) else h - dp(PLOT_INSET_DP)
         val plot = RectF(dp(PLOT_INSET_DP), headerH, w - dp(PLOT_INSET_DP), plotBottom)
         if (snapshot.hasCurve && plot.height() > leastPlot) {
-            drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shading == Shading.FILLED, density, ink.theme)
+            drawPlot(c, plot, snapshot, text, ::withAlpha, ::quiet, shadow, style.shaded, density, ink.theme)
         }
         snapshot.steps?.let { drawSteps(c, plot, it, text, ::withAlpha, ::quiet, shadow, density, ink.theme) }
         return bitmap
@@ -172,7 +171,7 @@ object Renderer {
         val height = plot.height()
         val pad = dp(6f)
         // The stripes hang below the wave, so it is fitted above them.
-        val stripes = if (shaded) theme?.stripes.orEmpty() else emptyList()
+        val stripes = theme?.stripes.orEmpty()
         val stripe = (height * 0.035f).coerceIn(dp(2f), dp(5f))
         val band = stripe * stripes.size
         val lineH = text.descent() - text.ascent()
@@ -193,7 +192,7 @@ object Renderer {
 
         // Day (above) and night (below) filled to the horizon.
         val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-        for (above in if (shaded && (theme == null || theme.fill != null)) listOf(true, false) else emptyList()) {
+        for (above in if (shaded) listOf(true, false) else emptyList()) {
             val path = Path()
             var drawing = false
             for (i in 0..n) {

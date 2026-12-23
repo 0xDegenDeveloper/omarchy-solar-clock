@@ -7,8 +7,8 @@ const val QUIET = 0.85
 
 /**
  * A theme's colours, opaque ARGB. `fill` shades between the wave and the
- * horizon. `stripes` replace the line and the shading: bands under the wave,
- * the first along its top edge.
+ * horizon. `stripes` replace the line: bands under the wave, the first along
+ * its top edge.
  */
 class ThemeColors(
     paper: Long, ink: Long, line: Long = ink, fill: Long? = null, dot: Long = ink, stripes: List<Long> = emptyList(),
@@ -59,5 +59,9 @@ enum class Theme(override val label: String, val colors: ThemeColors?) : Choice 
     FLOWER_POWER("Flower Power", ThemeColors(0x34083A, 0xFFE9F1, line = 0xFFD84A, fill = 0x7A1C6B, dot = 0xFF9A2E)),
     MAIN_STAGE("Main Stage", ThemeColors(0xFF9A2E, 0x34083A, fill = 0xFF5A9E, dot = 0xFFF3C4)),
     LAVA_LAMP("Lava Lamp", ThemeColors(0x5B1260, 0xFFD9E8, line = 0xFF6A3D, fill = 0xB4236F, dot = 0xFFD84A)),
-    DAISY_CHAIN("Daisy Chain", ThemeColors(0xFFFFFF, 0x34083A, line = 0xE0357F, fill = 0xFFE27A)),
+    DAISY_CHAIN("Daisy Chain", ThemeColors(0xFFFFFF, 0x34083A, line = 0xE0357F, fill = 0xFFE27A));
+
+    /** Whether the wave can be shaded or not. A theme without a shading
+     *  colour has one way to draw it. */
+    val shades: Boolean get() = colors == null || colors.fill != null
 }

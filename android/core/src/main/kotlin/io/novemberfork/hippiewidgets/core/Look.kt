@@ -34,7 +34,10 @@ data class Style(
     val ink: InkColor = InkColor.AUTO,
     val shading: Shading = Shading.FILLED,
     val theme: Theme = Theme.PLAIN,
-)
+) {
+    /** Whether to shade the wave: the look asks for it, and its theme can. */
+    val shaded: Boolean get() = shading == Shading.FILLED && theme.shades
+}
 
 /**
  * A saved design any number of widgets can use: its place, its style, and
