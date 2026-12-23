@@ -53,6 +53,7 @@ import io.novemberfork.hippiewidgets.core.InkColor
 import io.novemberfork.hippiewidgets.core.LineKind
 import io.novemberfork.hippiewidgets.core.Look
 import io.novemberfork.hippiewidgets.core.LookBook
+import io.novemberfork.hippiewidgets.core.Own
 import io.novemberfork.hippiewidgets.core.Place
 import io.novemberfork.hippiewidgets.core.Shading
 import io.novemberfork.hippiewidgets.core.Showing
@@ -375,6 +376,18 @@ class LooksActivity : Screen() {
     private fun fillLook() {
         heading("Theme")
         addThemes(column)
+        val apart = TextView(this).apply { alpha = 0.85f }
+        column.addView(apart, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        marks += {
+            val on = look.skies.filter { it.on }
+            val own = on.filter { it.own?.on == true }.map { it.sky.label }
+            apart.visibility = if (own.isEmpty()) View.GONE else View.VISIBLE
+            apart.text = when (own.size) {
+                on.size -> "Every view has a theme of its own, so this one is waiting its turn."
+                1 -> "${own[0]} has a theme of its own. That one is under ${own[0]}, below."
+                else -> "${own.joinToString(" and ")} have themes of their own, below."
+            }
+        }
 
         val own = Rows<Sky>(this)
         val colors = own.add("Custom colors", open = { go(Shown.CUSTOM) })
@@ -401,7 +414,7 @@ class LooksActivity : Screen() {
                     !look.of(s).on -> "Off"
                     look.opening().sky == s -> "Opens on this"
                     else -> if (views == 1) "1 view" else "$views views"
-                }
+                } + look.of(s).own?.takeIf { it.on && look.of(s).on }?.let { ", in ${it.theme.label}" }.orEmpty()
             }
         }
         column.addView(skies)
@@ -563,6 +576,8 @@ class LooksActivity : Screen() {
             }
         }
 
+        fillOwn(s)
+
         // What each says right now, once it's worked out.
         val place = look.place ?: return
         val clock24 = DateFormat.is24HourFormat(this)
@@ -580,6 +595,44 @@ class LooksActivity : Screen() {
             }
         }
     }
+
+    /** A theme and a dot for this view alone, once it's told not to match. */
+    private fun fillOwn(s: Sky) {
+        heading("Colors")
+        fun own() = look.of(s).own
+        fun wear(own: Own) { keep(look.wearing(s, own)); marks.forEach { it() } }
+        val match = Rows<Face>(this)
+        match.add("Same as the rest", "Off gives ${if (s == Sky.SEASONS) "the seasons" else "the ${s.label.lowercase()}"} a theme and a dot of ${if (s == Sky.SEASONS) "their" else "its"} own", on = own()?.on != true, flip = { on ->
+            if ((own()?.on != true) != on) wear(own()?.copy(on = !on) ?: Own(look.style.theme, look.style.dot))
+            true
+        })
+        column.addView(match)
+
+        // Custom is the look's one set of colors, if it has any.
+        val before = column.childCount
+        val (chips, scroller) = themeRow(Theme.entries.filter { it != Theme.CUSTOM || look.style.custom != null }, "${s.label} theme")
+        (scroller.layoutParams as LinearLayout.LayoutParams).topMargin = dp(12)
+        for ((theme, chip) in chips) chip.setOnClickListener { own()?.let { wear(it.copy(theme = theme)) } }
+        pictures(column, "${s.label} dot", Dot.entries, 36, { dot ->
+            val ink = look.styleOf(s).resolveInk(applicationContext)
+            (dot.picture(s)?.let { getDrawable(it) } ?: plainDot(ink)) to ink.paper
+        }, { own()?.dot ?: look.style.dot }) { dot -> own()?.let { wear(it.copy(dot = dot)) } }
+        val rows = (before until column.childCount).map { column.getChildAt(it) }
+        marks += {
+            rows.forEach { it.visibility = if (own()?.on == true) View.VISIBLE else View.GONE }
+            for ((theme, chip) in chips) {
+                val on = theme == own()?.theme
+                chip.isSelected = on
+                dress(chip, theme, on)
+                if (on) chip.post { if (chip.left < scroller.scrollX || chip.right > scroller.scrollX + scroller.width) scroller.smoothScrollTo(chip.left - dp(24), 0) }
+            }
+        }
+    }
+
+    private fun plainDot(ink: Renderer.Ink): Drawable = InsetDrawable(GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(ink.theme?.dot ?: ink.ink)
+    }, dp(13))
 
     private fun fillStyle() {
         heading("Card")
@@ -615,10 +668,7 @@ class LooksActivity : Screen() {
         pictures(column, "Dot", Dot.entries, 36, { dot ->
             // On the look's own card, where it's going.
             val ink = look.style.resolveInk(applicationContext)
-            (dot.picture(seen)?.let { getDrawable(it) } ?: InsetDrawable(GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(ink.theme?.dot ?: ink.ink)
-            }, dp(13))) to ink.paper
+            (dot.picture(seen)?.let { getDrawable(it) } ?: plainDot(ink)) to ink.paper
         }, { look.style.dot }) { dot -> keep(look.copy(style = look.style.copy(dot = dot))) }
         column.addView(TextView(this).apply {
             text = "Pick the glasses. The sun, the moon and the seasons\u2019 daisy share them."
@@ -1108,6 +1158,10 @@ class LooksActivity : Screen() {
             kept != null -> kept.copy(look = look)
             screen == Shown.SKY && look.of(sky).on -> look.open(sky)
             else -> null
+        }
+        // A change to the rest has to be seen on a view that goes along with it.
+        if (before.style != edited.style && look.of((tried ?: look.opening()).sky).own?.on == true) {
+            look.skies.firstOrNull { it.on && it.own?.on != true }?.let { tried = look.open(it.sky) }
         }
         if (!widgets) {
             if (!waiting) main.postDelayed(slowly, 80)

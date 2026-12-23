@@ -36,6 +36,7 @@ import io.novemberfork.hippiewidgets.core.Fade
 import io.novemberfork.hippiewidgets.core.InkColor
 import io.novemberfork.hippiewidgets.core.LineKind
 import io.novemberfork.hippiewidgets.core.Look
+import io.novemberfork.hippiewidgets.core.Own
 import io.novemberfork.hippiewidgets.core.Place
 import io.novemberfork.hippiewidgets.core.Sky
 import io.novemberfork.hippiewidgets.core.Style
@@ -92,6 +93,7 @@ class Tour : Instrumentation() {
         for (dress in listOf(DayNight.DAY, DayNight.NIGHT)) screens(dress.name.lowercase(), open(dress))
         edits()
         customs()
+        apart()
         backs()
         icons()
         widgets()
@@ -232,6 +234,26 @@ class Tour : Instrumentation() {
         tap("Theme: Custom")
         shot("custom-night")
         close(activity)
+    }
+
+    /** One view in a theme of its own, and back. */
+    private fun apart() {
+        val book = lookBook(app)
+        val before = book.look(1)
+        val activity = open(DayNight.DAY)
+        tap("Theme: Rainbow"); tap("Moon")
+        tap("Same as the rest", kind = "Switch")
+        check("the moon starts out as the rest", book.look(1).of(Sky.MOON).own == Own(Theme.RAINBOW, before.style.dot))
+        tap("Moon theme: Field Notes"); tap("Moon dot: Sunset glasses")
+        check("then has its own", book.look(1).styleOf(Sky.MOON).let { it.theme == Theme.FIELD_NOTES && it.dot == Dot.SUNSET })
+        check("and the sun keeps the rest's", book.look(1).styleOf(Sky.SUN).theme == Theme.RAINBOW)
+        shot("own-moon")
+        tap("Back from Moon")
+        shot("own-main")
+        tap("Moon"); tap("Same as the rest", kind = "Switch")
+        check("all the same again", book.look(1).styleOf(Sky.MOON) == book.look(1).style)
+        close(activity)
+        book.save(before)
     }
 
     /** The icon picked is the one launchers get, once the app is left. */
@@ -577,6 +599,8 @@ class Tour : Instrumentation() {
         page("fade-dots-clear", Background.entries.map { made(Style(background = it, theme = Theme.SUNRISE, fade = Fade.WAVE, line = LineKind.DOTTED)) }, 350, 160)
         page("fade-moon", listOf(0, 1, 5, 9).map { made(themes[it].copy(fade = Fade.WAVE), moonFirst) }, 350, 160)
         page("rainbow-small", listOf(Theme.RAINBOW, Theme.WHOLE_DAY, Theme.SUNRISE, Theme.SUNSET).map { made(Style(theme = it)) }, 172, 110, across = 2)
+        val mixed = made(Style(theme = Theme.RAINBOW, dot = Dot.SUNSET)) { it.wearing(Sky.MOON, Own(Theme.FIELD_NOTES, Dot.SUNSET)) }
+        page("own", listOf(mixed, made(mixed.style) { mixed.copy(id = it.id, name = it.name).reordered(listOf(Sky.MOON, Sky.SUN)) }), 350, 160)
         page("small", listOf(0, 1, 5, 8).map { made(Style(theme = Theme.entries[it])) }, 172, 110, across = 2)
     }
 

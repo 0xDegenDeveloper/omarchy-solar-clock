@@ -27,6 +27,10 @@ enum class Sky(val label: String, val faces: List<Face>) {
 
 data class FaceSetting(val face: Face, val on: Boolean = true)
 
+/** A theme and a dot for one sky, apart from the rest of its look. Kept while
+ *  it isn't `on`, for coming back to. */
+data class Own(val theme: Theme, val dot: Dot, val on: Boolean = true)
+
 /** What a look does with one sky: whether it shows it, which views in which
  *  order, and whether the line under the wave has the time and the fact. */
 data class SkySetting(
@@ -35,6 +39,7 @@ data class SkySetting(
     val faces: List<FaceSetting> = sky.faces.map { FaceSetting(it) },
     val time: Boolean = true,
     val fact: Boolean = true,
+    val own: Own? = null,
 ) {
     val showing: List<Face> get() = faces.filter { it.on }.map { it.face }
 }
@@ -50,7 +55,8 @@ fun startingSkies(): List<SkySetting> = Sky.entries.map { SkySetting(it, on = it
 /** "MOON+ MONTH+ TIMES- time+ fact-;SUN-": in order, + for on and - for off. */
 fun List<SkySetting>.asText(): String = joinToString(";") { s ->
     fun mark(name: String, on: Boolean) = name + if (on) "+" else "-"
-    (listOf(mark(s.sky.name, s.on)) + s.faces.map { mark(it.face.name, it.on) } + mark("time", s.time) + mark("fact", s.fact)).joinToString(" ")
+    (listOf(mark(s.sky.name, s.on)) + s.faces.map { mark(it.face.name, it.on) } + mark("time", s.time) + mark("fact", s.fact) +
+        s.own?.let { listOf(mark("own", it.on), mark("theme=${it.theme.name}", true), mark("dot=${it.dot.name}", true)) }.orEmpty()).joinToString(" ")
 }
 
 /** Reads `asText` back. What it doesn't mention is added at the end, off;
@@ -63,10 +69,13 @@ fun skiesFrom(text: String): List<SkySetting>? {
         val known = rest.mapNotNull { (name, on) -> sky.faces.firstOrNull { it.name == name }?.let { FaceSetting(it, on) } }.distinctBy { it.face }
         val faces = known + (sky.faces - known.map { it.face }.toSet()).map { FaceSetting(it, on = false) }
         fun said(name: String) = rest.firstOrNull { it.first == name }?.second ?: true
+        fun named(what: String) = rest.firstOrNull { it.first.startsWith("$what=") }?.first?.substringAfter("=")
+        val theme = Theme.entries.firstOrNull { it.name == named("theme") }
         SkySetting(
             sky, marks.first().second,
             if (faces.any { it.on }) faces else faces.map { it.copy(on = true) },
             said("time"), said("fact"),
+            theme?.let { Own(it, Dot.entries.firstOrNull { d -> d.name == named("dot") } ?: Dot.PLAIN, said("own")) },
         )
     }.distinctBy { it.sky }
     if (read.isEmpty()) return null

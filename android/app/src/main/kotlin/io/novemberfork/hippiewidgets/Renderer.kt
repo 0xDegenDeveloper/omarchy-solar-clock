@@ -73,7 +73,7 @@ object Renderer {
         message: String? = null,
         face: Drawable? = null,
     ): Bitmap {
-        val style = showing.look.style
+        val style = showing.style
         val w = max(1, widthPx)
         val h = max(1, heightPx)
         val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)

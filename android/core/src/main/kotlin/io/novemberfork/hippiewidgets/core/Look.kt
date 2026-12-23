@@ -103,6 +103,11 @@ data class Look(
 
     fun of(sky: Sky): SkySetting = skies.first { it.sky == sky }
 
+    /** How one sky is drawn: as the rest, unless it has a theme of its own. */
+    fun styleOf(sky: Sky): Style = of(sky).own?.takeIf { it.on }?.let { style.wearing(it.theme).copy(dot = it.dot) } ?: style
+
+    fun wearing(sky: Sky, own: Own): Look = change(sky) { it.copy(own = own) }
+
     /** Null if it is the last one on, which has to stay. */
     fun toggled(sky: Sky): Look? = change(sky) { it.copy(on = !it.on) }.takeIf { l -> l.skies.any { it.on } }
 
@@ -126,6 +131,8 @@ data class Look(
 
 /** What one widget draws: its look, and where its own taps have taken it. */
 data class Showing(val look: Look, val sky: Sky, val face: Face) {
+    val style: Style get() = look.styleOf(sky)
+
     /** What to offer switching to. Nothing, when there is only one. */
     val buttons: List<Sky> get() = look.skies.filter { it.on }.map { it.sky }.takeIf { it.size > 1 }.orEmpty()
 

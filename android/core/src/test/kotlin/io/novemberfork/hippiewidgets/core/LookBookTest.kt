@@ -61,6 +61,28 @@ class LookBookTest {
         assertEquals(Dot.SUNSET, book("looks" to "1", "look.1.dot" to "CLASSIC").look(1).style.dot)
     }
 
+    /** One view can have a theme and a dot apart from the rest of its look. */
+    @Test fun aViewCanHaveItsOwnTheme() {
+        val rainbow = Style(theme = Theme.RAINBOW, dot = Dot.SUNSET, font = TextFont.MONO, background = Background.SMOKED)
+        val look = book.look(1).copy(style = rainbow).wearing(Sky.MOON, Own(Theme.FIELD_NOTES, Dot.PLAIN))
+        book.save(look)
+        assertEquals(look, book.look(1))
+        assertEquals(look.skies, book.copy(1).skies)
+        assertEquals(rainbow, look.styleOf(Sky.SUN))
+        assertEquals(rainbow.copy(theme = Theme.FIELD_NOTES, dot = Dot.PLAIN), look.styleOf(Sky.MOON))
+        assertEquals(look.styleOf(Sky.MOON), look.open(Sky.MOON).style)
+        // The rest changes without it, but for what they share.
+        val later = look.copy(style = rainbow.wearing(Theme.ALMANAC).copy(font = TextFont.SANS))
+        assertEquals(Theme.FIELD_NOTES to TextFont.SANS, later.styleOf(Sky.MOON).let { it.theme to it.font })
+        // Put back with the rest, it's remembered for next time.
+        val same = look.wearing(Sky.MOON, look.of(Sky.MOON).own!!.copy(on = false))
+        book.save(same)
+        assertEquals(rainbow, book.look(1).styleOf(Sky.MOON))
+        assertEquals(Theme.FIELD_NOTES, book.look(1).of(Sky.MOON).own?.theme)
+        // One this version doesn't know is as the rest.
+        assertEquals(null, skiesFrom("MOON+ TIMES+ own+ theme=PLAID+ dot=PLAIN+")!!.first().own)
+    }
+
     /** Any theme's card can follow the day, and only Whole Day's does unasked. */
     @Test fun theCardFollowingTheDayIsKept() {
         fun kept(s: Style): Style { book.save(book.look(1).copy(style = s)); return book.look(1).style }

@@ -25,7 +25,7 @@ fun drawShowing(context: Context, showing: Showing, sizes: List<Pair<Int, Int>>,
     val res = context.resources
     val density = res.displayMetrics.density
     val place = showing.look.place
-    val style = showing.look.style
+    val style = showing.style
     val snapshot = runCatching {
         SolarApp.withClock(context) {
             it.snapshot(place, showing.sky, showing.face, System.currentTimeMillis().toDouble(), hours24 = DateFormat.is24HourFormat(context),
