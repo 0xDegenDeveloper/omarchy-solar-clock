@@ -27,7 +27,7 @@ struct ClockProvider: TimelineProvider {
         case .moon: line = "Lunar noon tomorrow 6:00 AM"
         case .phase: line = "53% · 8 days until new moon"
         }
-        return ClockEntry(date: Date(), place: "Solar Clock", line: line, heights: placeholderWave, nowFraction: 0.4)
+        return ClockEntry(date: Date(), place: "Hippie Widgets", line: line, heights: placeholderWave, nowFraction: 0.4)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (ClockEntry) -> Void) {
@@ -43,14 +43,14 @@ struct ClockProvider: TimelineProvider {
     private func currentEntry() -> ClockEntry {
         guard let record = SharedPlace.load(),
               let lat = record.latitude, let lon = record.longitude else {
-            return ClockEntry(date: Date(), place: "Solar Clock", line: "Open Solar Clock and choose a place.", heights: [], nowFraction: nil)
+            return ClockEntry(date: Date(), place: "Hippie Widgets", line: "Open Hippie Widgets and choose a place.", heights: [], nowFraction: nil)
         }
         do {
             let engine = try Engine.load()
             let picture = WidgetPicture.make(engine: engine, kind: kind, latitude: lat, longitude: lon, zone: record.zone)
             return ClockEntry(
                 date: Date(),
-                place: record.name.isEmpty ? "Solar Clock" : record.name,
+                place: record.name.isEmpty ? "Hippie Widgets" : record.name,
                 line: picture.line,
                 heights: picture.heights,
                 nowFraction: picture.nowFraction

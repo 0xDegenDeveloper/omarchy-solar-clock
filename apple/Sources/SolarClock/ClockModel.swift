@@ -96,7 +96,7 @@ final class ClockModel: ObservableObject {
             engineError = String(describing: error)
         }
         engine = loaded
-        viewName = UserDefaults.standard.string(forKey: "solar-clock.view") ?? "sun"
+        viewName = UserDefaults.standard.string(forKey: "hippie-widgets.view") ?? "sun"
         if viewName != "sun" && viewName != "moon" { viewName = "sun" }
         loadPlace()
         locator.onFix = { [weak self] location in self?.applyAutomatic(location) }
@@ -121,7 +121,7 @@ final class ClockModel: ObservableObject {
 
     func pickView(_ name: String) {
         viewName = name == viewName ? (viewName == "sun" ? "moon" : "sun") : name
-        UserDefaults.standard.set(viewName, forKey: "solar-clock.view")
+        UserDefaults.standard.set(viewName, forKey: "hippie-widgets.view")
         publishShared()
         recompute()
     }
@@ -451,7 +451,7 @@ final class ClockModel: ObservableObject {
 
     private var placeURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("Solar Clock/place.json")
+        return base.appendingPathComponent("Hippie Widgets/place.json")
     }
 
     private func loadPlace() {

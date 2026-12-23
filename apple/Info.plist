@@ -5,11 +5,11 @@
   <key>CFBundleExecutable</key>
   <string>SolarClock</string>
   <key>CFBundleIdentifier</key>
-  <string>io.github.0xdegendeveloper.solar-clock.mac</string>
+  <string>io.novemberfork.hippiewidgets.mac</string>
   <key>CFBundleName</key>
-  <string>Solar Clock</string>
+  <string>Hippie Widgets</string>
   <key>CFBundleDisplayName</key>
-  <string>Solar Clock</string>
+  <string>Hippie Widgets</string>
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
@@ -19,9 +19,9 @@
   <key>LSMinimumSystemVersion</key>
   <string>14.0</string>
   <key>NSLocationUsageDescription</key>
-  <string>Solar Clock uses your location to compute sunrise and sunset while the place is automatic.</string>
+  <string>Hippie Widgets uses your location to compute sunrise and sunset while the place is automatic.</string>
   <key>NSLocationWhenInUseUsageDescription</key>
-  <string>Solar Clock uses your location to compute sunrise and sunset while the place is automatic.</string>
+  <string>Hippie Widgets uses your location to compute sunrise and sunset while the place is automatic.</string>
   <key>NSHighResolutionCapable</key>
   <true/>
 </dict>

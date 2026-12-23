@@ -1,4 +1,4 @@
-package io.github.oxdegendeveloper.solarclock
+package io.novemberfork.hippiewidgets
 
 import android.app.WallpaperColors
 import android.app.WallpaperManager
@@ -6,9 +6,9 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
-import io.github.oxdegendeveloper.solarclock.core.Background
-import io.github.oxdegendeveloper.solarclock.core.InkColor
-import io.github.oxdegendeveloper.solarclock.core.Style
+import io.novemberfork.hippiewidgets.core.Background
+import io.novemberfork.hippiewidgets.core.InkColor
+import io.novemberfork.hippiewidgets.core.Style
 
 /** Auto follows dark mode on a solid card, which brings its own paper, and
  *  the wallpaper on anything the wallpaper shows through. */

@@ -1,9 +1,9 @@
-package io.github.oxdegendeveloper.solarclock
+package io.novemberfork.hippiewidgets
 
 import android.app.Application
 import android.content.Context
-import io.github.oxdegendeveloper.solarclock.core.Clock
-import io.github.oxdegendeveloper.solarclock.core.Engine
+import io.novemberfork.hippiewidgets.core.Clock
+import io.novemberfork.hippiewidgets.core.Engine
 
 /** Holds the engine: loading it takes a moment, so it is loaded once per
  *  process and shared by the widget and the screen. */

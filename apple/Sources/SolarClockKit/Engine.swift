@@ -67,7 +67,7 @@ public final class Engine {
         guard let context = JSContext() else { throw EngineError.missing("JSContext") }
         self.context = context
         context.exceptionHandler = { _, value in
-            NSLog("Solar Clock: %@", value?.toString() ?? "JavaScript error")
+            NSLog("Hippie Widgets: %@", value?.toString() ?? "JavaScript error")
         }
 
         for name in ["Astro.js", "Moon.js", "Sun.js", "Places.js"] {
@@ -119,7 +119,7 @@ public final class Engine {
         let fn = context.objectForKeyedSubscript(name)
         let result = fn?.call(withArguments: args) ?? JSValue(undefinedIn: context)!
         if context.exception != nil {
-            NSLog("Solar Clock: %@ %@", name, context.exception?.toString() ?? "")
+            NSLog("Hippie Widgets: %@ %@", name, context.exception?.toString() ?? "")
             context.exception = nil
         }
         return result

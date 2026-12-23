@@ -1,4 +1,4 @@
-package io.github.oxdegendeveloper.solarclock.core
+package io.novemberfork.hippiewidgets.core
 
 /** Where the look book is kept: plain text by key. */
 interface Settings {

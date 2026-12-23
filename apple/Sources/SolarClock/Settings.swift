@@ -23,8 +23,8 @@ final class AppSettings: ObservableObject {
     }
 
     private enum Keys {
-        static let show = "solar-clock.showMenuBar"
-        static let dismissed = "solar-clock.menuBarPromptDismissed"
+        static let show = "hippie-widgets.showMenuBar"
+        static let dismissed = "hippie-widgets.menuBarPromptDismissed"
     }
 }
 
@@ -38,7 +38,7 @@ struct SettingsView: View {
 
             if settings.showMenuBar && !settings.menuBarOnScreen {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("macOS is hiding the icon. Turn Solar Clock on under Allow in the Menu Bar.")
+                    Text("macOS is hiding the icon. Turn Hippie Widgets on under Allow in the Menu Bar.")
                         .font(.system(size: 12))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -75,7 +75,7 @@ final class SettingsWindow {
         if window == nil {
             let host = NSHostingController(rootView: SettingsView())
             let window = NSWindow(contentViewController: host)
-            window.title = "Solar Clock"
+            window.title = "Hippie Widgets"
             window.styleMask = [.titled, .closable]
             window.isReleasedWhenClosed = false
             window.setContentSize(host.view.fittingSize)

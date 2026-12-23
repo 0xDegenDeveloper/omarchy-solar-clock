@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 swift build -c release
 
-APP="Solar Clock.app"
+APP="Hippie Widgets.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/engine"
 cp .build/release/SolarClock "$APP/Contents/MacOS/SolarClock"
@@ -22,7 +22,7 @@ codesign --force --sign - --entitlements App.entitlements "$APP"
 
 # macOS 27 hides a menu bar icon whenever Hidden Bar collapses if the app
 # is running from anywhere other than /Applications. ~/Applications does not count.
-INSTALLED="/Applications/Solar Clock.app"
+INSTALLED="/Applications/Hippie Widgets.app"
 if pgrep -x SolarClock >/dev/null; then
   killall SolarClock || true
   sleep 0.3

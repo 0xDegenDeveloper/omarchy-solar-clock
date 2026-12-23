@@ -1,4 +1,4 @@
-package io.github.oxdegendeveloper.solarclock
+package io.novemberfork.hippiewidgets
 
 import android.Manifest
 import android.app.Activity
@@ -28,18 +28,18 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import io.github.oxdegendeveloper.solarclock.core.Background
-import io.github.oxdegendeveloper.solarclock.core.BottomLine
-import io.github.oxdegendeveloper.solarclock.core.Choice
-import io.github.oxdegendeveloper.solarclock.core.InkColor
-import io.github.oxdegendeveloper.solarclock.core.Look
-import io.github.oxdegendeveloper.solarclock.core.LookBook
-import io.github.oxdegendeveloper.solarclock.core.Place
-import io.github.oxdegendeveloper.solarclock.core.Shading
-import io.github.oxdegendeveloper.solarclock.core.Showing
-import io.github.oxdegendeveloper.solarclock.core.Style
-import io.github.oxdegendeveloper.solarclock.core.TextFont
-import io.github.oxdegendeveloper.solarclock.core.TextScale
+import io.novemberfork.hippiewidgets.core.Background
+import io.novemberfork.hippiewidgets.core.BottomLine
+import io.novemberfork.hippiewidgets.core.Choice
+import io.novemberfork.hippiewidgets.core.InkColor
+import io.novemberfork.hippiewidgets.core.Look
+import io.novemberfork.hippiewidgets.core.LookBook
+import io.novemberfork.hippiewidgets.core.Place
+import io.novemberfork.hippiewidgets.core.Shading
+import io.novemberfork.hippiewidgets.core.Showing
+import io.novemberfork.hippiewidgets.core.Style
+import io.novemberfork.hippiewidgets.core.TextFont
+import io.novemberfork.hippiewidgets.core.TextScale
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlin.concurrent.thread
@@ -96,7 +96,7 @@ class MainActivity : Activity() {
             descendantFocusability = LinearLayout.FOCUS_BEFORE_DESCENDANTS
         }
         column.addView(TextView(this).apply {
-            text = "Solar Clock"
+            text = "Hippie Widgets"
             textSize = 22f
             typeface = Typeface.MONOSPACE
         })
@@ -168,7 +168,7 @@ class MainActivity : Activity() {
             setOnClickListener { useDeviceLocation(look.id) }
         }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
         column.addView(TextView(this).apply {
-            text = "To add the widget, long-press your home screen and choose Widgets, then Solar Clock, then a look. " +
+            text = "To add the widget, long-press your home screen and choose Widgets, then Hippie Widgets, then a look. " +
                 "The sky is computed on this device; searching beyond the built-in cities uses Open-Meteo."
             alpha = 0.6f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
@@ -345,7 +345,7 @@ class MainActivity : Activity() {
         val showing = look.opening()
         // A slow drawing of an earlier look mustn't land on top of this one.
         val seq = ++drawSeq
-        thread(name = "solar-clock-preview") {
+        thread(name = "hippie-widgets-preview") {
             val bitmap = drawShowing(this, showing, width, dp(260), noPlace = "Choose a place below")
             val backdrop = backdrop(showing.look)
             main.post {

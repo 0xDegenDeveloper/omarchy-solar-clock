@@ -33,7 +33,7 @@ final class StatusController: NSObject, NSPopoverDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Refresh Location", action: #selector(refresh), keyEquivalent: ""))
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Quit Solar Clock", action: #selector(quit), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: "Quit Hippie Widgets", action: #selector(quit), keyEquivalent: "q"))
         for item in menu.items {
             item.target = self
         }
@@ -85,7 +85,7 @@ final class StatusController: NSObject, NSPopoverDelegate {
     private func applyStatus() {
         guard let button = item.button else { return }
         item.isVisible = AppSettings.shared.showMenuBar
-        button.toolTip = model.tooltip.isEmpty ? "Solar Clock" : model.tooltip
+        button.toolTip = model.tooltip.isEmpty ? "Hippie Widgets" : model.tooltip
         noteMenuBarSlot()
         guard symbolShown != model.symbolName else { return }
         symbolShown = model.symbolName
@@ -94,7 +94,7 @@ final class StatusController: NSObject, NSPopoverDelegate {
         let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .medium)
             .applying(.preferringMonochrome())
         button.symbolConfiguration = config
-        let image = NSImage(systemSymbolName: model.symbolName, accessibilityDescription: "Solar Clock")
+        let image = NSImage(systemSymbolName: model.symbolName, accessibilityDescription: "Hippie Widgets")
         image?.isTemplate = true
         button.image = image
         button.imagePosition = image == nil ? .noImage : .imageOnly
@@ -117,8 +117,8 @@ final class StatusController: NSObject, NSPopoverDelegate {
         guard !AppSettings.permissionPromptDismissed else { return }
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Allow Solar Clock in the menu bar"
-        alert.informativeText = "macOS hides a new menu bar icon until you allow it. Open Menu Bar settings and turn Solar Clock on, under Allow in the Menu Bar. You can open that pane again from Settings."
+        alert.messageText = "Allow Hippie Widgets in the menu bar"
+        alert.informativeText = "macOS hides a new menu bar icon until you allow it. Open Menu Bar settings and turn Hippie Widgets on, under Allow in the Menu Bar. You can open that pane again from Settings."
         alert.addButton(withTitle: "Open Menu Bar Settings")
         alert.addButton(withTitle: "Not Now")
         if alert.runModal() == .alertFirstButtonReturn {

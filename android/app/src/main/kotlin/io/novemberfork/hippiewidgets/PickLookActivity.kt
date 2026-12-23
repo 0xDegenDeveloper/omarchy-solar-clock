@@ -1,4 +1,4 @@
-package io.github.oxdegendeveloper.solarclock
+package io.novemberfork.hippiewidgets
 
 import android.app.Activity
 import android.appwidget.AppWidgetManager
@@ -9,7 +9,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
-import io.github.oxdegendeveloper.solarclock.core.Look
+import io.novemberfork.hippiewidgets.core.Look
 import kotlin.concurrent.thread
 
 /**
@@ -58,7 +58,7 @@ class PickLookActivity : Activity() {
             look to picture
         }
         column.addView(TextView(this).apply {
-            text = "Make and edit looks in the Solar Clock app."
+            text = "Make and edit looks in the Hippie Widgets app."
             alpha = 0.6f
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
 
@@ -76,7 +76,7 @@ class PickLookActivity : Activity() {
     /** One at a time: the engine only draws one at a time anyway. */
     private fun draw(rows: List<Pair<Look, ImageView>>) {
         val width = resources.displayMetrics.widthPixels - dp(48)
-        thread(name = "solar-clock-looks") {
+        thread(name = "hippie-widgets-looks") {
             for ((look, picture) in rows) {
                 if (closed) return@thread
                 val bitmap = drawShowing(this, look.opening(), width, dp(160), noPlace = "Choose a place in the app")

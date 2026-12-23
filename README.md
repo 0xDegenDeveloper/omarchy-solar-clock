@@ -1,6 +1,6 @@
-# Solar Clock
+# Hippie Widgets
 
-`io.github.0xdegendeveloper.solar-clock`
+The sun and the moon as a wave crossing the horizon, on Android, the Mac and Omarchy.
 
 One repo, three shells, one engine. `engine/` is the astronomy (sun, moon, places). `omarchy/` is the bar widget. `apple/` is the Mac menu bar app. `android/` is the Android home-screen widget. `manifest.json` stays at the root, so Omarchy still installs this repo as a plugin.
 
@@ -11,7 +11,7 @@ omarchy plugin add https://github.com/NovemberFork/hippie-widgets
 ```
 
 
-A standalone Omarchy bar widget for sunrise and sunset. It sits beside the stock `omarchy.weather` widget instead of replacing it, so Omarchy updates to Weather arrive untouched and nothing here needs syncing.
+Solar Clock (`io.novemberfork.hippiewidgets`), a standalone Omarchy bar widget for sunrise and sunset. It sits beside the stock `omarchy.weather` widget instead of replacing it, so Omarchy updates to Weather arrive untouched and nothing here needs syncing.
 
 The bar icon is the sunrise or sunset glyph for whichever comes next; hover for the time and how soon. Click opens the popup, middle-click refetches.
 
@@ -28,7 +28,7 @@ Sunrise and sunset are computed on this machine (`engine/Astro.js`, the solar ma
 The popup shows one at a time; the ☀ and ☾ icons on the right of the place line switch between them (clicking the one showing switches to the other). The choice is kept as `view` on the widget's bar entry in `~/.config/omarchy/shell.json`, `"sun"` (the default) or `"moon"`, and can be set from a terminal too:
 
 ```bash
-omarchy bar set io.github.0xdegendeveloper.solar-clock view moon
+omarchy bar set io.novemberfork.hippiewidgets view moon
 ```
 
 Each body has two views. A left click on the wave switches between them; a right click on the first view shows its alternate. Every open, and every switch, starts on the plain first view.
@@ -49,11 +49,11 @@ Dragging works on every view: the rise-and-set waves slide by hours, the lunar c
 
 It works like Omarchy's Weather: click the pinned place name (or press Return) and type a city. The offline list (Omarchy Elsewhen's `cities.json`, about 75 cities) answers at once; online, Open-Meteo's geocoder adds every other town. Pick one with ↑/↓ and Return, or click it. That runs `omarchy-weather-location --set`, the same command Weather's picker runs, so Weather and Sun always show the same place. ✕, or Return on an empty search, goes back to finding the place automatically.
 
-A city picked here also keeps its time zone (`~/.local/state/omarchy-solar-clock/zone.json`), so its sunrise and sunset show in its own clock time; the offset comes from `date` and this machine's tzdata, offline. A place set from Weather's picker, or found automatically, shows in this machine's zone.
+A city picked here also keeps its time zone (`~/.local/state/hippie-widgets/zone.json`), so its sunrise and sunset show in its own clock time; the offset comes from `date` and this machine's tzdata, offline. A place set from Weather's picker, or found automatically, shows in this machine's zone.
 
 ## Location
 
-It reads the same place as Omarchy's Weather widget, `~/.local/state/omarchy/settings/weather.json`, so changing the location in the Weather popup moves the sun too. With no place set it asks `geo.omarchy.org`, as Weather does, every `refreshMinutes`, and keeps the last answer in `~/.local/state/omarchy-solar-clock/location.json` so it starts offline. Middle-click the icon to look again. A name with no coordinates is looked up once with Open-Meteo's geocoder. With `weather.json` holding coordinates, the widget never touches the network.
+It reads the same place as Omarchy's Weather widget, `~/.local/state/omarchy/settings/weather.json`, so changing the location in the Weather popup moves the sun too. With no place set it asks `geo.omarchy.org`, as Weather does, every `refreshMinutes`, and keeps the last answer in `~/.local/state/hippie-widgets/location.json` so it starts offline. Middle-click the icon to look again. A name with no coordinates is looked up once with Open-Meteo's geocoder. With `weather.json` holding coordinates, the widget never touches the network.
 
 ## Files
 
@@ -92,13 +92,13 @@ cd hippie-widgets
 ./apple/run.sh
 ```
 
-That builds a release app, installs it at `/Applications/Solar Clock.app`, and opens it. Quit from the icon's menu. Open Solar Clock from Applications or Spotlight to start it again. It does not add itself to Login Items.
+That builds a release app, installs it at `/Applications/Hippie Widgets.app`, and opens it. Quit from the icon's menu. Open Hippie Widgets from Applications or Spotlight to start it again. It does not add itself to Login Items.
 
-On macOS 26 and later the icon stays hidden until you allow it: System Settings → Menu Bar → Allow in the Menu Bar → Solar Clock. Right-click the icon and choose Settings to open that pane again, or to hide the icon. Opening Solar Clock from Applications or Spotlight also opens Settings.
+On macOS 26 and later the icon stays hidden until you allow it: System Settings → Menu Bar → Allow in the Menu Bar → Hippie Widgets. Right-click the icon and choose Settings to open that pane again, or to hide the icon. Opening Hippie Widgets from Applications or Spotlight also opens Settings.
 
 The desktop widgets are inside the same app. Right-click the desktop, choose Edit Widgets, and add Sun, Moon, or Moon Phase. Each uses the same place and stays on that picture. They show a snapshot and do not scrub.
 
-A picked city is kept in `~/Library/Application Support/Solar Clock/`. While the place is automatic, the app uses this Mac's location and time zone.
+A picked city is kept in `~/Library/Application Support/Hippie Widgets/`. While the place is automatic, the app uses this Mac's location and time zone.
 
 ## Android
 
@@ -110,12 +110,12 @@ A look is a saved design: a name, a place, what it opens on (sun or moon, and wh
 
 A look's place comes from the offline cities, an online search through Open-Meteo, or the device's location. Its style sets the background (solid, smoked, glass or none), font, text size, colour, whether the wave is shaded, and whether the line under it shows. Auto colour follows dark mode on a solid card, and the home screen's wallpaper on a see-through one. Android doesn't say what is behind a widget on the lock screen, so for a see-through one there, choose White or Black.
 
-GitHub Actions builds the APK (`.github/workflows/android.yml`): Android's resource compiler has no ARM Linux build, so it can't be built on an Asahi machine. Each push touching `android/` or `engine/` runs the core tests and uploads `solar-clock-debug-apk`. Builds are signed with one debug key from the `ANDROID_DEBUG_KEYSTORE` secret, so each installs over the last; the log prints the certificate.
+GitHub Actions builds the APK (`.github/workflows/android.yml`): Android's resource compiler has no ARM Linux build, so it can't be built on an Asahi machine. Each push touching `android/` or `engine/` runs the core tests and uploads `hippie-widgets-debug-apk`. Builds are signed with one debug key from the `ANDROID_DEBUG_KEYSTORE` secret, so each installs over the last; the log prints the certificate.
 
 ```bash
 run=$(gh run list --workflow android.yml --limit 1 --json databaseId --jq '.[0].databaseId')
-gh run download "$run" -n solar-clock-debug-apk -D /tmp/solar-clock-apk
-adb install -r /tmp/solar-clock-apk/app-debug.apk
+gh run download "$run" -n hippie-widgets-debug-apk -D /tmp/hippie-widgets-apk
+adb install -r /tmp/hippie-widgets-apk/app-debug.apk
 ```
 
 The core tests run anywhere with Java 17 or later, no Android SDK needed:

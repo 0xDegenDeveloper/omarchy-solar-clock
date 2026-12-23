@@ -4,7 +4,7 @@ import Foundation
 /// The app writes it. The widget is sandboxed, so the file lives in the
 /// shared group container, with the same path as a fallback.
 public enum SharedPlace {
-    public static let groupID = "group.io.github.0xdegendeveloper.solar-clock"
+    public static let groupID = "group.io.novemberfork.hippiewidgets"
 
     public struct Record: Codable, Equatable {
         public var name: String
@@ -29,13 +29,13 @@ public enum SharedPlace {
         let home = FileManager.default.homeDirectoryForCurrentUser
         var urls = [
             home.appendingPathComponent("Library/Group Containers/\(groupID)/widget.json"),
-            home.appendingPathComponent("Library/Containers/io.github.0xdegendeveloper.solar-clock.mac.widget/Data/Library/Application Support/Solar Clock/widget.json"),
+            home.appendingPathComponent("Library/Containers/io.novemberfork.hippiewidgets.mac.widget/Data/Library/Application Support/Hippie Widgets/widget.json"),
         ]
         if let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) {
             urls.insert(container.appendingPathComponent("widget.json"), at: 0)
         }
         if let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first {
-            urls.append(support.appendingPathComponent("Solar Clock/widget.json"))
+            urls.append(support.appendingPathComponent("Hippie Widgets/widget.json"))
         }
         return urls
     }
@@ -47,7 +47,7 @@ public enum SharedPlace {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try data.write(to: url)
             } catch {
-                NSLog("Solar Clock: could not write %@ (%@)", url.path, error.localizedDescription)
+                NSLog("Hippie Widgets: could not write %@ (%@)", url.path, error.localizedDescription)
             }
         }
     }

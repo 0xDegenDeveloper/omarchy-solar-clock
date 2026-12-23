@@ -1,4 +1,4 @@
-package io.github.oxdegendeveloper.solarclock.core
+package io.novemberfork.hippiewidgets.core
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

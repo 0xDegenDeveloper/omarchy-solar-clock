@@ -6,25 +6,25 @@ plugins {
 }
 
 android {
-    namespace = "io.github.oxdegendeveloper.solarclock"
+    namespace = "io.novemberfork.hippiewidgets"
     compileSdk = 35
 
     defaultConfig {
-        // Android ids can't start a segment with a digit, so 0x becomes ox.
-        applicationId = "io.github.oxdegendeveloper.solarclock"
+        // Permanent once the app is on Google Play.
+        applicationId = "io.novemberfork.hippiewidgets"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.2.0"
+        versionCode = 8
+        versionName = "0.3.0"
     }
 
     // One debug key for every build, so each APK installs over the last.
     // CI decodes it from the ANDROID_DEBUG_KEYSTORE secret and passes its
-    // path in SOLAR_CLOCK_DEBUG_KEYSTORE; without it, Android's default
+    // path in HIPPIE_WIDGETS_DEBUG_KEYSTORE; without it, Android's default
     // debug key is used.
     signingConfigs {
         getByName("debug") {
-            val shared = System.getenv("SOLAR_CLOCK_DEBUG_KEYSTORE")?.let { file(it) }
+            val shared = System.getenv("HIPPIE_WIDGETS_DEBUG_KEYSTORE")?.let { file(it) }
             if (shared != null && shared.exists()) {
                 storeFile = shared
                 storePassword = "android"

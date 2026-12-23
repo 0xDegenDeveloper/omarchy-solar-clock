@@ -1,9 +1,9 @@
-package io.github.oxdegendeveloper.solarclock
+package io.novemberfork.hippiewidgets
 
 import android.content.Context
 import android.graphics.Bitmap
-import io.github.oxdegendeveloper.solarclock.core.Showing
-import io.github.oxdegendeveloper.solarclock.core.Snapshot
+import io.novemberfork.hippiewidgets.core.Showing
+import io.novemberfork.hippiewidgets.core.Snapshot
 
 /** Draws a look as a widget shows it now. Runs the engine, which can take a
  *  moment, so call it off the main thread. `noPlace` says what to do when

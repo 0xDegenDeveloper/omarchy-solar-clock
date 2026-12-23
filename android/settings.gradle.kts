@@ -13,7 +13,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "solar-clock-android"
+rootProject.name = "hippie-widgets-android"
 
 // core: the shared engine (the .js files in ../engine, run in Rhino) and what each view
 // shows. Pure JVM, so its tests run anywhere, including ARM Linux.

@@ -1,4 +1,4 @@
-package io.github.oxdegendeveloper.solarclock.core
+package io.novemberfork.hippiewidgets.core
 
 /** One look setting's choice: what the app calls it. Stored by enum name. */
 interface Choice { val label: String }

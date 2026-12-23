@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Solar Clock</string>
+    <string name="app_name">Hippie Widgets</string>
+    <string name="widget_name">Sun &amp; Moon</string>
     <string name="widget_description">The sun or the moon as a wave crossing the horizon. Tap to switch views.</string>
 </resources>

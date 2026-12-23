@@ -1,4 +1,4 @@
-package io.github.oxdegendeveloper.solarclock
+package io.novemberfork.hippiewidgets
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -74,7 +74,7 @@ class SolarWidget : AppWidgetProvider() {
         if (ids.isEmpty()) return
         val pending = goAsync()
         val app = context.applicationContext
-        thread(name = "solar-clock-widget") {
+        thread(name = "hippie-widgets-widget") {
             try {
                 val manager = AppWidgetManager.getInstance(app)
                 for (id in ids) manager.updateAppWidget(id, views(app, manager, id))
@@ -85,9 +85,9 @@ class SolarWidget : AppWidgetProvider() {
     }
 
     companion object {
-        const val ACTION_WAVE = "io.github.oxdegendeveloper.solarclock.WAVE"
-        const val ACTION_VIEW = "io.github.oxdegendeveloper.solarclock.VIEW"
-        const val ACTION_TICK = "io.github.oxdegendeveloper.solarclock.TICK"
+        const val ACTION_WAVE = "io.novemberfork.hippiewidgets.WAVE"
+        const val ACTION_VIEW = "io.novemberfork.hippiewidgets.VIEW"
+        const val ACTION_TICK = "io.novemberfork.hippiewidgets.TICK"
         const val EXTRA_VIEW = "view"
         const val EXTRA_WIDGET = "widget"
 
@@ -142,7 +142,7 @@ class SolarWidget : AppWidgetProvider() {
         /** Android counts intents that differ only in their extras as one, so
          *  each widget's taps get an address of their own. Without it, every
          *  tap would go to the widget drawn last. */
-        private fun address(id: Int, what: String): Uri = Uri.parse("solarclock://widget/$id/$what")
+        private fun address(id: Int, what: String): Uri = Uri.parse("hippiewidgets://widget/$id/$what")
 
         private fun tap(context: Context, id: Int, action: String, view: String?): PendingIntent {
             val intent = Intent(context, SolarWidget::class.java).setAction(action)

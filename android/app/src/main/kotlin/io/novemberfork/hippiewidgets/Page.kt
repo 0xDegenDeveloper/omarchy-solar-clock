@@ -1,4 +1,4 @@
-package io.github.oxdegendeveloper.solarclock
+package io.novemberfork.hippiewidgets
 
 import android.app.Activity
 import android.content.Context
@@ -8,8 +8,8 @@ import android.os.Build
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
-import io.github.oxdegendeveloper.solarclock.core.Background
-import io.github.oxdegendeveloper.solarclock.core.Look
+import io.novemberfork.hippiewidgets.core.Background
+import io.novemberfork.hippiewidgets.core.Look
 import kotlin.math.roundToInt
 
 // What the app's screens share.

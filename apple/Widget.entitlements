@@ -6,7 +6,7 @@
   <true/>
   <key>com.apple.security.application-groups</key>
   <array>
-    <string>group.io.github.0xdegendeveloper.solar-clock</string>
+    <string>group.io.novemberfork.hippiewidgets</string>
   </array>
 </dict>
 </plist>

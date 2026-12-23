@@ -18,8 +18,8 @@ import "../engine/Moon.js" as Moon
 // so the bar icon stays current while the popup is closed.
 Panel {
   id: root
-  moduleName: "io.github.0xdegendeveloper.solar-clock"
-  ipcTarget: "io.github.0xdegendeveloper.solar-clock"
+  moduleName: "io.novemberfork.hippiewidgets"
+  ipcTarget: "io.novemberfork.hippiewidgets"
   manageIpc: false
 
   property var anchorItem: null
@@ -45,7 +45,7 @@ Panel {
     return place
   }
   readonly property int refreshMinutes: Math.max(10, parseInt(setting("refreshMinutes", 60), 10) || 60)
-  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/omarchy-solar-clock"
+  readonly property string stateDir: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/hippie-widgets"
 
   // The zone of a place picked here, { latitude, longitude, zone }, kept in
   // the state dir. weather.json has no zone, so a home set from Omarchy's

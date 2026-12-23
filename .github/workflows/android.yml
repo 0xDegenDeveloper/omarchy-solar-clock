@@ -35,7 +35,7 @@ jobs:
         run: |
           if [ -n "$KEYSTORE" ]; then
             echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/debug.keystore"
-            echo "SOLAR_CLOCK_DEBUG_KEYSTORE=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
+            echo "HIPPIE_WIDGETS_DEBUG_KEYSTORE=$RUNNER_TEMP/debug.keystore" >> "$GITHUB_ENV"
           else
             echo "::warning::No ANDROID_DEBUG_KEYSTORE secret: this APK won't install over earlier ones."
           fi
@@ -54,5 +54,5 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: solar-clock-debug-apk
+          name: hippie-widgets-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk

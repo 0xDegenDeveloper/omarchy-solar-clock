@@ -1,4 +1,4 @@
-package io.github.oxdegendeveloper.solarclock.core
+package io.novemberfork.hippiewidgets.core
 
 import org.mozilla.javascript.Context
 import org.mozilla.javascript.Function

@@ -5,11 +5,11 @@
   <key>CFBundleExecutable</key>
   <string>SolarClockWidget</string>
   <key>CFBundleIdentifier</key>
-  <string>io.github.0xdegendeveloper.solar-clock.mac.widget</string>
+  <string>io.novemberfork.hippiewidgets.mac.widget</string>
   <key>CFBundleName</key>
-  <string>Solar Clock</string>
+  <string>Hippie Widgets</string>
   <key>CFBundleDisplayName</key>
-  <string>Solar Clock</string>
+  <string>Hippie Widgets</string>
   <key>CFBundlePackageType</key>
   <string>XPC!</string>
   <key>CFBundleShortVersionString</key>

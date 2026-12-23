@@ -4,7 +4,7 @@ import qs.Ui
 
 BarWidget {
   id: root
-  moduleName: "io.github.0xdegendeveloper.solar-clock"
+  moduleName: "io.novemberfork.hippiewidgets"
 
   function injectPanel() {
     var target = panelLoader.item

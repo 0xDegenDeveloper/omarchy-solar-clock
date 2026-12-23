@@ -1,0 +1,20 @@
+name: Mac
+
+# Checks that the Mac app and its widgets compile. run.sh is still how to
+# install them.
+on:
+  push:
+    paths:
+      - "apple/**"
+      - ".github/workflows/apple.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift build -c release
+        working-directory: apple
+      - run: plutil -lint Info.plist WidgetInfo.plist App.entitlements Widget.entitlements
+        working-directory: apple
